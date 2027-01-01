@@ -40,8 +40,26 @@ async function call(...args){
  if(output.error)throw Error(tr(output.error));return output
 }
 let last,started=false,enabled=false,locking=false,updating=false,notice="";
+let zoneSent=false,stampAt=0;
+function localZone(){return Intl.DateTimeFormat().resolvedOptions().timeZone}
+async function syncZone(){
+ const zone=localZone();
+ if(!zone||zone===last.timezone)return;
+ try{await call("timezone",zone)}catch(e){msg(e.message)}
+}
+$("syncZone").onclick=syncZone;
+function showTime(){
+ if(!last||!last.epoch||performance.now()-stampAt>6000)return;
+ const d=last;
+ const utc=Number(d.utc_offset.slice(0,3))*60+(d.utc_offset[0]==="-"?-1:1)*Number(d.utc_offset.slice(3));
+ const clock=new Date(1000*d.epoch+performance.now()-stampAt+utc*60000).toISOString().slice(0,19).replace("T"," ");
+ txt("stamp",clock.slice(-8)+tr(" · 每 3 秒刷新"));
+ txt("wallTime",clock+" · "+d.timezone+" · "+(d.synced?tr("已同步"):tr("等待同步")));
+}
+setInterval(showTime,250);
 function render(d){
- last=d;
+ last=d;stampAt=performance.now();
+ if(!zoneSent&&!d.busy&&location.hostname==="192.168.7.2"){zoneSent=true;syncZone()}
  applyLanguage(d.language);
  const s=d.serial,t=d.tf,m=d.cell,n=d.net,card=t.state!=="missing";
  $("led").className="ok";txt("health",tr("共享后台在线"));txt("stamp",d.clock+tr(" · 每 3 秒刷新"));
@@ -53,7 +71,7 @@ function render(d){
  badge("usbState",states[u.state]||tr("读取中"),u.state==="connected");
  txt("usbIP",u.address||"—");txt("pcIP",u.peer||"—");
  txt("usbSSH",u.address?"ssh nas@"+u.address:tr("等待分配地址"));
- txt("wallTime",d.date+" "+d.clock+" · "+(d.synced?tr("已同步"):tr("等待同步")));
+ showTime();
  txt("sharePath",card?"\\\\"+(u.peer?u.address:n.address||u.address||"tspi-terminal.local")+"\\TF":tr("请先挂载 TF 卡"));
  txt("verified",d.busy==="verify"?tr("校验中，请稍候"):d.update.version?(d.update.backup||d.update.version)+" · "+d.update.sha256.slice(0,16):tr("未校验"));
  $("verifyImage").disabled=!card||!!d.busy;

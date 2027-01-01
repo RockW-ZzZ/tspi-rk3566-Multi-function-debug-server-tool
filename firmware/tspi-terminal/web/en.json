@@ -137,7 +137,6 @@
   "请返回并重新确认 TF 卡": "Go back and recheck the TF card.",
   "确认清除": "Erase data",
   "系统": "System",
-  "北京时间": "Beijing time",
   "联网校时": "Time sync",
   "已同步": "Synced",
   "等待同步": "Pending",
@@ -371,5 +370,9 @@
   "文件或串口已变化": "File or port changed",
   "固件已读取，请确认型号": "File ready. Confirm the chip.",
   "烧录校验完成，请复位目标板": "Verified. Reset the target.",
-  "请检查文件、接线和下载模式": "Check file, wiring and download mode."
+  "请检查文件、接线和下载模式": "Check file, wiring and download mode.",
+  "当地时间": "Local time",
+  "使用此电脑时区": "Use this computer’s time zone",
+  "本地时区已更新": "Local time zone updated",
+  "时区无效": "Invalid time zone"
 }

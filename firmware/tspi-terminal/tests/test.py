@@ -126,6 +126,15 @@ class Checks(unittest.TestCase):
             img.write_bytes(b'xyz')
             with self.assertRaises(ValueError):upgrade.rollback(name,media)
             with self.assertRaises(ValueError):upgrade.rollback('../'+name,media)
+ def test_clock_zone(self):
+    s=hub.stats()
+    self.assertRegex(s['clock'],r'^\d\d:\d\d:\d\d$')
+    self.assertRegex(s['utc_offset'],r'^[+-]\d{4}$')
+    for zone in ['../Asia/Shanghai','/etc/passwd','right/UTC','-h']:
+        with self.assertRaises(ValueError):control.execute('timezone '+zone)
+    with patch.object(control.subprocess,'run') as sub:
+        control.execute('timezone Asia/Shanghai')
+        self.assertEqual(sub.call_args.args[0],['timedatectl','set-timezone','Asia/Shanghai'])
  def test_isp_guard(self):
     h=hub.Hub()
     with patch.object(hub,'media',return_value={'state':'mounted'}),patch.object(hub,'ports',return_value=['ttyUSB0']):

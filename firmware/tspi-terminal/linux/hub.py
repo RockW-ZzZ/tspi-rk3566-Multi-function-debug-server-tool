@@ -84,8 +84,12 @@ def backups():
 def stats():
     mem={k:int(v) for k,v in re.findall(r'^(MemTotal|MemAvailable):\s*(\d+)',read('/proc/meminfo'),re.M)}
     disk=shutil.disk_usage('/')
+    now=time.time()
+    local=time.localtime(now)
+    zone=os.path.realpath('/etc/localtime').removeprefix('/usr/share/zoneinfo/')
     return dict(language='en' if read('/run/tspi-panel/language')=='en' else 'zh',
-                clock=time.strftime('%H:%M'),date=time.strftime('%Y-%m-%d'),
+                clock=time.strftime('%H:%M:%S',local),date=time.strftime('%Y-%m-%d',local),
+                epoch=now,timezone=zone,utc_offset=time.strftime('%z',local),
                 synced=Path('/run/systemd/timesync/synchronized').exists(),uptime=int(float(read('/proc/uptime','0').split()[0])),
                 ram=mem.get('MemTotal',0)*1024,avail=mem.get('MemAvailable',0)*1024,
                 load=os.getloadavg()[0],root_free=disk.free,root_total=disk.total,
@@ -239,7 +243,7 @@ class Hub:
                 result=found[1]+' ms' if found else '未响应'
                 self.status['ping']=result
                 self.status['notice']='网关 '+result
-            elif op in ('otg','mount','format','verify','upgrade','backup'):
+            elif op in ('otg','mount','format','verify','upgrade','backup','timezone'):
                 line='otg-'+params[0] if op=='otg' else ' '.join([op,*params])
                 with socket.socket(socket.AF_UNIX) as c:
                     c.settimeout(901);c.connect('/run/tspi-control.sock')
@@ -261,6 +265,10 @@ class Hub:
                         self.status['notice']='备份已保存并校验'
                         return
                 if result!='OK':raise ValueError(result or '操作失败')
+                if op=='timezone':
+                    time.tzset()
+                    self.status['notice']='本地时区已更新'
+                    return
                 if op=='upgrade':
                     self.status['notice']='重启更新中'
                     return
@@ -288,7 +296,7 @@ class Hub:
             if op=='logs':
                 if params not in (['kernel'],['serial'],['kernel','panel'],['serial','panel']):raise ValueError('参数错误')
                 return {'lines':list(self.kernel if params[0]=='kernel' else self.lines)}
-            if op in ('otg','mount','format','verify','upgrade','backup'):
+            if op in ('otg','mount','format','verify','upgrade','backup','timezone'):
                 if self.status['busy']:raise ValueError('已有操作正在运行')
                 if op in ('verify','upgrade','backup'):
                     state=media()['state']
@@ -304,6 +312,8 @@ class Hub:
                         if params!=[self.status['update'].get('sha256'),'APPLY']:raise ValueError('请重新校验固件')
                         if 'backup' in self.status['update']:params.append(self.status['update']['backup'])
                     self.status['update']={}
+                elif op=='timezone':
+                    if len(params)!=1 or not re.fullmatch(r'[A-Za-z][A-Za-z0-9_+/-]{0,63}',params[0]):raise ValueError('时区无效')
                 elif op=='otg':
                     if params not in (['off'],['rndis'],['ncm']):raise ValueError('参数错误')
                 else:

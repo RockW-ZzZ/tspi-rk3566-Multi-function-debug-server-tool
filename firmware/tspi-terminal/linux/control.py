@@ -8,7 +8,13 @@ import disk
 import upgrade
 
 def execute(line):
-    if line in ('otg-off','otg-rndis','otg-ncm'):
+    if re.fullmatch(r'timezone [A-Za-z][A-Za-z0-9_+/-]{0,63}',line):
+        from zoneinfo import ZoneInfo
+        zone=line.split()[1]
+        if any(part in ('','posix','right') for part in zone.split('/')):raise ValueError('时区无效')
+        ZoneInfo(zone)
+        subprocess.run(['timedatectl','set-timezone',zone],check=True,timeout=10)
+    elif line in ('otg-off','otg-rndis','otg-ncm'):
         unit='tspi-otg.service'
         def service(op):
             subprocess.run(['systemctl',op,unit],check=True,stdout=sys.stderr,timeout=25)

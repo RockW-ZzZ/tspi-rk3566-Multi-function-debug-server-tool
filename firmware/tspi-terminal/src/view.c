@@ -3,6 +3,7 @@
 #include "rotation.h"
 #include "resources.h"
 #include <stdio.h>
+#include <time.h>
 #include <stdlib.h>
 #include <unistd.h>
 #include <string.h>
@@ -49,6 +50,7 @@ static int page=HOME, pending=-1, return_page=HOME;
 static bool choosing_boot;
 static const char *lang_file;
 static int shown_countdown;
+static time_t shown_time;
 static uint32_t boot_since;
 static int boot_left(void){
     uint32_t ms=lv_tick_elaps(boot_since);
@@ -70,7 +72,7 @@ bool ui_due(uint32_t elapsed,bool released){
         pending=RESOURCES;
         return true;
     }
-    return elapsed>=(page==RESOURCES?1000U:1800U);
+    return (elapsed>=100U && page!=LANGUAGE && time(NULL)!=shown_time) || elapsed>=(page==RESOURCES?1000U:1800U);
 }
 enum {PING_GW=100,CONNECT,DISCONNECT,OPEN,CLOSE,LOGGER,NEXT_PORT,NEXT_RATE,
       USB_OFF,USB_RNDIS,USB_NCM,MOUNT_CARD,FORMAT_CARD,VERIFY,APPLY,
@@ -284,8 +286,8 @@ static void row(int y,const char *s,const char *value,int color,int to){
 }
 static void status(void){
     int x=wide?320:0,y=wide?20:0;
-    L(root,available?v[0]:"--:--",24,WHITE,x+18,y+24);
-    if(!available)tag(root,x+98,y+9,85,30,"离线",AMBER,PANEL);
+    L(root,available?v[0]:"--:--:--",24,WHITE,x+18,y+24);
+    if(!available)tag(root,x+111,y+9,76,30,"离线",AMBER,PANEL);
     img(root,&ico_eth,x+192,y+12);
     char spd[20];snprintf(spd,20,"%dM",atoi(v[2]));
     R(root,!atoi(v[24])?"断开":atoi(v[2])?spd:"在线",20,atoi(v[24])?WHITE:DIM,x+304,y+24);
@@ -384,7 +386,7 @@ static void dashboard(void){
     char s[64]="--";
     L(root,"系统资源",29,WHITE,wide?14:18,34);
     tag(root,english()?183:150,17,72,34,"实时",GREEN,TEAL);
-    R(root,*v[0]?v[0]:"--:--",29,WHITE,width-18,34);
+    R(root,*v[0]?v[0]:"--:--:--",29,WHITE,width-18,34);
     if(m.cpu_temp>=0)snprintf(s,sizeof s,"%d ℃",m.cpu_temp);
     gauge(wide?12:14,wide?68:72,wide?188:220,wide?196:214,"CPU",m.cpu,s,BLUE);
     strcpy(s,"--");
@@ -688,7 +690,7 @@ static void detail(void){
         row(142,"系统","Ubuntu 22.04  /  R1.2",WHITE,-1);
         if(page==SETTINGS){
             snprintf(c,sizeof c,"%s  %s",v[DATE_STR],v[0]);
-            row(244,"北京时间",c,WHITE,-1);
+            row(244,"当地时间",c,WHITE,-1);
             row(346,"联网校时",atoi(v[SYNCED])?"已同步":"等待同步",atoi(v[SYNCED])?GREEN:AMBER,-1);
         }else{
             row(244,"运行时间",c,DIM,-1);row(346,"可用内存",a,GREEN,-1);
@@ -850,6 +852,7 @@ bool ui_mask(int x,int y){
     return private_box && x>=private_area.x1 && x<=private_area.x2 && y>=private_area.y1 && y<=private_area.y2;
 }
 void draw_page(int id){
+    shown_time=time(NULL);
     menu=NULL;
     if(page!=id)memset(tickers,0,sizeof tickers);
     ticker_count=0;private_box=NULL;
