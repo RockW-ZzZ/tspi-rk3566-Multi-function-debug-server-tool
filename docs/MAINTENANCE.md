@@ -13,6 +13,7 @@
 | `src/resources.c` | 资源采样、CPU 时间差及分接口流量差值 |
 | `web/` | Cockpit 前端，通过已认证会话调用 `tspi-ctl` |
 | `linux/hub.py` | 共享状态、串口独占、日志、操作队列与面板字段 |
+| `src/hid.inc`、`hid-module.sh`、`tspi-panel.service` | 本机触摸转 HID 键鼠报告、配套模块编译和面板停止时释放按键 |
 | `linux/otg.py`、`usbnet.py`、`05-tspi-otg.*` | configfs、RNDIS/NCM、networkd 地址与租约 |
 | `linux/disk.py`、`share.py` | TF 身份绑定、挂载、格式化和共享凭据 |
 | `linux/control.py`、`upgrade.py` | 限定的本机特权操作，校验、签名和更新请求 |
@@ -70,6 +71,24 @@ OTG 的 `otg0` 和 Tailscale 的 `tailscale0` 独立。排查断连先检查目�
 - 直连笔记本需要板端提供局域网网关。建议将「上网共享」作为网络页独立选项，默认关闭。开启时把已确认的有线接口切为私有地址和 DHCP 服务端，下发网关与 DNS。上行默认选 Wi-Fi，EC20 需用户明确选择。只转发选定的上下行接口并做 IPv4 源地址转换。关闭时恢复有线 DHCP 客户端配置和原路由。不要修改 OTG 的 DHCP、SSH 或默认网关行为。
 - 实板启用 Docker 后 IPv4 转发已打开，但 FORWARD 默认策略为 DROP。若以后实现共享，应在 [Docker 转发规则](https://docs.docker.com/engine/network/firewall-iptables/) 中为受控接口单独配置转发及回包规则，避免清空现有链。先解决板载以太网初始化超时，再验证上下行、断线与重启恢复。
 - 当前 Tailscale 只管理本机加入与退出。`CONFIG_TUN=y` 满足 [Linux 安装条件](https://tailscale.com/docs/install/linux)。未来如需从异地访问板后设备可单独评估[子网路由](https://tailscale.com/docs/features/subnet-routers)，全流量经远端设备出网另见[出口节点](https://tailscale.com/docs/features/exit-nodes)。这些功能当前均未自动启用。
+
+## 虚拟键鼠
+
+`tspi-otg` 先配置 RNDIS 或 NCM，再加入键盘和相对鼠标。用 `modprobe usb_f_hid` 加载配套模块。只管理名为 `tspi` 的 gadget。HID 初始化失败会重试仅网卡配置，网卡可用时仍应单独检查键鼠。
+
+```bash
+uname -r
+modinfo -F vermagic usb_f_hid
+systemctl is-active tspi-otg tspi-panel
+journalctl -b -u tspi-otg --no-pager
+sudo ls -l /run/tspi-hid
+sudo cat /run/tspi-hid/state
+```
+
+- 数据线连到已开机电脑后应看到 `configured`。脚本核对各 HID 功能的主次设备号后，建立 `keyboard`、`mouse` 和 `state` 链接。设备节点仅允许 root 和 `tspi-display` 组写入。不能按固定编号推断键盘与鼠标。
+- Windows 设备管理器应同时出现 HID 键盘、鼠标和 USB 网卡。Ubuntu 用 `lsusb -t` 查看接口绑定。在专用测试窗口手动验证撤销拖动、组合键松开和滚轮，确认网页点击不产生输入。面板退出时 `ExecStopPost` 发送全释放报告。
+- 排查兼容性时，先改用本机终端或 Wi-Fi 管理，重启 OTG 会中断 USB 上的 SSH、文件传输和键鼠。执行 `sudo touch /var/lib/tspi-otg/network-only` 后执行 `sudo systemctl restart tspi-otg`，即可只保留网卡。恢复时执行 `sudo rm -f /var/lib/tspi-otg/network-only`，再重启该服务。
+- 从旧系统增量部署时，先核对运行内核和模块版本，备份面板、OTG 脚本、服务文件与 Web 资源。同步安装模块并运行 `sudo depmod -a`，更新匹配的 `otg.py`、面板和词表，重新加载 systemd 单元。重启 OTG 前保留独立恢复通道。
 
 ## 触屏单独更新与恢复
 

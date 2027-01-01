@@ -27,6 +27,13 @@ def verify():
     labels=re.findall(r'<button[^>]*data-tab="[^"]+"[^>]*>([^<]+)</button>',read(web/"index.html"))
     translations=json.loads(read(web/"en.json"))
     assert labels and len(labels)==len(set(labels)), "Expected distinct Web tabs"
+    src=web.parent/"src"
+    view=read(src/"view.c")
+    ids=re.search(r'enum page\s*\{([^}]+)\}',read(src/"view.h"))[1].split(",")
+    titles=re.findall(r'"([^"]+)"',re.search(r'\btitles\[\]\s*=\s*\{([^}]+)\}',view)[1])
+    order=re.search(r'\bpages\[\]\s*=\s*\{([^}]+)\}',view)[1].split(",")
+    menu=dict(zip((i.strip() for i in ids),titles))
+    entries=[menu[i.strip()] for i in order]
     def check_web(section,lang):
         expected=labels if lang=="zh" else [translations.get(k,k) for k in labels]
         rows=re.findall(r"^\| ([^|]+?) \|",section,re.M)
@@ -43,7 +50,9 @@ def verify():
             assert dimensions==((800,480) if "landscape" in name else (480,800)),name
         names.add(f"web-home-{lang}.png")
         assert set(re.findall(r'docs/images/([\w.-]+\.png)',content))==names,doc
-        assert re.findall(r'^\| (\d) · ',content,re.M)==list("123456789"),doc
+        items=entries if lang=="zh" else [translations.get(k,k) for k in entries]
+        rows=re.findall(r'^\| (\d+ · [^|]+) \|',content,re.M)
+        assert rows==[f"{n} · {label}" for n,label in enumerate(items,1)],doc
         title,section=("功能清单","Web 管理功能") if lang=="zh" else ("Features","Web features")
         features=content.split("## "+title+"\n",1)[1].split("\n## ",1)[0]
         check_web(features.split("### "+section+"\n",1)[1].split("\n#",1)[0],lang)

@@ -20,7 +20,7 @@ cmake --build "$X/build/host" -j4
 ctest --test-dir "$X/build/host" --output-on-failure
 ```
 
-构建时通过 `tools/compile_language.py` 把 `web/en.json` 编译为 `english.inc`，网页读取同一份词表。主机上的六个 CTest 用例覆盖页面布局、双语文案、HEX 键盘、旋转与屏保、语言选择与屏幕镜像、资源采样。旋转测试通过本地事件文件模拟触摸，无需访问实际设备。用 `tspi_ui --render` 在当前目录输出两种语言、三种配色、四个方向的 33 页 RGB888 帧，共 792 张，建议先切换到空临时目录，预留至少 1 GiB。英文文件带 `-en`，米白与粉色分别追加 `-ivory`、`-pink`，例如 `screen-00-90-en-pink.rgb`。在有 Pillow 的 Python 3.9 及以上环境运行 `python3 tools/export_panels.py /path/to/frames`，同时更新 12 张首页菜单 PNG。另在实板切换中文和英文后，分别截取 Cockpit 工作台的「设备管理」主内容，存为 `docs/images/web-home-zh.png` 和 `docs/images/web-home-en.png`。预览目录只保留这 14 张图。文件名无角度后缀时为 0°，90° 和 270° 按 800 × 480 读取，其余按 480 × 800 读取。截图为转正后的逻辑画面，实际帧缓冲始终为 480 × 800。不要提交包含现场凭据、网络标识和日志的截图。
+构建时通过 `tools/compile_language.py` 把 `web/en.json` 编译为 `english.inc`，网页读取同一份词表。主机上的六个 CTest 用例覆盖页面布局、双语文案、HEX 键盘、旋转与屏保、语言选择与屏幕镜像、资源采样。旋转测试通过本地事件文件模拟触摸，捕获虚拟键鼠报告核对位移、滚轮、拖动、组合键及按键释放。屏幕镜像测试要求远程点击不生成输入。测试无需连接真实电脑。用 `tspi_ui --render` 在当前目录输出两种语言、三种配色、四个方向的 35 页 RGB888 帧，共 840 张，建议先切换到空临时目录，预留至少 1 GiB。英文文件带 `-en`，米白与粉色分别追加 `-ivory`、`-pink`，例如 `screen-00-90-en-pink.rgb`。在有 Pillow 的 Python 3.9 及以上环境运行 `python3 tools/export_panels.py /path/to/frames`，同时更新 12 张首页菜单 PNG。另在实板切换中文和英文后，分别截取 Cockpit 工作台的「设备管理」主内容，存为 `docs/images/web-home-zh.png` 和 `docs/images/web-home-en.png`。预览目录只保留这 14 张图。文件名无角度后缀时为 0°，90° 和 270° 按 800 × 480 读取，其余按 480 × 800 读取。截图为转正后的逻辑画面，实际帧缓冲始终为 480 × 800。不要提交包含现场凭据、网络标识和日志的截图。
 
 只更新已安装 R1.2 的触屏程序时，可参考[面板维护](MAINTENANCE.md)，无需重装系统。原归档镜像及其签名清单保持不变。
 
@@ -39,6 +39,8 @@ ctest --test-dir "$X/build/host" --output-on-failure
 
 ## 网络和内核依赖
 
+- `install.sh` 调用 `hid-module.sh`，从 `$W/sdk/kernel` 取同一构建的 `drivers/usb/gadget/function/f_hid.c`，在 `$W/hid-module` 用 `aarch64-linux-gnu-` 编译。需要 6.1.141 的 `.config`、`Module.symvers`、生成头文件以及 `CONFIG_USB_CONFIGFS=y` 和 `CONFIG_MODULES=y`。当前内核没有预编译的 `CONFIG_USB_F_HID`，如切换到自带 HID 的 SDK，先调整安装脚本和打包检查，避免重复注册。禁止将 SDK 源文件或模块二进制提交到 Git。
+- 模块安装到根文件系统的 `/usr/lib/modules/6.1.141/extra/usb_f_hid.ko` 并运行 `depmod`。`tests/check.sh` 检查模块和 OTG 脚本，`pack.sh` 回读模块比对。只替换 LVGL 程序不会给旧系统增加 HID。
 - `terminal.config` 内建 `CONFIG_TUN=y`。重建 boot 后核对 FIT 的设备树、资源和内核，`pack.sh` 检查 TUN、RNDIS 和 NCM。单独安装用户态程序无法给旧内核增加 TUN。
 - `tailscale-deps.sh` 从[官方 Jammy 仓库](https://pkgs.tailscale.com/stable/#ubuntu-jammy)安装 ARM64 1.106.6，校验固定 SHA-256。更新依赖时先用官方签名密钥验证 InRelease 和 Packages 索引，再核对包摘要。模板禁止携带 `tailscaled.state`，服务默认禁用。
 - USB 存储依赖 `CONFIG_USB_STORAGE`、`CONFIG_USB_UAS`、`CONFIG_BLK_DEV_SD`、对应文件系统驱动和系统自带的 udev、blkid、mount。`install.sh` 安装 `linux/90-tspi-usb.rules`、`units/tspi-usb@.service` 和 `linux/usbdrive.py`，热插拔按分区启动实例。`pack.sh` 从 rootfs 回读核对上述文件。

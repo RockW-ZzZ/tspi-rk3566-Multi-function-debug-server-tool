@@ -27,9 +27,12 @@ Browse by [touchscreen menu](#touchscreen-menu) or [Web tab](#web-features).
 | 6 · Protocols | Guidance for sending Modbus RTU frames manually through Serial. | Automatic polling and decoding are pending. |
 | 7 · Files | USB flash drives and external disks mount automatically when supported. Select eMMC, TF, a USB partition or Shared folder in the same strip. Each USB button shows a scrolling name and fixed capacity. Copy, paste, confirm deletion and eject partitions. | FAT32 flash drive tested on hardware. External hard disk testing is pending. |
 | 8 · Resources | CPU and GPU utilization, SoC and GPU temperatures refreshed every second to one decimal place, GPU frequency, memory, eMMC, TF, live network rates and uptime. Opens after 60 idle seconds on Home. Touch anywhere to return. | Idle entry tested on hardware. Return gesture tested in simulation. |
-| 9 · Settings | Local time with seconds, automatic and manual time sync, three themes, four orientations, language, TF mounting and formatting, system logs, firmware updates, manual backups and restore. | Theme persistence, sync, an earlier R1.2 TF installation and a system backup were tested. A full restore is pending. |
+| 9 · USB input | Touchpad with three buttons, drag and scroll. On-screen keyboard with shortcuts and F1–F12. USB networking remains available. | Windows recognized all three interfaces on hardware. Isolated Ubuntu input tests passed. A physical Ubuntu connection is pending. |
+| 10 · Settings | Local time with seconds, automatic and manual time sync, three themes, four orientations, language, TF mounting and formatting, system logs, firmware updates, manual backups and restore. | Theme persistence, sync, an earlier R1.2 TF installation and a system backup were tested. A full restore is pending. |
 
 Choose English within ten seconds at boot or use Settings → Language. The default is Chinese. Long labels scroll automatically. Menu cards keep their size and scroll vertically when needed. The Home OTG and TF cards open adapter details and the card directory.
+
+**Using the board as a keyboard and mouse.** Connect the OTG port to a Windows or Ubuntu PC with a data cable. Open USB input on Home. Once connected, slide to move the pointer, tap to click and use the right strip to scroll. Tap Drag to hold the left button, then Release or tap the pad. After 15 seconds without movement the board releases the button. Tap Keyboard for US key positions. Select Ctl, Alt, Shift or Win before the next key. Tap Win twice to send it alone. Fn and #+ switch layers. The host layout and input method determine the resulting text. Only local touches send input. Disabling OTG disconnects both input and networking. Swipe up on Home for Settings.
 
 **USB storage.** Plug the drive into a USB host port. In Files, swipe the top strip horizontally in portrait or the left column vertically in landscape. Tap a volume to browse it. At its root, tap Eject and confirm. Unmount each partition before unplugging the drive. FAT, exFAT and ext4 use available write permissions. NTFS is read-only. The Windows share and system updates still use the TF card.
 
@@ -40,9 +43,9 @@ After [signing in](#web-management-and-first-use), check available memory, eMMC 
 | Web tab | Features | Access and limits |
 | --- | --- | --- |
 | Devices | Check host, kernel, load, uptime and display status. Sync the clock, adopt the browser time zone or open services and logs. | Starting or stopping the display and changing autostart require administrative access. Web and SSH remain available when the display stops. |
-| Networks | Inspect interfaces, gateway and traffic. Run ping, latency, public and LAN speed tests. Manage OTG modes and EC20 dialing. | Open the screen mirror to scan and join Wi-Fi. Turning OTG off disconnects the USB session. |
+| Networks | Inspect interfaces, gateway and traffic. Run ping, latency, public and LAN speed tests. Manage OTG modes and EC20 dialing. | Open the screen mirror to scan and join Wi-Fi. Turning OTG off disconnects USB input and networking. |
 | Tailscale | Authorize via the official sign-in page. Check version, virtual IP, device name and online peer count. Control inbound access, stop the service or sign out. | Requires administrative access. Stopping preserves the login. Signing out requires new authorization. |
-| Screen | Mirror the device, click, scroll, pause, resume and wake the screensaver. Clicks follow display rotation. | Requires the display service. Actions affect the board. The Samba password and login QR code are masked. |
+| Screen | Mirror the device, click, scroll, pause, resume and wake the screensaver. Clicks follow display rotation. | Requires the display service. Actions affect the board. The Samba password and login QR code are masked. Mirrored taps cannot send USB keystrokes or mouse input. |
 | Serial | Choose a USB port by chip and baud rate, open or close it, send text or HEX, monitor incoming data and byte counts, and toggle logging. | The display and browser share a port. Logging requires a writable TF card. |
 | Data files | Inspect TF partitions, card identity, mount status and share paths. Mount, format as exFAT, preview folders and verify firmware. | Formatting requires the final four card ID digits and erases the partition. The preview is read-only. Use Screen → Files to copy or delete, and Settings → Firmware for installation, backup or restore. |
 | Docker | Inspect containers, images, networks, volumes and logs. Start, stop, restart and delete resources. Use templates or send requests to the Engine API. | Requires administrative access and gives control of the host. See [Web management](#web-management-and-first-use). |
@@ -63,7 +66,7 @@ These Home screens were rendered by the ARM64 LVGL application with no periphera
 
 ## UI navigation
 
-The panel has 33 pages including dialogs and editors. The tree groups shared pages by entry point.
+The panel has 35 pages including dialogs and editors. The tree groups shared pages by entry point.
 
 ```text
 Boot language selection → Workbench
@@ -86,6 +89,9 @@ Boot language selection → Workbench
 │   ├── USB volume root → Eject → confirm
 │   └── Shared folder → view credentials and return to the same directory
 ├── Resources → tap to return
+├── USB input
+│   ├── Touchpad → pointer / left, middle and right buttons / drag / scroll
+│   └── Keyboard → characters / symbols / arrows / shortcuts / function keys
 └── Settings
     ├── Time sync / theme / rotation / language
     ├── TF card → mount / format / Shared folder
@@ -102,6 +108,7 @@ flowchart TB
     web -->|screen and input| ui
     web --> cli["tspi-ctl"]
     cli --> hub["tspi-core · hub.py"]
+    ui -->|local touch only| hid["USB HID keyboard and relative mouse"]
     ui --> hub
     hub --> ports["Serial / ISP / logs / EC20 / networking tests"]
     ui --> work["tspi-work · nas"]
@@ -122,7 +129,7 @@ flowchart TB
     browser -->|SMB| samba["Samba /data"]
 ```
 
-NetworkManager manages Wi-Fi. systemd-networkd manages wired and OTG interfaces. ModemManager handles the modem. OpenSSH, Samba and systemd-timesyncd provide shell access, file sharing and time sync.
+`linux/otg.py` combines RNDIS or NCM networking with two USB HID interfaces. `hid-module.sh` builds the USB function from the matching kernel. `src/hid.inc` handles local touch input. NetworkManager manages Wi-Fi. systemd-networkd manages wired and OTG interfaces. ModemManager handles the modem. OpenSSH, Samba and systemd-timesyncd provide shell access, file sharing and time sync.
 
 ## Factory accounts
 
@@ -193,7 +200,7 @@ firmware/
   phase2/                    Package list and peripheral configuration
   tspi-terminal/
     src/                     LVGL pages, themes, fonts, rotation and mirroring
-    linux/                   Device, network, storage and recovery services
+    linux/                   Device, OTG HID, network, storage and recovery services
     units/                   systemd units
     web/                     Cockpit console and translation dictionary
     tests/ tools/ licenses/  Tests, asset generation and third-party notices
