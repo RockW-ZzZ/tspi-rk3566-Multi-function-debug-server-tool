@@ -6,6 +6,7 @@ W=${W:-$P/temp/tspi-terminal-2204-r1}
 cd "$W"
 [[ $(realpath .) == "$P"/temp/tspi-terminal-* && ! -L root && -e root/etc/nas-packages.tsv ]]
 export TMPDIR=$W/tmp
+W="$W" bash "$X/isp-deps.sh"
 sudo -n bash -se -- "$X" <<'ROOT'
 set -euo pipefail
 x=$1
@@ -16,7 +17,7 @@ if [[ ! -e ./original-modules && -d root/usr/lib/modules/6.1.141 ]]; then mv roo
 cp -a sdk/output/kernel-modules/lib/modules/. root/usr/lib/modules/
 depmod -b "$PWD/root" 6.1.141
 install -dm755 root/usr/local/libexec/tspi
-install -m755 "$x"/linux/{hub,disk,otg,usbnet,control,share,backup,upgrade}.py root/usr/local/libexec/tspi/
+install -m755 "$x"/linux/{hub,disk,otg,usbnet,control,share,backup,isp,upgrade}.py root/usr/local/libexec/tspi/
 install -m644 "$x/linux/update-public.key.txt" root/usr/local/libexec/tspi/
 install -Dm644 "$x/linux/80-tspi-time.conf" root/etc/systemd/timesyncd.conf.d/80-tspi-time.conf
 install -Dm644 "$x/linux/smbd-override.conf" root/etc/systemd/system/smbd.service.d/tspi.conf

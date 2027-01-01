@@ -18,7 +18,7 @@ def screen():
             client.settimeout(2)
             client.connect('/run/tspi-panel/screen.sock')
             client.sendall(request)
-            if request.startswith(b'tap '):
+            if request.startswith((b'tap ',b'scroll ')):
                 return {'tap':client.recv(8)==b'OK'}
             meta,fds,_,_=client.recvmsg(128,socket.CMSG_SPACE(4))
             w,h,frame,key=meta.decode('ascii').split()
@@ -40,7 +40,7 @@ def screen():
     while True:
         line=sys.stdin.buffer.readline(96)
         if not line:return
-        if not re.fullmatch(rb'(?:get [0-9]{1,20}|tap [0-9]{1,20} [0-9]{1,3} [0-9]{1,3})\n',line):
+        if not re.fullmatch(rb'(?:get [0-9]{1,20}|scroll [0-9]{1,20} -?1|tap [0-9]{1,20} [0-9]{1,3} [0-9]{1,3})\n',line):
             return
         try:reply=handle(line[:-1])
         except (OSError,ValueError):reply={'offline':True}

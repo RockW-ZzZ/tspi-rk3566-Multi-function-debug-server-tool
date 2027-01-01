@@ -80,6 +80,14 @@ const liveScreen=(()=>{
   const ended=()=>{if(c===channel)retry()};
   c.then(ended,ended);poll();
  }
+ canvas.addEventListener("wheel",event=>{
+  if(!showing()||!channel||canvas.hidden||!key||!event.deltaY||event.ctrlKey)return;
+  event.preventDefault();
+  if(pending)return;
+  pending=true;
+  const line="scroll "+key+" "+Math.sign(event.deltaY);
+  if(locked)queued=line;else send(line);
+ },{passive:false});
  canvas.addEventListener("click",event=>{
   if(!showing()||!channel||canvas.hidden||!key||pending||event.button!==0)return;
   const rect=canvas.getBoundingClientRect();

@@ -105,6 +105,10 @@ void mirror_poll(lv_display_t *display,bool released){
     char extra;
     if(n>0 && n<(ssize_t)sizeof buf && (size_t)n==strlen(buf)){
         if(sscanf(buf,"get %20llu%c",&key,&extra)==1)snapshot(width,height,key);
+        else if(sscanf(buf,"scroll %20llu %3d%c",&key,&y,&extra)==2){
+            bool valid=released&&!ui_pending()&&key==ui_token()&&ui_scroll(y);
+            send(client,valid?"OK":"STALE",valid?2:5,MSG_NOSIGNAL);
+        }
         else if(sscanf(buf,"tap %20llu %6d %6d%c",&key,&x,&y,&extra)==3){
             bool valid=released && !ui_pending() && key==ui_token() && x>=0 && y>=0 && x<width && y<height;
             if(valid){

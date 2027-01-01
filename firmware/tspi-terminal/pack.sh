@@ -56,8 +56,11 @@ debugfs -R 'cat /etc/tspi-release' rootfs.img 2>/dev/null|grep 'R1.2 / Jammy / L
 debugfs -R 'cat /etc/fstab' rootfs.img 2>/dev/null|grep -F '614e0000-0000-4b53-8000-1d28000054a9'
 debugfs -R 'cat /usr/local/bin/tspi-ui' rootfs.img 2>/dev/null|cmp - "$W/root/usr/local/bin/tspi-ui"
 sha256sum *.img *.bin *.txt *.dtb *.tsv kernel.config package-file >SHA256SUMS
-for f in usr/local/libexec/tspi/{hub,disk,control,otg,usbnet,share,backup,upgrade}.py usr/local/libexec/tspi/update-public.key.txt etc/samba/smb.conf etc/systemd/system/smbd.service.d/tspi.conf etc/systemd/timesyncd.conf.d/80-tspi-time.conf usr/local/libexec/tspi-cell etc/tspi-release usr/share/cockpit/tspi/{index.html,app.js,style.css} etc/systemd/network/05-tspi-otg.{link,network} etc/systemd/system/tspi-{control.socket,control@.service,disk.service,otg.service,update-clear.service};do
+for f in usr/local/libexec/tspi/{hub,disk,control,otg,usbnet,share,backup,isp,upgrade}.py usr/local/libexec/tspi/update-public.key.txt etc/samba/smb.conf etc/systemd/system/smbd.service.d/tspi.conf etc/systemd/timesyncd.conf.d/80-tspi-time.conf usr/local/libexec/tspi-cell etc/tspi-release usr/share/cockpit/tspi/{index.html,app.js,style.css} etc/systemd/network/05-tspi-otg.{link,network} etc/systemd/system/tspi-{control.socket,control@.service,disk.service,otg.service,update-clear.service};do
  debugfs -R "cat /$f" rootfs.img 2>/dev/null | cmp - "$W/root/$f"
+done
+for file in esptool/targets/esp32s3.py intelhex/__init__.py;do
+ debugfs -R "cat /usr/local/libexec/tspi/$file" rootfs.img 2>/dev/null|cmp - "$W/root/usr/local/libexec/tspi/$file"
 done
 ln ./* "$dest/"
 for network in 20-gmac 30-wired;do

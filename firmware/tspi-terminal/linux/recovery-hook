@@ -12,7 +12,17 @@ grep -qx PARTNAME=userdata /sys/class/block/mmcblk0p8/uevent || exec "$stock" "$
 if ! mounted /userdata mmcblk0p8; then
     mount -t ext4 -o nosuid,nodev,noexec /dev/mmcblk0p8 /userdata || exec "$stock" "$@"
 fi
-if ! mounted /userdata mmcblk0p8 || [ -L "$state" ] || [ ! -f "$state/pending" ]; then
+if ! mounted /userdata mmcblk0p8 || [ -L "$state" ]; then
+    exec "$stock" "$@"
+fi
+if [ ! -f "$state/pending" ] && [ -f "$state/check-media" ] && [ ! -e "$state/writing" ]; then
+    mv "$state/check-media" "$state/checked"
+    /bin/bash /usr/sbin/tspi-apply "$state/checked" check >"$state/check.log" 2>&1 || :
+    sync
+    reboot -f
+    exit 0
+fi
+if [ ! -f "$state/pending" ]; then
     exec "$stock" "$@"
 fi
 mv "$state/pending" "$state/consumed"

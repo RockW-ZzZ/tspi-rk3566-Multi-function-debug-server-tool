@@ -1,6 +1,9 @@
 #!/bin/bash
 # The request is created only by the verified root service on eMMC.
 set -euo pipefail
+stage=record
+trap 'rc=$?; if [ "$rc" -ne 0 ]; then echo "TSPI failed at $stage ($rc)"; fi' EXIT
+echo "Checking request"
 read -r mmcid cid dev fs whole bo bn bh ro rn rh name extra < "$1"
 [ -z "$extra" ]
 echo "$dev" | grep -Eq '^mmcblk1(p[0-9]+)?$'
@@ -14,6 +17,7 @@ case "$name" in
        [ "$bo" = 0 ] && [ "$bn" = 67108864 ] && [ "$ro" = 67108864 ] || exit 1 ;;
 esac
 [ "$bn" -le 67108864 ] && [ "$((bo + bn))" -le "$ro" ] && [ "$rn" -le 12884901888 ] || exit 1
+stage=identity
 [ "$(tr -d '\000' </proc/device-tree/model)" = 'TaiShan Pi RK3566 Debug Terminal 3.1' ]
 [ "$(cat /sys/class/block/mmcblk0/device/type)" = MMC ]
 [ "$(cat /sys/class/block/mmcblk0/device/cid)" = "$mmcid" ]
@@ -27,18 +31,24 @@ check_target(){
     ! grep -q " $(cat "$p/dev") " /proc/self/mountinfo || exit 1
     [ -b /dev/mmcblk0p"$1" ]
 }
+stage=partitions
 check_target 3 boot 32768 131072
 check_target 6 rootfs 491520 25165824
 . /usr/sbin/tspi-transfer
+stage=mount
 mount_tf
+stage=files
 image="$tf_root/img-update/$name.img"
 [ ! -L "$tf_root/img-update" ]
 [ ! -L "$image" ]
 [ -f "$image" ]
+if [ "${2:-}" = check ]; then echo TSPI_MEDIA_OK; exit 0; fi
+stage=image
 echo "Checking image $whole"
 echo "$whole  $image" | sha256sum -c -
 verify_span "$image" "$bo" "$bn" "$bh"
 verify_span "$image" "$ro" "$rn" "$rh"
+stage=writing
 touch /userdata/.tspi-update/writing
 sync
 write_span "$image" "$ro" "$rn" "$rh" /dev/mmcblk0p6

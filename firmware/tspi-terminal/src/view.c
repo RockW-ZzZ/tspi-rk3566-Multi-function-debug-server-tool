@@ -26,7 +26,7 @@ LV_FONT_DECLARE(font_36)
 #define MUTE 0x1C3046
 #define RED 0xFFA282
 #define col(v) lv_color_hex(v)
-static const char * const titles[]={"调试工作台","串口助手","网络测试","固件更新","远程终端","服务器","工业协议","文件管理","系统设置","TF 数据盘","EC20 蜂窝网络","确认拨号","OTG 虚拟网卡","关闭 OTG","格式化 TF 卡","系统日志","确认系统更新","网络共享","HEX 发送","屏幕旋转","系统资源","语言","手动备份","恢复固件"};
+static const char * const titles[]={"调试工作台","串口助手","网络测试","固件更新","远程终端","服务器","工业协议","文件管理","系统设置","TF 数据盘","EC20 蜂窝网络","确认拨号","OTG 虚拟网卡","关闭 OTG","格式化 TF 卡","系统日志","确认系统更新","网络共享","HEX 发送","屏幕旋转","系统资源","语言","手动备份","恢复固件","串口烧录","确认烧录"};
 static const char digits[]="0123456789ABCDEF";
 static char tx_hex[33],tx_dev[32];
 static int tx_size;
@@ -54,6 +54,9 @@ static int boot_left(void){
     uint32_t ms=lv_tick_elaps(boot_since);
     return ms>=10000?0:10-(int)(ms/1000);
 }
+static uint64_t revision;
+static lv_obj_t *menu;
+static int menu_top,menu_offset[COUNT][2];
 static void scroll_tick(void);
 bool ui_due(uint32_t elapsed,bool released){
     scroll_tick();
@@ -62,7 +65,7 @@ bool ui_due(uint32_t elapsed,bool released){
         return ui_pending() || !left || (released && left!=shown_countdown);
     }
     if(ui_pending() || ui_preview_due(released))return true;
-    if(!released)return false;
+    if(!released || (menu && lv_obj_is_scrolling(menu)))return false;
     if(page==HOME && lv_display_get_inactive_time(lv_display_get_default())>=60000){
         pending=RESOURCES;
         return true;
@@ -72,10 +75,14 @@ bool ui_due(uint32_t elapsed,bool released){
 enum {PING_GW=100,CONNECT,DISCONNECT,OPEN,CLOSE,LOGGER,NEXT_PORT,NEXT_RATE,
       USB_OFF,USB_RNDIS,USB_NCM,MOUNT_CARD,FORMAT_CARD,VERIFY,APPLY,
       LOG_KERNEL,LOG_SERIAL,LOG_PAUSE,LOG_OLDER,LOG_NEWER,
-      HEX_CLEAR,HEX_BACK,HEX_WRITE,KEEP_ANGLE,UNDO_ANGLE,ANGLE_0,ANGLE_90,ANGLE_180,ANGLE_270,SET_ZH,SET_EN,ONLY_OS,WITH_FILES,SAVE_IMAGE,NEXT_IMAGE,VERIFY_IMAGE,DISMISS_SPACE,HEX_KEY=200};
+      HEX_CLEAR,HEX_BACK,HEX_WRITE,KEEP_ANGLE,UNDO_ANGLE,ANGLE_0,ANGLE_90,ANGLE_180,ANGLE_270,SET_ZH,SET_EN,ONLY_OS,WITH_FILES,SAVE_IMAGE,NEXT_IMAGE,VERIFY_IMAGE,DISMISS_SPACE,NEXT_CHIP,ISP_CHECK,ISP_BURN,HEX_KEY=200};
 enum {USB_STATE=32,USB_IP,PC_IP,USB_MODE,USB_ENABLED,SD_STATE,SD_DEV,SD_FS,SD_MB,
-      SD_CID,SD_TOKEN,SD_MOUNT,SD_FORMAT,DATE_STR,SYNCED,VERSION,HASH,PORT_NAMES,BACKUPS,VERIFIED_BACKUP,SPACE_ALERT,FIELDS};
+      SD_CID,SD_TOKEN,SD_MOUNT,SD_FORMAT,DATE_STR,SYNCED,VERSION,HASH,PORT_NAMES,BACKUPS,VERIFIED_BACKUP,SPACE_ALERT,ISP_CHIP,ISP_PORT,ISP_FILE,ISP_SIZE,ISP_TOKEN,FIELDS};
 static char port_names[16][32];
+static const char *const chip_id[]={"esp32s3","ch584m","ch585"};
+static const char *const chip_label[]={"ESP32-S3","CH584M","CH585"};
+static int chip_index;
+static char burn_token[25];
 static int flash_parent=HOME,backup_mode,backup_count;
 static char backup_names[12][40],selected[40],seen_alert[24],confirm_name[40];
 static int space_popup;
@@ -232,6 +239,32 @@ static void footer(int i,int n,const char *s,int to,int primary){
     int w=((wide?776:452)-12*(n-1))/n;
     button((wide?12:14)+i*(w+12),wide?394:696,w,wide?76:88,s,to,primary);
 }
+/* Cards retain their native dimensions. Clip just the menu, keeping header and footer fixed. */
+static void scrolled(lv_event_t *e){
+    if(lv_event_get_target(e)==menu){
+        menu_offset[page][wide]=LV_MAX(0,lv_obj_get_scroll_y(menu));
+        revision++;
+    }
+}
+static void open_menu(int top,int bottom){
+    menu_top=top;
+    menu=box(root,0,top,wide?800:480,bottom-top,BG,0,0,-1);
+    lv_obj_add_flag(menu,LV_OBJ_FLAG_SCROLLABLE|LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_remove_flag(menu,LV_OBJ_FLAG_SCROLL_ELASTIC);
+    lv_obj_set_scroll_dir(menu,LV_DIR_VER);
+    lv_obj_set_scrollbar_mode(menu,LV_SCROLLBAR_MODE_AUTO);
+    lv_obj_set_style_bg_color(menu,col(BLUE),LV_PART_SCROLLBAR);
+    lv_obj_set_style_bg_opa(menu,LV_OPA_COVER,LV_PART_SCROLLBAR);
+    lv_obj_set_style_width(menu,5,LV_PART_SCROLLBAR);
+    lv_obj_set_style_radius(menu,3,LV_PART_SCROLLBAR);
+}
+bool ui_scroll(int direction){
+    if(!menu || (direction!=1&&direction!=-1))return false;
+    int before=lv_obj_get_scroll_y(menu);
+    lv_obj_scroll_to_y(menu,before+direction*(wide?99:145),LV_ANIM_OFF);
+    lv_display_trigger_activity(lv_display_get_default());
+    return before!=lv_obj_get_scroll_y(menu);
+}
 static void row(int y,const char *s,const char *value,int color,int to){
     int slot=row_index++,x=14,w=452,h=89;
     if(wide){
@@ -242,7 +275,7 @@ static void row(int y,const char *s,const char *value,int color,int to){
     }else if(page==SETTINGS){
         y=136+slot*89;h=80;
     }
-    lv_obj_t *b=box(root,x,y,w,h,PANEL,EDGE,16,to);
+    lv_obj_t *b=box(menu?menu:root,x,menu?y-menu_top:y,w,h,PANEL,EDGE,16,to);
     int end=w-(to<0?22:56);
     int split=LV_MIN(end/2,18+text_width(tr(s),&font_24));
     span(b,s,24,WHITE,18,split,h/2-1,0);
@@ -278,16 +311,17 @@ static void chart_icon(lv_obj_t *parent,int cx,int cy){
     }
 }
 static void tiles(void){
-    const int pages[]={UART,NET,FLASH,SSH,SERVER,PROTOCOL,FILES,RESOURCES,SETTINGS};
-    for(int i=0;i<9;i++){
+    open_menu(wide?94:132,wide?384:707);
+    const int pages[]={UART,NET,ISP,SSH,SERVER,PROTOCOL,FILES,RESOURCES,SETTINGS};
+    for(int i=0;i<(int)(sizeof pages/sizeof pages[0]);i++){
         int id=pages[i],compact=i>=6;
         int w=wide?252:compact?144:223,h=wide?90:135;
         int x=wide?12+i%3*262:compact?12+i%3*156:12+i%2*233;
-        int y=wide?94+i/3*99:compact?567:132+i/2*145;
-        lv_obj_t *tile=box(root,x,y,w,h,PANEL,EDGE,19,id);
+        int y=wide?94+i/3*99:compact?567+(i-6)/3*145:132+i/2*145;
+        lv_obj_t *tile=box(menu,x,y-menu_top,w,h,PANEL,EDGE,19,id);
         int cx=wide?59:w/2-1,cy=44;
         if(id==RESOURCES)chart_icon(tile,cx,cy);
-        else img(tile,icons[id],cx-46,cy-29);
+        else img(tile,id==ISP?&ico_flash:icons[id],cx-46,cy-29);
         span(tile,titles[id],(wide&&english())||(compact&&!wide)?24:29,WHITE,
              wide?108:5,w-7,wide?44:101,1);
     }
@@ -529,7 +563,7 @@ static void detail(void){
         return;
     }
     title(page==UPDATE&&*confirm_name?"确认恢复":titles[page==CONFIRM?CELL:page],
-          page==FLASH?flash_parent:page==BACKUP||page==RESTORE?FLASH:page==CONFIRM?CELL:page==CELL?NET:
+          page==ISP_CONFIRM?ISP:page==FLASH?flash_parent:page==BACKUP||page==RESTORE?FLASH:page==CONFIRM?CELL:page==CELL?NET:
           page==ERASE||page==SHARE?STORAGE:page==OTG_STOP?OTG:page==ROTATION?(preview>=0?UNDO_ANGLE:SETTINGS):page==LOGS?SETTINGS:page==UPDATE?(*confirm_name?RESTORE:FLASH):page==HEX_SEND?UART:HOME);
     switch(page){
     case ROTATION:rotation_page();break;
@@ -650,7 +684,8 @@ static void detail(void){
     case SERVER:case SETTINGS:
         snprintf(a,sizeof a,"%d MiB",atoi(v[14]));snprintf(b,sizeof b,"%.2f GiB",atoi(v[15])/1024.0);
         snprintf(c,sizeof c,"%d min",atoi(v[16]));
-        row(142,page==SETTINGS?"固件更新":"系统","Ubuntu 22.04  /  R1.2",page==SETTINGS?BLUE:WHITE,page==SETTINGS?FLASH:-1);
+        if(page==SETTINGS)open_menu(wide?94:136,wide?384:686);
+        row(142,"系统","Ubuntu 22.04  /  R1.2",WHITE,-1);
         if(page==SETTINGS){
             snprintf(c,sizeof c,"%s  %s",v[DATE_STR],v[0]);
             row(244,"北京时间",c,WHITE,-1);
@@ -663,12 +698,40 @@ static void detail(void){
         if(page==SETTINGS){
             snprintf(c,sizeof c,"%d°  %s",rotation_angle(),tr(wide?"横屏":"竖屏"));
             row(581,"屏幕旋转",c,BLUE,ROTATION);
+            row(670,"固件更新","TF  /  img-update",BLUE,FLASH);
         }
         if(page==SETTINGS){
             footer(0,3,"网页终端",SSH,0);footer(1,3,"语言",LANGUAGE,0);footer(2,3,"系统日志",LOGS,1);
         }else{footer(0,2,"网页终端",SSH,0);footer(1,2,"系统日志",LOGS,1);}
         break;
     case LOGS:logs();break;
+    case ISP:case ISP_CONFIRM:{
+        int ok=card&&!busy&&ndev&&!*v[17];
+        int ready=ok&&!strcmp(v[ISP_CHIP],chip_id[chip_index])&&!strcmp(v[ISP_PORT],devs[sel])&&strlen(v[ISP_TOKEN])==24;
+        int editing=page==ISP&&!busy;
+        int x=wide?597:240;
+        row(142,"芯片型号",chip_label[chip_index],BLUE,editing?NEXT_CHIP:-1);
+        row(244,"串口",ndev?port_names[sel]:"未接入",ndev?WHITE:AMBER,editing&&ndev>1?NEXT_PORT:-1);
+        if(page==ISP){
+            C(root,"/img-update",24,BLUE,x,wide?122:388);
+            snprintf(a,sizeof a,"%s.bin",chip_id[chip_index]);
+            C(root,ready?v[ISP_FILE]:a,24,WHITE,x,wide?174:440);
+            C(root,chip_index?"也支持同名 HEX 文件":"合并镜像或 ESP-IDF 目录",20,DIM,x,wide?222:493);
+            C(root,"进入下载模式  /  115200",20,WHITE,x,wide?278:551);
+            const char *msg=*hint?hint:*v[23]?v[23]:*v[17]?"请先关闭当前串口":!card?"请先挂载 TF 卡":!ndev?"未接入":"";
+            C(root,msg,20,AMBER,wide?400:240,wide?353:634);
+            footer(0,2,"检查固件",ok?ISP_CHECK:-1,ok&&!ready);
+            footer(1,2,"串口烧录",ready?ISP_CONFIRM:-1,ready);
+        }else{
+            snprintf(a,sizeof a,"%s B",v[ISP_SIZE]);
+            C(root,ready?v[ISP_FILE]:"请重新校验固件",24,BLUE,x,wide?128:395);
+            C(root,ready?a:"--",20,DIM,x,wide?178:455);
+            C(root,"将擦写外接芯片的程序区",24,RED,x,wide?241:520);
+            C(root,"核对目标板和下载模式",20,AMBER,x,wide?303:585);
+            footer(0,2,"取消",ISP,1);
+            footer(1,2,"确认烧录",ready&&!strcmp(burn_token,v[ISP_TOKEN])?ISP_BURN:-1,0);
+        }
+        break;}
     case FLASH:case UPDATE:case BACKUP:case RESTORE:{
         int restore=page==RESTORE || (page==UPDATE && *confirm_name);
         const char *id=restore?(page==UPDATE?confirm_name:selected):"";
@@ -768,7 +831,7 @@ void ui_start(const char *path){
 }
 
 /* Opaque layout revision. Polling and moving labels never invalidate a tap. */
-static uint64_t revision;
+
 static int old_page=-1,old_angle=-1,old_hits;
 static hit_t old_layout[24];
 static void track_layout(void){
@@ -787,6 +850,7 @@ bool ui_mask(int x,int y){
     return private_box && x>=private_area.x1 && x<=private_area.x2 && y>=private_area.y1 && y<=private_area.y2;
 }
 void draw_page(int id){
+    menu=NULL;
     if(page!=id)memset(tickers,0,sizeof tickers);
     ticker_count=0;private_box=NULL;
     page=id;pending=-1;hits=row_index=0;
@@ -802,6 +866,10 @@ void draw_page(int id){
         if(id==HOME)home();else detail();
     }
     lv_obj_update_layout(root);
+    if(menu){
+        lv_obj_scroll_to_y(menu,menu_offset[page][wide],LV_ANIM_OFF);
+        lv_obj_add_event_cb(menu,scrolled,LV_EVENT_SCROLL,NULL);
+    }
     if(private_box){
         lv_obj_get_coords(private_box,&private_area);
         private_area.y1+=44; /* Leave only the heading in the remote view. */
@@ -901,7 +969,18 @@ void update_ui(void){
         target[0]=0;next=STORAGE;break;
     case PING_GW:strcpy(command,"[\"ping\"]\n");next=NET;break;
     case CONNECT:case DISCONNECT:snprintf(command,sizeof command,"[\"%s\",\"EC20\"]\n",next==CONNECT?"up":"down");next=CELL;break;
-    case NEXT_PORT:sel=ndev?(sel+1)%ndev:0;next=UART;break;
+    case NEXT_CHIP:chip_index=(chip_index+1)%3;next=ISP;break;
+    case ISP_CHECK:
+        if(ndev)snprintf(command,sizeof command,"[\"isp-check\",\"%s\",\"%s\"]\n",chip_id[chip_index],devs[sel]);
+        next=ISP;break;
+    case ISP_CONFIRM:
+        if(page!=ISP_CONFIRM)snprintf(burn_token,sizeof burn_token,"%.24s",v[ISP_TOKEN]);
+        break;
+    case ISP_BURN:
+        if(*burn_token&&!strcmp(burn_token,v[ISP_TOKEN]))
+            snprintf(command,sizeof command,"[\"isp-write\",\"%s\",\"BURN\"]\n",burn_token);
+        burn_token[0]=0;next=ISP;break;
+    case NEXT_PORT:sel=ndev?(sel+1)%ndev:0;next=page==ISP?ISP:UART;break;
     case NEXT_RATE:rate=(rate+1)%(sizeof rates/sizeof rates[0]);next=UART;break;
     case OPEN:if(sel<ndev)snprintf(command,sizeof command,"[\"open\",\"%s\",\"%d\"]\n",devs[sel],rates[rate]);next=UART;break;
     case CLOSE:strcpy(command,"[\"close\"]\n");next=UART;break;

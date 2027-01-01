@@ -2,7 +2,7 @@
 """Shared device state for LVGL and authenticated Cockpit sessions. No TCP listener."""
 import os,json,sys,socket,socketserver,time,threading,subprocess,re,collections,shutil,ipaddress
 from pathlib import Path
-import disk,usbnet,upgrade
+import disk,usbnet,upgrade,isp
 SOCKET='/run/tspi/core.sock'
 DATA=Path('/data')
 BAUD=(9600,19200,38400,57600,115200,230400,460800,921600,1500000)
@@ -144,7 +144,7 @@ class Hub:
         self.status={'net':{'name':'','address':'','gateway':'','speed':0,'up':False},
                      'cell':{'present':False,'online':False,'signal':None,'state':'unknown','bytes':None},
                      'otg':dict(enabled=False,state='starting',address='',peer='',mode='rndis'),
-                     'card':{'status':'absent'},'update':{},'space_alert':0,'backups':[],'ping':'','notice':'','busy':'','ports':[],'labels':{}}
+                     'card':{'status':'absent'},'update':{},'isp':{},'space_alert':0,'backups':[],'ping':'','notice':'','busy':'','ports':[],'labels':{}}
     def journal(self):
         while True:
             try:
@@ -164,6 +164,7 @@ class Hub:
                 with self.lock:
                     if key=='card' and val.get('token')!=self.status['card'].get('token'):
                         self.status['update']={}
+                        self.status['isp']={}
                     self.status[key]=val
             with self.lock:
                 if self.notice_until and not self.status['busy'] and time.monotonic()>self.notice_until:
@@ -218,7 +219,18 @@ class Hub:
         finally:os.close(d)
     def work(self,op,*params):
         try:
-            if op=='ping':
+            if op in ('isp-check','isp-write'):
+                if op=='isp-check':
+                    job,_=isp.inspect(DATA/'img-update',*params)
+                    self.status['isp']=job
+                    self.status['notice']='固件已读取，请确认型号'
+                else:
+                    try:
+                        def progress(n):self.status['notice']=f'ISP   {n}%'
+                        isp.program(DATA/'img-update',params[0],progress)
+                        self.status['notice']='烧录校验完成，请复位目标板'
+                    finally:self.status['isp']={}
+            elif op=='ping':
                 n=wired()
                 if not n['gateway'] or not n['up']:raise ValueError('没有有线网关')
                 host=str(ipaddress.IPv4Address(n['gateway']))
@@ -263,8 +275,9 @@ class Hub:
                     if c.recv(128).strip()!=b'OK':raise ValueError('EC20 操作未成功，请检查 SIM 和 APN')
                 self.status['cell']=modem()
                 self.status['notice']='蜂窝操作已完成'
-        except ValueError as e:self.status['notice']=str(e)
-        except Exception:self.status['notice']='请求失败，请检查设备和服务'
+        except isp.Error as e:self.status['notice']=str(e)
+        except ValueError as e:self.status['notice']='固件文件无效' if op.startswith('isp-') else str(e)
+        except Exception:self.status['notice']='请检查文件、接线和下载模式' if op.startswith('isp-') else '请求失败，请检查设备和服务'
         finally:
             self.notice_until=time.monotonic()+8
             self.status['busy']=''
@@ -305,7 +318,21 @@ class Hub:
                 if op!='ping' and (not self.status['cell']['present'] or params!=['EC20']):raise ValueError('请先确认 EC20')
                 self.status.update(busy=op,notice='处理中')
                 threading.Thread(target=self.work,args=(op,),daemon=True).start()
+            elif op in ('isp-check','isp-write'):
+                if self.port or self.log:raise ValueError('请先关闭当前串口')
+                if self.status['busy']:raise ValueError('已有操作正在运行')
+                if media()['state']=='missing':raise ValueError('请先挂载 TF 卡')
+                if op=='isp-check':
+                    if len(params)!=2 or params[0] not in isp.CHIPS or params[1] not in ports():raise ValueError('参数错误')
+                    self.status['isp']={}
+                else:
+                    job=self.status['isp']
+                    if not job or params!=[job['token'],'BURN'] or job['port'] not in ports():raise ValueError('请重新校验固件')
+                    params=[job]
+                self.status.update(busy=op,notice='读取固件中' if op=='isp-check' else '连接下载模式中')
+                threading.Thread(target=self.work,args=(op,*params),daemon=True).start()
             elif op=='open':
+                if self.status['busy'] in ('isp-check','isp-write'):raise ValueError('已有操作正在运行')
                 if len(params)!=2 or params[0] not in ports() or int(params[1]) not in BAUD:raise ValueError('串口或波特率无效')
                 if self.port:raise ValueError('请先关闭当前串口')
                 self.port=serial.Serial('/dev/'+params[0],int(params[1]),timeout=0,write_timeout=.4,exclusive=True)
@@ -362,6 +389,7 @@ def panel(d):
     values.extend([d['date'],int(d['synced']),d['update'].get('version',''),d['update'].get('sha256','')])
     values.append(','.join(d['labels'].get(dev,dev) for dev in d['ports'][:16]))
     values.extend([','.join(d['backups']),d['update'].get('backup',''),d['space_alert']])
+    values.extend(d['isp'].get(k,'') for k in ('chip','port','name','size','token'))
     return '\n'.join(re.sub(r'[\x00-\x1f\x7f]',' ',str(v))[:512] for v in values)+'\n'
 hub=Hub()
 class Request(socketserver.StreamRequestHandler):

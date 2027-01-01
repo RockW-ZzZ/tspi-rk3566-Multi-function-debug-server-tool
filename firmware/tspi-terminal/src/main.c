@@ -34,9 +34,9 @@ static int test(int capture){
         if(!hits)return 10;
         for(int h=0;h<hits;h++){
             hit_t z=hit[h];
-            if(z.x<0||z.y<0||z.x+z.w>width||z.y+z.h>height||z.w<72||z.h<72)return 11;
+            if(z.x<0||z.y<0||z.x+z.w>width||(z.y+z.h>height&&lv_obj_get_parent(z.obj)==lv_screen_active())||z.w<72||z.h<72)return 11;
             for(int j=0;j<h;j++){
-                hit_t r=hit[j];
+                hit_t r=hit[j];if(lv_obj_get_parent(z.obj)!=lv_obj_get_parent(r.obj))continue;
                 if(r.x<z.x+z.w&&z.x<r.x+r.w&&r.y<z.y+z.h&&z.y<r.y+r.h)return 12;
             }
             lv_obj_send_event(z.obj,LV_EVENT_CLICKED,NULL);if(!ui_pending())return 13;

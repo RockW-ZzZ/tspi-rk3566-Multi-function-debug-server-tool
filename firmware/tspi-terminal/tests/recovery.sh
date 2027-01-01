@@ -24,3 +24,20 @@ for change in 's/179:33/179:4/' 's| / | /subdir |' 's/exfat/ext4/'; do
     expect_rejection 0
 done
 echo 'Recovery TF mount checks passed'
+# The board enumerates two mounts at the same path. Only identical layers
+# may be unmounted. Exercise the actual mount_tf flow with mocked utilities.
+(
+    dev=mmcblk1p1;fs=exfat
+    echo "$line" > "$info"
+    echo "$line" >> "$info"
+    udevadm(){ :; }
+    cat(){ echo 179:33; }
+    umount(){ [ "$1" = /mnt/sdcard ]; echo "$line" > "$info"; }
+    mount(){ echo "25 1 179:33 / /mnt/sdcard ro,nosuid,nodev,noexec - exfat /dev/mmcblk1p1 ro" > "$info"; }
+    # Run an isolated copy with mountinfo supplied by this fixture.
+    sed "s|info=/proc/self/mountinfo|info=$info|" "$1" > "$info.mock"
+    . "$info.mock"
+    rm "$info.mock"
+    mount_tf
+    [ "$tf_root" = /mnt/sdcard ]
+)

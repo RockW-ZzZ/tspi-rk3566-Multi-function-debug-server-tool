@@ -32,7 +32,10 @@ static bool tap(int x,int y,uint64_t key,bool released){
 }
 static bool choose(int action){
     for(int i=0;i<hits;i++)if(hit[i].next==action)
-        return tap(hit[i].x+hit[i].w/2,hit[i].y+hit[i].h/2,ui_token(),true);
+    {
+        lv_area_t a;lv_obj_get_coords(hit[i].obj,&a);
+        return tap((a.x1+a.x2)/2,(a.y1+a.y2)/2,ui_token(),true);
+    }
     return false;
 }
 int main(void){
@@ -62,12 +65,19 @@ int main(void){
         CHECK(!tap(50,146,key,true)&&page==HOME);
         CHECK(choose(RESOURCES)&&page==RESOURCES);
         CHECK(tap(70,166,ui_token(),true)&&page==HOME&&!ui_pending());
-        CHECK(choose(SETTINGS)&&choose(FLASH)&&choose(BACKUP));
+        CHECK(choose(ISP)&&choose(NEXT_CHIP)&&chip_index==1&&choose(NEXT_CHIP)&&chip_index==2);
+        CHECK(choose(NEXT_CHIP)&&chip_index==0&&!choose(ISP_CONFIRM)&&choose(HOME));
+        CHECK(choose(SETTINGS));
+        uint64_t old=ui_token();
+        CHECK(ui_scroll(1)&&ui_token()!=old);
+        int off=lv_obj_get_scroll_y(menu);CHECK(off>0);
+        update_ui();CHECK(lv_obj_get_scroll_y(menu)==off);
+        CHECK(choose(FLASH)&&choose(BACKUP));
         CHECK(!choose(SAVE_IMAGE)&&choose(ONLY_OS)&&backup_mode==1);
         CHECK(choose(WITH_FILES)&&backup_mode==2);
         space_popup=1;update_ui();CHECK(hits==1&&choose(DISMISS_SPACE)&&!space_popup);
         CHECK(choose(FLASH)&&choose(RESTORE)&&choose(FLASH)&&choose(SETTINGS));
-        CHECK(choose(LANGUAGE));
+        CHECK(ui_scroll(-1));CHECK(choose(LANGUAGE));
         lv_tick_inc(11000);update_ui();CHECK(page==LANGUAGE&&english());
         CHECK(choose(SET_ZH)&&page==SETTINGS&&!english());
         CHECK(choose(HOME)&&choose(STORAGE)&&choose(SHARE));

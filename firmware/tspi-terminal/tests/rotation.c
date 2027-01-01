@@ -69,7 +69,10 @@ static void input_at(int x,int y,int down){
     lv_tick_inc(35);lv_indev_read(dev);
 }
 static void tap(int index){
-    hit_t b=hit[index];int x=b.x+b.w/2,y=b.y+b.h/2;
+    hit_t b=hit[index];lv_area_t a;
+    if(menu&&lv_obj_get_parent(b.obj)==menu)lv_obj_scroll_to_view(b.obj,LV_ANIM_OFF);
+    lv_obj_get_coords(b.obj,&a);
+    int x=(a.x1+a.x2)/2,y=(a.y1+a.y2)/2;
     lv_indev_read(dev);
     input_at(x,y,1);input_at(x,y,0);
     if(pending!=b.next)fprintf(stderr,"button %d expects %d at %d,%d, got %d\n",index,b.next,x,y,pending);

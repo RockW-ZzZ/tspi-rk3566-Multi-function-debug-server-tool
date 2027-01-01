@@ -2,7 +2,8 @@
 import sys,os,pty,tempfile,unittest,struct,time,threading,importlib.util,pathlib,types
 from unittest.mock import patch
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[1]/'linux'))
-import disk,hub,serial,control,usbnet,backup,upgrade,errno,hashlib,json
+import disk,hub,serial,control,usbnet,backup,upgrade,errno,hashlib,json,isp
+from unittest.mock import Mock
 class Checks(unittest.TestCase):
  def test_storage(self):
     row=dict(kind='SD',disk='mmcblk0',size=63864569856,busy=False,cid='a'*32,parts=[('mmcblk0p1','exfat','EEDF-F04A')])
@@ -52,7 +53,7 @@ class Checks(unittest.TestCase):
     for n in range(8):
         h.lines.append(str(n))
         fields=hub.panel(h.cmd(['status'])).splitlines()
-        self.assertEqual(len(fields),53)
+        self.assertEqual(len(fields),58)
         self.assertEqual(fields[32:37],['connected','192.168.7.2','192.168.7.1','rndis','1'])
         self.assertEqual(fields[42:45], [disk.token(self.sample()),'1','1'])
         self.assertRegex(fields[45],r'^\d{4}-\d\d-\d\d$')
@@ -125,6 +126,71 @@ class Checks(unittest.TestCase):
             img.write_bytes(b'xyz')
             with self.assertRaises(ValueError):upgrade.rollback(name,media)
             with self.assertRaises(ValueError):upgrade.rollback('../'+name,media)
+ def test_isp_guard(self):
+    h=hub.Hub()
+    with patch.object(hub,'media',return_value={'state':'mounted'}),patch.object(hub,'ports',return_value=['ttyUSB0']):
+        for args in (['isp-write','0'*24,'BURN'],['isp-check','ch584m','ttyUSB1'],['isp-check','bad','ttyUSB0']):
+            with self.assertRaises(ValueError):h.cmd(args)
+        h.status['busy']='isp-write'
+        with self.assertRaises(ValueError):h.cmd(['open','ttyUSB0','115200'])
+ def test_wch_uart(self):
+    class Rom:
+        def __init__(self,pid):
+            self.pid=pid
+            self.ops=[]
+            self.rx=b''
+        def write(self,packet):
+            self.ops.append(packet[2])
+            if packet[:2]!=b'\x57\xab' or (sum(packet[2:-1])&255)!=packet[-1]:raise AssertionError()
+            if int.from_bytes(packet[3:5],'little')!=len(packet)-6:raise AssertionError()
+            code=packet[2]
+            reply={0xa1:bytes([self.pid,0x16]),0xa7:bytes(15)+bytes([2,1,0])+bytes(8),
+                   0xa3:bytes([self.pid])}.get(code,b'\0')
+            body=struct.pack('<BBH',code,0,len(reply))+reply
+            self.rx=b'\x55\xaa'+body+bytes([sum(body)&255])
+            return len(packet)
+        def read(self,n):
+            res,self.rx=self.rx[:n],self.rx[n:]
+            return res
+        def flush(self):pass
+    for chip,pid in [('ch584m',0x84),('ch585',0x85)]:
+        rom=Rom(pid)
+        progress=[]
+        isp.wch(rom,chip,bytes(range(253))*5,progress.append)
+        self.assertEqual(progress[-1],100)
+        self.assertEqual(rom.ops.count(0xa4),1)
+        self.assertEqual(rom.ops.count(0xa5),rom.ops.count(0xa6)+1)
+        wrong=Rom(pid^1)
+        with self.assertRaises(isp.Error):isp.wch(wrong,chip,b'x',progress.append)
+        self.assertNotIn(0xa4,wrong.ops)
+ def test_esp_loader(self):
+    loader=Mock(secure_download_mode=False,FLASH_WRITE_SIZE=1024)
+    loader.get_secure_boot_enabled.return_value=False
+    loader.get_flash_encryption_enabled.return_value=False
+    loader.get_security_info.return_value={'chip_id':9}
+    loader.flash_id.return_value=0x1640ef
+    data=b'abc'*513
+    loader.flash_md5sum.return_value=hashlib.md5(data).hexdigest()
+    module=types.SimpleNamespace(ESP32S3ROM=Mock(return_value=loader))
+    with patch.dict(sys.modules,{'esptool.targets.esp32s3':module}):
+        isp.esp(None,[(0,data)],lambda n:None)
+        self.assertEqual(loader.flash_block.call_count,2)
+        loader.flash_md5sum.assert_called_once_with(0,len(data))
+        loader.get_security_info.return_value={'chip_id':0}
+        with self.assertRaises(isp.Error):isp.esp(None,[(0,data)],lambda n:None)
+        self.assertEqual(loader.flash_begin.call_count,1)
+ def test_isp_files(self):
+    with tempfile.TemporaryDirectory() as tmp:
+        p=pathlib.Path(tmp)
+        (p/'ch584m.bin').write_bytes(bytes(range(32)))
+        self.assertEqual(isp.plan(p,'ch584m')[0],'ch584m.bin')
+        (p/'ch585.bin').symlink_to(p/'ch584m.bin')
+        with self.assertRaises(OSError):isp.plan(p,'ch585')
+        with self.assertRaises(isp.Error):isp.read_file(p,'../x',512)
+        (p/'esp32s3.bin').write_bytes(b'\xe9'+bytes(11)+b'\x09'+bytes(80))
+        self.assertEqual(isp.plan(p,'esp32s3')[1][0][0],0)
+        (p/'esp32s3.bin').write_bytes(b'\xe9'+bytes(90))
+        with self.assertRaises(isp.Error):isp.plan(p,'esp32s3')
  def test_stream(self):
     h=hub.Hub()
     master,slave=pty.openpty()
