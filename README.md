@@ -1,33 +1,168 @@
 # 泰山派 RK3566 多功能调试工具
 
-用立创泰山派、3.1 英寸 MIPI 触屏和 4G-HUB 扩展板组成便携调试终端。可在屏幕上收发串口数据、查看内核消息、管理 TF 卡，也可从 Windows 经 Type-C 数据线登录 SSH、访问网页和共享文件夹。
+> [!WARNING]
+> **目前所有版本均为 UI 测试版本，不具备完整功能。** 包括 R1.1、R1.2 及当前主分支。部分页面用于验证交互，部分操作仅通过模拟测试。请勿将测试版用于生产或依赖它保存唯一一份数据。
 
-**R1.2**　Ubuntu Server 22.04.5 LTS ARM64 · Linux 6.1.141 · LVGL 9.0.0 · 480 × 800
+用立创泰山派 1M、3.1 英寸 MIPI 触屏和 4G-HUB 扩展板搭建便携调试终端。可以在板上查看串口和系统日志，用一根 Type-C 数据线连接 Windows，也可以从电脑管理 TF 卡中的调试文件。
 
-[tspi-rk3566-Multi-function-debug-server-tool](https://github.com/RockW-ZzZ/tspi-rk3566-Multi-function-debug-server-tool) 是本项目的独立维护仓库。当前适配泰山派 RK3566 2 GB + 16 GB eMMC，不适用于其他 RK3566 NAS 或 RK3506 板。
+**当前开发基线**　R1.2 · Ubuntu Server 22.04.5 ARM64 · Linux 6.1.141 · LVGL 9.0.0
 
-[功能说明](docs/FEATURES.md) · [使用与升级](docs/USAGE.md) · [维护说明](docs/MAINTENANCE.md) · [源码构建](docs/BUILD.md) · [验证记录](docs/VALIDATION.md) · [物料清单](docs/BOM.md)
+**验证硬件**　RK3566 · 2 GB 内存 · 16 GB eMMC · 256 GB exFAT TF 卡 · 480 × 800 触屏
 
-## 从 Windows 直连
+[功能清单](#功能清单) · [UI 页面结构](#ui-页面结构) · [上手使用](#上手使用) · [外壳渲染图](#外壳渲染图) · [仓库目录结构](#仓库目录结构) · [验证记录](docs/VALIDATION.md)
 
-1. 在已安装 R1.2 的板上，通过 OTG 数据口连接电脑。首页显示板端地址，点进 OTG 查看电脑取得的 DHCP 地址。
-2. 在 PowerShell 运行 `ssh nas@192.168.7.2`。网页工作台位于 [https://192.168.7.2:9090/tspi](https://192.168.7.2:9090/tspi)。首次连接先核对设备身份并修改系统密码。
-3. 打开触屏「TF 数据盘 → 网络共享」，在 Windows 文件资源管理器输入 `\\192.168.7.2\TF`。用户名为 `nas`，共享密码以该页显示为准。
+## UI 渲染图
 
-<table><tr><th>首页</th><th>OTG 地址</th><th>HEX 键盘</th></tr><tr><td><img src="docs/images/home.png" width="245" alt="首页及 OTG 入口"></td><td><img src="docs/images/otg.png" width="245" alt="虚拟网卡和电脑 IP"></td><td><img src="docs/images/hex.png" width="245" alt="十六进制发送键盘"></td></tr></table>
+<table>
+<tr><th>首页</th><th>系统资源屏保</th><th>系统设置</th><th>屏幕旋转</th></tr>
+<tr>
+<td><img src="docs/images/home.png" width="210" alt="竖屏首页，系统资源位于系统设置左侧"></td>
+<td><img src="docs/images/resources.png" width="210" alt="CPU、GPU、内存、系统盘、TF 卡、实时网速和开机时长"></td>
+<td><img src="docs/images/time.png" width="210" alt="系统设置中的校时、磁盘和屏幕旋转"></td>
+<td><img src="docs/images/rotation.png" width="210" alt="四种屏幕方向"></td>
+</tr>
+</table>
 
-以上为 ARM64 模拟环境运行固件界面的画面。网络、卡容量及时间以实际设备为准。
+<table>
+<tr><th>横屏首页</th><th>横屏资源监控</th></tr>
+<tr>
+<td><img src="docs/images/home-landscape.png" width="430" alt="800 × 480 横屏九宫格首页"></td>
+<td><img src="docs/images/resources-landscape.png" width="430" alt="横屏双栏资源页"></td>
+</tr>
+</table>
 
-## R1.2 固件与安装
+<table>
+<tr><th>OTG 直连</th><th>HEX 发送</th><th>系统日志</th><th>TF 数据盘</th></tr>
+<tr>
+<td><img src="docs/images/otg.png" width="210" alt="OTG 网卡与 SSH 地址"></td>
+<td><img src="docs/images/hex.png" width="210" alt="十六进制触屏键盘"></td>
+<td><img src="docs/images/logs.png" width="210" alt="内核日志和 DEBUG 串口切换"></td>
+<td><img src="docs/images/storage.png" width="210" alt="TF 卡挂载与共享入口"></td>
+</tr>
+</table>
 
-本仓库提供源码、文档和外壳加工文件。固件整包、分卷及签名清单仅在本地归档，R1.2 尚未公开发布。自行构建请先查看[构建依赖和签名要求](docs/BUILD.md)。
+首页和资源页取自实板帧缓冲，横屏图已转正。其他页面由同一套 LVGL 界面渲染，日志使用模拟环境数据。网络地址、资源占用和可用操作随设备状态变化。
 
-**首次从 R1.1 升级须用 RKDevTool 刷入完整镜像，会覆盖 eMMC。** 已安装 R1.2 后，可将配套的 `update.img` 和 `update.json` 放入 TF 卡进行签名更新。操作前请阅读[安装与备份说明](docs/USAGE.md)。
+## 功能清单
 
-已实测 Windows RNDIS、NCM、SSH、Wi-Fi、校时、TF 自动挂载和 SMB 文件传输。本次实板有线网口出现初始化超时，TF 重装只完成实板校验与模拟写入。详见[验证记录](docs/VALIDATION.md)。
+下表列出当前代码提供的操作及验证范围。**已实测**仅表示对应操作在列出的硬件上通过，不代表整项功能已经验收。详见[功能说明](docs/FEATURES.md)和[实板记录](docs/VALIDATION.md)。
 
-## 外壳和代码
+| 功能 | 当前可以做什么 | 验证范围及限制 |
+| --- | --- | --- |
+| 屏幕旋转 | 选择 0°、90°、180°、270°，切换布局和触摸坐标。预览 15 秒，确认后记住方向 | 实板显示与模拟触摸已测，四向手指操作待复核 |
+| 系统资源屏保 | CPU 和 GPU 使用率、芯片温度、GPU 频率、内存、系统盘、TF 卡、上下行网速和开机时长 | 实板已测首页闲置 60 秒进入。触摸返回通过模拟输入测试 |
+| 串口助手 | 识别端口及芯片，选择波特率，按 8N1 收发，显示 RX/TX 计数，记录到 TF 卡 | 伪终端已测，CH343、FT232 等实物识别及收发待测 |
+| HEX 键盘 | 触屏输入 0–9、A–F，支持清空、退格，单次发送 1–16 字节。网页可切换文本和 HEX | 键盘与端口绑定已测，奇数位不能发送 |
+| 系统日志 | 查看内核消息或已打开串口的数据，暂停、翻页、继续 | 内核日志已实测。原始 DEBUG 输出需要外接 USB-UART，不能追溯接入前的字节 |
+| OTG 虚拟网卡 | RNDIS / NCM、DHCP、板端和电脑地址、手动关闭、开机恢复 | Windows 两种模式及 SSH 已实测，关闭会断开本链路 |
+| 网络测试与校时 | 查看有线地址、速率和网关，测有线网关延迟。用命令行配置 Wi-Fi，联网自动校时 | Wi-Fi 重连、北京时间和校时已实测。有线网口出现初始化超时，待排查 |
+| EC20 蜂窝网络 | 模块和信号检测、确认拨号、断开、网页流量计数 | 默认不拨号。需模块、SIM 和 APN，实物待测 |
+| TF 数据盘 | 单卷 exFAT、FAT 或 ext4 一键挂载，绑定后开机挂载，可确认格式化为 exFAT | 实卡挂载及重启已测。格式化只在模拟卡测试，会清空目标卷 |
+| 网络共享 | 在屏幕查看独立 Samba 密码和访问路径，Windows 读写已挂载的 TF 卡 | 实板 SMB 读写已测。密码页 45 秒后自动离开 |
+| 系统更新 | 校验 TF 卡中的整包、签名和分区，再在触屏确认进入 recovery 重装 | 实板完成校验，写回仅做模拟验证。重装会覆盖系统盘 |
+| 远程终端与服务器 | SSH、Cockpit 网页终端、服务和日志入口，查看运行时间与磁盘，启停触屏服务和切换自启 | SSH 与 Cockpit 连通性已测，完整网页登录及管理流程待测 |
+| 文件管理 | 触屏管理 TF 数据盘，网页只读预览指定目录，文件传输走 SMB | 网页每个目录最多列出 50 个常规文件 |
+| 工业协议 | 提供 Modbus RTU 操作提示，可用网页串口发送手工构造的完整帧 | 尚无自动组帧、CRC 计算和协议解析 |
 
-- [外壳 R6](hardware/R6/README.md) 包含整壳 STEP、三个分件 STEP、六面 UV 直印 DXF、定位图及[加工压缩包](hardware/R6/TSPI-31-R6-Print-UV.zip)。外壳与固件分别编号。
-- [固件源码](firmware/tspi-terminal) 包含触屏、Cockpit 网页、设备服务、系统更新程序、安装和测试脚本。[构建辅助文件](firmware) 保留基础内核配置与分区清单。
-- SDK、官方资料、构建缓存、签名私钥、设备备份均在仓库之外。项目许可见 [LICENSE](LICENSE)，第三方组件见[许可文本](firmware/tspi-terminal/licenses)。系统及第三方软件沿用各自许可。
+## UI 页面结构
+
+触屏共有 **21 个页面**，含首页和确认页。下图按主要入口排列，括号内标出复用入口或操作。网页工作台另列。
+
+```text
+调试工作台（首页）
+├── OTG 虚拟网卡（首页地址卡片，网络测试也可进入）
+│   └── 关闭 OTG（确认断开）
+├── 串口助手
+│   ├── HEX 发送
+│   └── 日志监控 → 系统日志（DEBUG 串口）
+├── 网络测试
+│   ├── EC20 蜂窝网络 → 确认拨号
+│   └── OTG 网卡 → OTG 虚拟网卡
+├── 系统更新 → 确认系统更新
+├── 远程终端（访问地址、SSH 端口、查看网络）
+├── 服务器（运行时间、可用内存、系统盘、数据盘、网页终端、系统日志）
+├── 工业协议（Modbus RTU 手工发帧提示）
+├── 文件管理（复用 TF 数据盘操作）
+├── 系统资源（也可由首页闲置 60 秒进入，触摸任意位置返回）
+├── 系统设置
+│   ├── 屏幕旋转（选择方向 → 预览 → 保留或恢复）
+│   ├── 系统日志（内核消息 / DEBUG 串口）
+│   ├── 数据盘 → TF 数据盘
+│   └── 网页终端 → 远程终端
+└── TF 数据盘（首页底栏，系统更新也可进入）
+    ├── 格式化 TF 卡（确认清除）
+    ├── 网络共享（查看路径和独立密码）
+    └── 串口助手
+```
+
+网页工作台的三个页签分别是「设备管理」「串口助手」「数据文件」。触屏和网页共用设备后台，停止触屏服务后仍可通过 SSH 管理。
+
+## 上手使用
+
+1. **先看系统版本。** 本仓库提供源码、文档和外壳加工资料。固件、签名清单和分卷仅本地归档，未发布 GitHub Release。当前主分支的旋转和资源屏保已单独部署到测试板，原 R1.2 归档整包未包含这两项改动。
+2. **Windows 直连。** 用数据线连接 OTG 口，电脑网卡保持自动获取 IPv4。首页点 OTG，确认板端 `192.168.7.2`、电脑 `192.168.7.1`。PowerShell 执行 `ssh nas@192.168.7.2`，或打开[网页工作台](https://192.168.7.2:9090/tspi)。首次连接核对身份并修改初始口令。
+3. **调整屏幕。** 在「系统设置 → 屏幕旋转」选择方向，点「保留方向」。点「系统资源」可主动查看屏保。只有首页会自动进入，轻触屏幕即可返回。
+4. **访问 TF 卡。** 先挂载，再打开「TF 数据盘 → 网络共享」。Windows 文件资源管理器输入 `\\192.168.7.2\TF`，使用 `nas` 和屏幕上的独立共享密码。
+5. **升级前备份。** 首次从 R1.1 刷入整包会覆盖 eMMC。通过 TF 更新时，将同一版本的 `update.img` 和 `update.json` 放在共享目录 `firmware` 下。请先阅读[安装、操作和备份说明](docs/USAGE.md)。
+
+## 外壳渲染图
+
+<table>
+<tr><th>R6 正面与进风端</th><th>R6 后侧与网口端</th></tr>
+<tr>
+<td><img src="docs/images/r6-front.png" width="430" alt="R6 外壳屏窗、前 USB 槽和进风格栅"></td>
+<td><img src="docs/images/r6-lan.png" width="430" alt="R6 后侧天线、OTG、USB 和网口位置"></td>
+</tr>
+</table>
+
+<details>
+<summary>查看上盖、中框和底座的分件渲染图</summary>
+
+<img src="docs/images/r6-parts.png" width="550" alt="R6 三件式外壳分解图">
+
+</details>
+
+外壳单独编号为 **R6**，裸壳尺寸约 96 × 67 × 44.664 mm。图中屏幕内容用于外观示意，实际界面见上方 UI 渲染图。装壳前先插 TF 卡。请在加工前核对屏窗、接口和装配间隙，实物装配尚未完成验证。
+
+[整壳 STEP](hardware/R6/TSPI_R6_Shell.step) · [分件 STEP](hardware/R6/01_STEP) · [六面 UV 文件](hardware/R6/03_UV) · [打印与 UV 加工包](hardware/R6/TSPI-31-R6-Print-UV.zip) · [加工说明](hardware/R6/README.md) · [物料清单（待补充）](docs/BOM.md)
+
+## 仓库目录结构
+
+```text
+tspi-rk3566-Multi-function-debug-server-tool/
+├── README.md                       项目入口、功能状态与页面导航
+├── LICENSE                         项目许可
+├── .gitattributes                  文本换行与二进制文件规则
+├── .gitignore                      排除 SDK、固件、缓存和私有文件
+├── docs/
+│   ├── images/                     UI 截图与 R6 外壳渲染图
+│   ├── FEATURES.md                 功能和使用条件
+│   ├── USAGE.md                    安装、直连、调试和升级
+│   ├── MAINTENANCE.md              维护与故障排查
+│   ├── BUILD.md                    编译、签名与本地归档
+│   ├── VALIDATION.md               实板和模拟验证记录
+│   └── BOM.md                      物料清单占位
+├── firmware/
+│   ├── git-nas/                    复用的 Cockpit 配置
+│   ├── phase2/                     打包清单与外设配置
+│   ├── tspi-terminal/
+│   │   ├── src/                    LVGL、屏幕旋转、资源采样、图标与字库
+│   │   ├── linux/                  设备后台、OTG、TF、共享与更新
+│   │   ├── units/                  systemd 服务与套接字
+│   │   ├── web/                    Cockpit 工作台
+│   │   ├── tests/                  布局、触摸、资源、后台和模拟测试
+│   │   ├── tools/                  字形、图标生成工具
+│   │   ├── licenses/               第三方许可
+│   │   ├── CMakeLists.txt          触屏与测试构建入口
+│   │   └── *.sh、terminal.config   板级配置、编译、安装和打包
+│   └── *.sh、nas.config            基础工作区、安装与恢复配置
+├── hardware/R6/
+│   ├── 01_STEP/                    上盖、底座、中框
+│   ├── 03_UV/                      六个表面的直印 DXF
+│   └── 整壳 STEP、定位 PDF、加工包、说明与校验清单
+└── tools/recover.py                校验并还原本地固件分卷
+```
+
+[编译说明](docs/BUILD.md) · [维护与恢复](docs/MAINTENANCE.md) · [第三方许可](firmware/tspi-terminal/licenses) · [项目许可](LICENSE)
+
+SDK、官方资料、签名私钥及现场配置均不入库。`output/`、`release/` 和 `temp/` 仅用于本地构建与验证。

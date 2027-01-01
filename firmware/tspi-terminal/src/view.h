@@ -3,10 +3,12 @@
 #if LVGL_VERSION_MAJOR != 9 || LVGL_VERSION_MINOR != 0
 #error LVGL 9.0 required
 #endif
-enum page { HOME, UART, NET, FLASH, SSH, SERVER, PROTOCOL, FILES, SETTINGS, STORAGE, CELL, CONFIRM, OTG, OTG_STOP, ERASE, LOGS, UPDATE, SHARE, HEX_SEND, COUNT };
+enum page { HOME, UART, NET, FLASH, SSH, SERVER, PROTOCOL, FILES, SETTINGS, STORAGE, CELL, CONFIRM, OTG, OTG_STOP, ERASE, LOGS, UPDATE, SHARE, HEX_SEND, ROTATION, RESOURCES, COUNT };
 typedef struct {int x,y,w,h,next;lv_obj_t *obj;} hit_t;
 extern hit_t hit[24];
 extern int hits;
 void draw_page(int id);
 void update_ui(void);
 int ui_pending(void);
+int ui_preview_due(bool released);
+bool ui_due(uint32_t elapsed,bool released);

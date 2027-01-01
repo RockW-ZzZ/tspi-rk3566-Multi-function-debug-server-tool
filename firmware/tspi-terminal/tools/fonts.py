@@ -5,7 +5,7 @@ from fontTools.ttLib import TTFont
 from fontTools.varLib.instancer import instantiateVariableFont
 base=pathlib.Path(__file__).resolve().parents[1]
 os.chdir(base)
-chars=''.join(sorted(set(''.join(re.findall(r'[\u3400-\u9fff，。、·℃：→？]',pathlib.Path('src/view.c').read_text('utf8'))))))
+chars=''.join(sorted(set(''.join(re.findall(r'[\u3400-\u9fff，。、·°℃：→？]',pathlib.Path('src/view.c').read_text('utf8'))))))
 chars=''.join(sorted(set(chars+'设备不可用或参数无效串口已断开网关未响应处理中串口已关闭请求失败请检查设备和服务操作未成功没有有线网关日志已停止正在记录已发送数据盘不可写已停存日志蜂窝操作已完成请先连接串口并检查数据盘请先确认内容请填写发送已打开其他还有操作正在运行端口波特率')))
 for source in ('hub.py','disk.py','control.py','upgrade.py'):
  chars=''.join(sorted(set(chars+''.join(re.findall(r'[\u3400-\u9fff，。、·℃：→？]',(base/'linux'/source).read_text('utf8'))))))

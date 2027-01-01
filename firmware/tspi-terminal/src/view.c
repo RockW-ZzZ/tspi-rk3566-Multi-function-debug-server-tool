@@ -1,4 +1,6 @@
 #include "view.h"
+#include "rotation.h"
+#include "resources.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
@@ -23,23 +25,43 @@ LV_FONT_DECLARE(font_36)
 #define MUTE 0x1C3046
 #define RED 0xFFA282
 #define col(v) lv_color_hex(v)
-static const char * const titles[]={"调试工作台","串口助手","网络测试","系统更新","远程终端","服务器","工业协议","文件管理","系统设置","TF 数据盘","EC20 蜂窝网络","确认拨号","OTG 虚拟网卡","关闭 OTG","格式化 TF 卡","系统日志","确认系统更新","网络共享","HEX 发送"};
+static const char * const titles[]={"调试工作台","串口助手","网络测试","系统更新","远程终端","服务器","工业协议","文件管理","系统设置","TF 数据盘","EC20 蜂窝网络","确认拨号","OTG 虚拟网卡","关闭 OTG","格式化 TF 卡","系统日志","确认系统更新","网络共享","HEX 发送","屏幕旋转","系统资源"};
 static const char digits[]="0123456789ABCDEF";
 static char tx_hex[33],tx_dev[32];
 static int tx_size;
-static uint32_t share_since;
+static uint32_t share_since,preview_since;
+static int wide,row_index,preview=-1,save_failed,shown_seconds;
+static int seconds_left(void){
+    uint32_t elapsed=lv_tick_elaps(preview_since);
+    return elapsed>=15000?0:15-(int)(elapsed/1000);
+}
+int ui_preview_due(bool released){
+    if(preview<0)return 0;
+    int left=seconds_left();
+    return !left || (released && left!=shown_seconds);
+}
+static int log_lines(void){return wide?9:13;}
 static const lv_image_dsc_t * const icons[]={NULL,&ico_uart,&ico_net,&ico_flash,&ico_ssh,&ico_server,&ico_protocol,&ico_files,&ico_settings};
 
 hit_t hit[24];int hits;
-static int page=HOME, pending=-1;
+static int page=HOME, pending=-1, return_page=HOME;
+bool ui_due(uint32_t elapsed,bool released){
+    if(ui_pending() || ui_preview_due(released))return true;
+    if(!released)return false;
+    if(page==HOME && lv_display_get_inactive_time(lv_display_get_default())>=60000){
+        pending=RESOURCES;
+        return true;
+    }
+    return elapsed>=(page==RESOURCES?1000U:1800U);
+}
 enum {PING_GW=100,CONNECT,DISCONNECT,OPEN,CLOSE,LOGGER,NEXT_PORT,NEXT_RATE,
       USB_OFF,USB_RNDIS,USB_NCM,MOUNT_CARD,FORMAT_CARD,VERIFY,APPLY,
       LOG_KERNEL,LOG_SERIAL,LOG_PAUSE,LOG_OLDER,LOG_NEWER,
-      HEX_CLEAR,HEX_BACK,HEX_WRITE,HEX_KEY=200};
+      HEX_CLEAR,HEX_BACK,HEX_WRITE,KEEP_ANGLE,UNDO_ANGLE,ANGLE_0,ANGLE_90,ANGLE_180,ANGLE_270,HEX_KEY=200};
 enum {USB_STATE=32,USB_IP,PC_IP,USB_MODE,USB_ENABLED,SD_STATE,SD_DEV,SD_FS,SD_MB,
       SD_CID,SD_TOKEN,SD_MOUNT,SD_FORMAT,DATE_STR,SYNCED,VERSION,HASH,PORT_NAMES,FIELDS};
 static char port_names[16][32];
-static char confirmed[65],log_buffer[50000],log_rows[2048][53];
+static char confirmed[65],log_buffer[50000],log_rows[2048][86];
 static int log_count,log_offset,paused,serial_source;
 static char raw[8192], *v[FIELDS], devs[16][32], command[128], hint[92], target[25];
 static int ndev,sel,rate=4,available,logon,has,online,card;
@@ -114,26 +136,46 @@ static void tag(lv_obj_t *p,int x,int y,int w,int h,const char *s,int color,int 
     lv_obj_t *q=box(p,x,y,w,h,bg,0,h/2,-1);C(q,s,20,color,w/2,h/2);
 }
 static void title(const char *s,int back){
-    lv_obj_t *b=box(root,12,49,76,74,PANEL,EDGE,17,back);img(b,&ico_back,18,18);
-    L(root,s,36,WHITE,106,85);
+    lv_obj_t *b=box(root,12,wide?8:49,76,74,PANEL,EDGE,17,back);img(b,&ico_back,18,18);
+    L(root,s,wide?29:36,WHITE,106,wide?44:85);
 }
-static void action(int x,int y,int w,const char *s,int to,int primary){
-    lv_obj_t *b=box(root,x,y,w,88,primary?GREEN:PANEL,primary?0:EDGE,18,to);
-    C(b,s,24,primary?BG:WHITE,w/2-1,43);
+static void button(int x,int y,int w,int h,const char *s,int to,int primary){
+    lv_obj_t *b=box(root,x,y,w,h,primary?GREEN:PANEL,primary?0:EDGE,18,to);
+    C(b,s,24,primary?BG:to<0?DIM:WHITE,w/2-1,h/2-1);
 }
-static void row(int y,const char *s,const char *v,int color,int to){
-    lv_obj_t *b=box(root,14,y,452,89,PANEL,EDGE,16,to);
-    L(b,s,24,WHITE,19,43);R(b,v,20,color,to<0?430:394,43);
-    if(to>=0)img(b,&ico_next,407,30);
+static void footer(int i,int n,const char *s,int to,int primary){
+    int w=((wide?776:452)-12*(n-1))/n;
+    button((wide?12:14)+i*(w+12),wide?394:696,w,wide?76:88,s,to,primary);
+}
+static void row(int y,const char *s,const char *value,int color,int to){
+    int slot=row_index++,x=14,w=452,h=89;
+    if(wide){
+        int grid=page==SERVER||page==SETTINGS||page==NET||page==FILES||page==STORAGE;
+        int right=page==OTG||page==OTG_STOP;
+        x=right||(grid&&slot%2)?406:12;
+        y=94+90*(grid?slot/2:slot);w=382;h=80;
+    }else if(page==SETTINGS){
+        y=136+slot*89;h=80;
+    }
+    lv_obj_t *b=box(root,x,y,w,h,PANEL,EDGE,16,to);
+    int end=w-(to<0?22:56);
+    L(b,s,24,WHITE,18,h/2-1);
+    int limit=end-32-lv_text_get_width(s,strlen(s),&font_24,0);
+    if(lv_text_get_width(value,strlen(value),&font_20,0)>limit){
+        lv_obj_t *clip=box(b,end-limit,4,limit,h-10,PANEL,0,0,-1);
+        R(clip,value,20,color,limit,h/2-5);
+    }else R(b,value,20,color,end,h/2-1);
+    if(to>=0)img(b,&ico_next,w-45,h/2-14);
 }
 static void status(void){
-    L(root,available?v[0]:"--:--",24,WHITE,18,24);
-    if(!available)tag(root,101,9,95,30,"离线",AMBER,PANEL);
-    img(root,&ico_eth,192,12);
+    int x=wide?320:0,y=wide?20:0;
+    L(root,available?v[0]:"--:--",24,WHITE,x+18,y+24);
+    if(!available)tag(root,x+98,y+9,85,30,"离线",AMBER,PANEL);
+    img(root,&ico_eth,x+192,y+12);
     char spd[20];snprintf(spd,20,"%dM",atoi(v[2]));
-    R(root,!atoi(v[24])?"断开":atoi(v[2])?spd:"在线",20,atoi(v[24])?WHITE:DIM,304,24);
-    int power=atoi(v[13]);for(int i=0;i<4;i++)box(root,324+i*7,28-4*i,4,5+i*4,power>i*25?GREEN:EDGE,0,1,-1);
-    R(root,online?"4G 在线":has?"4G 待机":"无 4G",20,online?GREEN:DIM,462,24);
+    R(root,!atoi(v[24])?"断开":atoi(v[2])?spd:"在线",20,atoi(v[24])?WHITE:DIM,x+304,y+24);
+    int power=atoi(v[13]);for(int i=0;i<4;i++)box(root,x+324+i*7,y+28-4*i,4,5+i*4,power>i*25?GREEN:EDGE,0,1,-1);
+    R(root,online?"4G 在线":has?"4G 待机":"无 4G",20,online?GREEN:DIM,x+462,y+24);
 }
 static const char *usb_state(void){
     const char *s=v[USB_STATE];
@@ -145,20 +187,126 @@ static const char *usb_state(void){
     if(!strcmp(s,"failed"))return "启动失败";
     return "已关闭";
 }
-static void home(void){
-    L(root,titles[0],36,WHITE,18,86);
-    int on=atoi(v[USB_ENABLED]);
-    lv_obj_t *u=box(root,243,51,225,73,on?TEAL:PANEL,on?0x185550:EDGE,16,OTG);
-    L(u,"OTG",20,on?GREEN:DIM,15,20);
-    R(u,usb_state(),20,*v[PC_IP]?GREEN:DIM,207,20);
-    L(u,*v[USB_IP]?v[USB_IP]:"USB Ethernet",20,WHITE,15,50);
-    img(u,&ico_next,186,36);
-    for(int i=0;i<8;i++){
-        lv_obj_t *b=box(root,12+(i%2)*233,132+(i/2)*145,223,135,PANEL,EDGE,19,i+1);
-        img(b,icons[i+1],65,15);
-        C(b,titles[i+1],29,WHITE,110,101);
+static void chart_icon(lv_obj_t *parent,int cx,int cy){
+    lv_obj_t *o=box(parent,cx-33,cy-24,66,48,PANEL,GREEN,10,-1);
+    lv_obj_set_style_border_width(o,3,0);
+    for(int i=0;i<4;i++){
+        int heights[]={12,24,17,30};
+        box(o,9+i*12,36-heights[i],7,heights[i],GREEN,0,3,-1);
     }
-    lv_obj_t *b=box(root,12,715,456,75,card==1?TEAL:0x30251E,card==1?0x104144:0x65402F,16,STORAGE);
+}
+static void tiles(void){
+    const int pages[]={UART,NET,FLASH,SSH,SERVER,PROTOCOL,FILES,RESOURCES,SETTINGS};
+    for(int i=0;i<9;i++){
+        int id=pages[i],compact=i>=6;
+        int w=wide?252:compact?144:223,h=wide?90:135;
+        int x=wide?12+i%3*262:compact?12+i%3*156:12+i%2*233;
+        int y=wide?94+i/3*99:compact?567:132+i/2*145;
+        lv_obj_t *tile=box(root,x,y,w,h,PANEL,EDGE,19,id);
+        int cx=wide?59:w/2-1,cy=44;
+        if(id==RESOURCES)chart_icon(tile,cx,cy);
+        else img(tile,icons[id],cx-46,cy-29);
+        C(tile,titles[id],compact&&!wide?24:29,WHITE,wide?176:cx,wide?44:101);
+    }
+}
+static void gauge(int x,int y,int w,int h,const char *label,int value,const char *note,int color){
+    lv_obj_t *p=box(root,x,y,w,h,PANEL,EDGE,19,-1);
+    int size=wide?122:134,cx=w/2-1,cy=wide?102:111;
+    C(p,label,24,WHITE,cx,23);
+    lv_obj_t *arc=lv_arc_create(p);
+    lv_obj_remove_style_all(arc);
+    lv_obj_remove_flag(arc,LV_OBJ_FLAG_CLICKABLE|LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_pos(arc,cx-size/2,cy-size/2);lv_obj_set_size(arc,size,size);
+    lv_obj_set_style_arc_width(arc,10,LV_PART_MAIN);
+    lv_obj_set_style_arc_width(arc,10,LV_PART_INDICATOR);
+    lv_obj_set_style_arc_rounded(arc,true,LV_PART_MAIN);
+    lv_obj_set_style_arc_rounded(arc,true,LV_PART_INDICATOR);
+    lv_obj_set_style_arc_color(arc,col(EDGE),LV_PART_MAIN);
+    lv_obj_set_style_arc_color(arc,col(color),LV_PART_INDICATOR);
+    lv_obj_set_style_bg_opa(arc,LV_OPA_TRANSP,LV_PART_KNOB);
+    lv_arc_set_rotation(arc,135);lv_arc_set_bg_angles(arc,0,270);
+    lv_arc_set_range(arc,0,100);lv_arc_set_value(arc,value<0?0:value);
+    char s[16]="--";
+    if(value>=0)snprintf(s,sizeof s,"%d%%",value);
+    C(p,s,36,value>=0?color:DIM,cx,cy);
+    C(p,note,20,DIM,cx,h-25);
+}
+static void usage_bar(lv_obj_t *p,int y,int w,const char *label,uint64_t used,
+                      uint64_t total,int color,int ram){
+    char value[48]="--",percent[16]="--";
+    int pc=0;
+    if(total && used<=total){
+        pc=(int)(100.0*used/total+0.5);
+        snprintf(percent,sizeof percent,"%d%%",pc);
+        if(ram)snprintf(value,sizeof value,"%u / %u MiB",(unsigned)(used>>20),(unsigned)(total>>20));
+        else snprintf(value,sizeof value,"%.2f / %.2f GiB",used/1073741824.0,total/1073741824.0);
+    }else if(!ram && !strcmp(label,"TF 卡"))strcpy(value,"未挂载");
+    L(p,label,20,WHITE,16,y);
+    R(p,value,20,DIM,w-90,y);
+    R(p,percent,20,total?color:DIM,w-18,y);
+    box(p,16,y+21,w-34,9,EDGE,0,5,-1);
+    int fill=(int)((w-34)*pc/100);
+    if(fill>0)box(p,16,y+21,fill,9,color,0,5,-1);
+}
+static void speed_text(char *dst,size_t len,int64_t rate){
+    if(rate<0)snprintf(dst,len,"--");
+    else if(rate<1024)snprintf(dst,len,"%d B/s",(int)rate);
+    else if(rate<1048576)snprintf(dst,len,"%.1f KiB/s",rate/1024.0);
+    else snprintf(dst,len,"%.2f MiB/s",rate/1048576.0);
+}
+/* A press anywhere dismisses the overlay. Swallow the rest of that gesture. */
+static void wake_panel(lv_event_t *event){
+    lv_indev_t *pointer=lv_indev_active();
+    if(pointer)lv_indev_wait_release(pointer);
+    clicked(event);
+}
+static void dashboard(void){
+    metrics_t m;
+    resources_sample(&m);
+    int width=wide?800:480,height=wide?480:800;
+    char s[64]="--";
+    L(root,"系统资源",29,WHITE,wide?14:18,34);
+    tag(root,150,17,72,34,"实时",GREEN,TEAL);
+    R(root,*v[0]?v[0]:"--:--",29,WHITE,width-18,34);
+    if(m.cpu_temp>=0)snprintf(s,sizeof s,"%d ℃",m.cpu_temp);
+    gauge(wide?12:14,wide?68:72,wide?188:220,wide?196:214,"CPU",m.cpu,s,BLUE);
+    strcpy(s,"--");
+    if(m.gpu_mhz>=0)snprintf(s,sizeof s,"%d MHz",m.gpu_mhz);
+    gauge(wide?210:246,wide?68:72,wide?188:220,wide?196:214,"GPU",m.gpu,s,GREEN);
+    int w=wide?378:452,step=wide?81:74;
+    lv_obj_t *disk=box(root,wide?410:14,wide?68:298,w,wide?240:224,PANEL,EDGE,19,-1);
+    usage_bar(disk,wide?29:27,w,"内存",m.ram_used,m.ram_total,PURPLE,1);
+    usage_bar(disk,(wide?29:27)+step,w,"系统盘",m.disk_used,m.disk_total,BLUE,0);
+    uint64_t total=card?strtoull(v[9],NULL,10):0,free_mb=card?strtoull(v[8],NULL,10):0;
+    usage_bar(disk,(wide?29:27)+step*2,w,"TF 卡",(total>=free_mb?total-free_mb:0)<<20,total<<20,GREEN,0);
+    w=wide?386:452;
+    lv_obj_t *net=box(root,wide?12:14,wide?276:534,w,wide?138:125,PANEL,EDGE,19,-1);
+    C(net,"实时网速",24,WHITE,w/2,25);
+    box(net,w/2-1,52,2,wide?68:56,EDGE,0,1,-1);
+    C(net,"下载",20,BLUE,w/4,wide?67:59);
+    C(net,"上传",20,GREEN,w*3/4,wide?67:59);
+    speed_text(s,sizeof s,m.rx);C(net,s,24,WHITE,w/4,wide?105:95);
+    speed_text(s,sizeof s,m.tx);C(net,s,24,WHITE,w*3/4,wide?105:95);
+    unsigned long long up=m.uptime;
+    snprintf(s,sizeof s,"%02llu:%02llu:%02llu",up/3600,up/60%60,up%60);
+    lv_obj_t *clock=box(root,wide?410:14,wide?320:671,wide?378:452,wide?94:75,TEAL,0x185550,18,-1);
+    L(clock,"开机时长",24,WHITE,18,wide?46:36);
+    R(clock,s,29,GREEN,wide?356:430,wide?46:36);
+    C(root,"轻触任意位置返回",20,DIM,width/2,wide?447:772);
+    lv_obj_t *wake=box(root,0,0,width,height,BG,0,0,return_page);
+    lv_obj_set_style_bg_opa(wake,LV_OPA_TRANSP,0);
+    lv_obj_add_event_cb(wake,wake_panel,LV_EVENT_PRESSED,(void*)(intptr_t)return_page);
+}
+static void home(void){
+    L(root,titles[0],36,WHITE,18,wide?44:86);
+    int on=atoi(v[USB_ENABLED]);
+    lv_obj_t *u=box(root,wide?12:243,wide?392:51,wide?308:225,wide?76:73,on?TEAL:PANEL,on?0x185550:EDGE,16,OTG);
+    L(u,"OTG",20,on?GREEN:DIM,15,20);
+    R(u,usb_state(),20,*v[PC_IP]?GREEN:DIM,wide?289:207,20);
+    L(u,*v[USB_IP]?v[USB_IP]:"USB Ethernet",20,WHITE,15,50);
+    img(u,&ico_next,wide?268:186,36);
+    tiles();
+    lv_obj_t *b=box(root,wide?332:12,wide?392:715,456,wide?76:75,card==1?TEAL:0x30251E,card==1?0x104144:0x65402F,16,STORAGE);
     img(b,&ico_sd,15,17);L(b,"TF 数据盘",24,WHITE,59,36);
     char size[28];snprintf(size,sizeof size,"%.1f GiB",atoi(v[9])/1024.0);
     C(b,card?size:"--",24,WHITE,250,36);
@@ -175,9 +323,9 @@ static void logs(void){
             while((line=strsep(&p,"\n"))){
                 while(*line&&log_count<2048){
                     int n=0,width=0;
-                    while(line[n]&&n<52){
+                    while(line[n]&&n<(wide?85:52)){
                         int w=lv_font_get_glyph_width(&font_20,(unsigned char)line[n],0);
-                        if(width+w>425)break;
+                        if(width+w>(wide?560:425))break;
                         width+=w;n++;
                     }
                     if(!n)break;
@@ -187,26 +335,33 @@ static void logs(void){
             }
         }
     }
-    action(14,133,220,"内核消息",LOG_KERNEL,!serial_source);
-    action(246,133,220,"DEBUG 串口",LOG_SERIAL,serial_source);
-    lv_obj_t *q=box(root,14,235,452,392,0x0B1724,EDGE,16,-1);
+    int count=log_lines(),center=wide?292:225;
+    button(wide?12:14,wide?94:133,wide?174:220,wide?80:88,"内核消息",LOG_KERNEL,!serial_source);
+    button(wide?12:246,wide?184:133,wide?174:220,wide?80:88,"DEBUG 串口",LOG_SERIAL,serial_source);
+    lv_obj_t *q=box(root,wide?198:14,wide?94:235,wide?590:452,wide?286:392,0x0B1724,EDGE,16,-1);
     if(serial_source&&!*v[17]){
-        C(q,"请在串口助手打开 USB 串口",20,WHITE,225,158);
-        C(q,"1500000  /  8N1",24,GREEN,225,215);
-    }else if(!log_count)C(q,"等待日志",24,DIM,225,195);
+        C(q,"请在串口助手打开 USB 串口",20,WHITE,center,wide?118:158);
+        C(q,"1500000  /  8N1",24,GREEN,center,wide?175:215);
+    }else if(!log_count)C(q,"等待日志",24,DIM,center,wide?142:195);
     else {
-        int end=log_count-log_offset,first=end>13?end-13:0;
+        int end=log_count-log_offset,first=end>count?end-count:0;
         for(int i=first;i<end;i++){
             const char *s=log_rows[i];
             int color=strstr(s,"error")||strstr(s,"fail")||strstr(s,"warn")?AMBER:s[0]=='['?GREEN:WHITE;
-            L(q,s,20,color,11,22+29*(i-first));
+            L(q,s,20,color,11,(wide?26:22)+29*(i-first));
         }
     }
-    char pos[60];snprintf(pos,sizeof pos,"%s    %d / %d",paused?"已暂停":"实时",log_count-log_offset,log_count);
-    C(root,pos,20,paused?AMBER:DIM,240,660);
-    action(14,696,142,"上一页",log_count-log_offset>13?LOG_OLDER:-1,0);
-    action(169,696,142,paused?"继续":"暂停",LOG_PAUSE,1);
-    action(324,696,142,"下一页",log_offset?LOG_NEWER:-1,0);
+    char pos[60];snprintf(pos,sizeof pos,"%d / %d",log_count-log_offset,log_count);
+    if(wide){
+        C(root,paused?"已暂停":"实时",24,paused?AMBER:GREEN,99,309);
+        C(root,pos,20,DIM,99,349);
+    }else{
+        char label[80];snprintf(label,sizeof label,"%s    %s",paused?"已暂停":"实时",pos);
+        C(root,label,20,paused?AMBER:DIM,240,660);
+    }
+    footer(0,3,"上一页",log_count-log_offset>count?LOG_OLDER:-1,0);
+    footer(1,3,paused?"继续":"暂停",LOG_PAUSE,1);
+    footer(2,3,"下一页",log_offset?LOG_NEWER:-1,0);
 }
 static int valid_hex(void){
     return available&&*tx_dev&&!strcmp(tx_dev,v[17])&&tx_size&&!(tx_size%2);
@@ -215,9 +370,9 @@ static void hex_page(void){
     char s[64];
     const char *name=v[17];
     for(int i=0;i<ndev;i++)if(!strcmp(name,devs[i]))name=port_names[i];
-    lv_obj_t *q=box(root,14,133,452,136,0x0B1724,EDGE,16,-1);
+    lv_obj_t *q=box(root,wide?12:14,wide?94:133,wide?382:452,wide?159:136,0x0B1724,EDGE,16,-1);
     L(q,*name?name:"串口未打开",20,*name?GREEN:AMBER,16,25);
-    snprintf(s,sizeof s,"%d / 16 B",tx_size/2);R(q,s,20,DIM,434,25);
+    snprintf(s,sizeof s,"%d / 16 B",tx_size/2);R(q,s,20,DIM,wide?363:434,25);
     if(!tx_size)L(q,"输入十六进制数据",24,DIM,16,83);
     for(int line=0;line<2;line++){
         int n=0;
@@ -225,21 +380,55 @@ static void hex_page(void){
             if(j&&j%2==0)s[n++]=' ';
             s[n++]=tx_hex[line*16+j];
         }
-        s[n]=0;L(q,s,24,WHITE,16,67+line*39);
+        s[n]=0;L(q,s,wide?20:24,WHITE,16,(wide?78:67)+line*39);
     }
     const char *keys="123A456B789C0DEF";
     for(int i=0;i<16;i++){
         char key[]={keys[i],0};
         int id=(int)(strchr(digits,key[0])-digits);
-        lv_obj_t *k=box(root,14+(i%4)*115,282+(i/4)*84,107,77,id>=10?MUTE:PANEL,EDGE,14,HEX_KEY+id);
-        C(k,key,29,id>=10?BLUE:WHITE,53,37);
+        int w=wide?88:107,h=wide?86:77;
+        lv_obj_t *k=box(root,(wide?406:14)+(i%4)*(wide?98:115),(wide?94:282)+(i/4)*(wide?96:84),
+                        w,h,id>=10?MUTE:PANEL,EDGE,14,HEX_KEY+id);
+        C(k,key,29,id>=10?BLUE:WHITE,w/2-1,h/2-1);
     }
     const char *msg=*hint?hint:!*v[17]||strcmp(tx_dev,v[17])?"请返回并打开串口":
         tx_size%2?"请补齐一个字节":tx_size==32?"已达到 16 字节":"每两位发送一个字节";
-    C(root,msg,20,valid_hex()?DIM:AMBER,240,655);
-    action(14,696,126,"清空",HEX_CLEAR,0);
-    action(151,696,126,"退格",HEX_BACK,0);
-    action(288,696,178,"发送",valid_hex()?HEX_WRITE:-1,valid_hex());
+    C(root,msg,20,valid_hex()?DIM:AMBER,wide?203:240,wide?284:655);
+    button(wide?12:14,wide?314:696,wide?185:126,wide?72:88,"清空",HEX_CLEAR,0);
+    button(wide?209:151,wide?314:696,wide?185:126,wide?72:88,"退格",HEX_BACK,0);
+    button(wide?12:288,wide?396:696,wide?382:178,wide?72:88,"发送",valid_hex()?HEX_WRITE:-1,valid_hex());
+}
+static void rotation_page(void){
+    int trying=preview>=0;
+    char label[96];
+    for(int i=0;i<4;i++){
+        int active=rotation_angle()==i*90;
+        int w=wide?382:452,h=wide?100:96;
+        int x=wide?12+394*(i%2):14,y=wide?94+112*(i/2):140+i*108;
+        lv_obj_t *b=box(root,x,y,w,h,active?TEAL:PANEL,active?GREEN:EDGE,18,
+                        trying||active?-1:ANGLE_0+i);
+        int color=active?GREEN:trying?DIM:WHITE;
+        int pw=i%2?52:34,ph=i%2?34:52;
+        lv_obj_t *p=box(b,48-pw/2,h/2-ph/2,pw,ph,BG,color,6,-1);
+        int px[]={16,44,16,6},py[]={6,16,44,16};
+        box(p,px[i]-3,py[i]-3,6,6,color,0,3,-1);
+        snprintf(label,sizeof label,"%d°",i*90);
+        L(b,label,29,color,94,h/2-1);
+        L(b,i%2?"横屏":"竖屏",24,color,wide?194:207,h/2-1);
+        if(active)R(b,trying?"预览":"当前",20,GREEN,w-22,h/2-1);
+        else if(!trying)img(b,&ico_next,w-45,h/2-14);
+    }
+    if(trying){
+        shown_seconds=seconds_left();
+        snprintf(label,sizeof label,"%d 秒后恢复 %d°",shown_seconds,preview);
+        C(root,label,24,AMBER,wide?400:240,wide?351:624);
+        footer(0,2,"取消",UNDO_ANGLE,0);
+        footer(1,2,"保留方向",KEEP_ANGLE,1);
+    }else{
+        C(root,save_failed?"保存失败，已恢复原方向":"点击预览，确认后开机自动使用",
+          20,save_failed?AMBER:DIM,wide?400:240,wide?351:624);
+        footer(0,1,"返回系统设置",SETTINGS,0);
+    }
 }
 static void detail(void){
     char a[60],b[60],c[60];
@@ -248,8 +437,9 @@ static void detail(void){
     int busy=*v[5]!=0;
     int can_format=atoi(v[SD_FORMAT])&&!logon&&!busy&&strlen(v[SD_TOKEN])==24;
     title(titles[page==CONFIRM?CELL:page],page==CONFIRM?CELL:page==CELL?NET:
-          page==ERASE||page==SHARE?STORAGE:page==OTG_STOP?OTG:page==LOGS?SETTINGS:page==UPDATE?FLASH:page==HEX_SEND?UART:HOME);
+          page==ERASE||page==SHARE?STORAGE:page==OTG_STOP?OTG:page==ROTATION?(preview>=0?UNDO_ANGLE:SETTINGS):page==LOGS?SETTINGS:page==UPDATE?FLASH:page==HEX_SEND?UART:HOME);
     switch(page){
+    case ROTATION:rotation_page();break;
     case UART:{
         int opened=*v[17]!=0;
         snprintf(a,sizeof a,"%d  /  8N1",opened?atoi(v[18]):rates[rate]);
@@ -257,13 +447,13 @@ static void detail(void){
         if(opened)for(int i=0;i<ndev;i++)if(!strcmp(devs[i],v[17]))name=port_names[i];
         row(136,"串口",name,opened?GREEN:DIM,!opened&&ndev>1?NEXT_PORT:-1);
         row(234,"波特率",a,WHITE,opened?-1:NEXT_RATE);
-        lv_obj_t *q=box(root,14,333,452,215,0x0B1724,EDGE,18,-1);
+        lv_obj_t *q=box(root,wide?406:14,wide?94:333,wide?382:452,wide?260:215,0x0B1724,EDGE,18,-1);
         snprintf(b,sizeof b,"RX %d B    TX %d B",atoi(v[19]),atoi(v[20]));L(q,b,20,BLUE,17,29);
-        for(int i=0;i<5;i++){snprintf(c,26,"%.24s",v[i+27]);L(q,c,20,WHITE,18,64+31*i);}
-        action(14,559,220,"HEX 发送",HEX_SEND,opened);
-        action(246,559,220,"日志监控",LOG_SERIAL,0);
-        action(14,696,220,logon?"停止记录":"记录到 TF",opened&&(logon||atoi(v[10]))?LOGGER:-1,0);
-        action(246,696,220,opened?"关闭串口":"打开串口",opened?CLOSE:ndev?OPEN:-1,opened||ndev);
+        for(int i=0;i<5;i++){snprintf(c,26,"%.24s",v[i+27]);L(q,c,20,WHITE,18,(wide?78:64)+(wide?37:31)*i);}
+        button(wide?12:14,wide?274:559,wide?185:220,wide?80:88,"HEX 发送",HEX_SEND,opened);
+        button(wide?209:246,wide?274:559,wide?185:220,wide?80:88,"日志监控",LOG_SERIAL,0);
+        footer(0,2,logon?"停止记录":"记录到 TF",opened&&(logon||atoi(v[10]))?LOGGER:-1,0);
+        footer(1,2,opened?"关闭串口":"打开串口",opened?CLOSE:ndev?OPEN:-1,opened||ndev);
         break;}
     case HEX_SEND:hex_page();break;
     case NET:
@@ -272,31 +462,31 @@ static void detail(void){
         row(346,"EC20 · 4G",online?"已连接":has?"待机":"未检测到",online?GREEN:DIM,CELL);
         row(448,"网关延迟",*v[4]?v[4]:"--",BLUE,-1);
         row(550,"OTG 网卡",*v[USB_IP]?v[USB_IP]:usb_state(),*v[PC_IP]?GREEN:BLUE,OTG);
-        action(14,696,452,"测试有线网关延迟",*v[3]&&!busy?PING_GW:-1,*v[3]!=0);break;
+        footer(0,1,"测试有线网关延迟",*v[3]&&!busy?PING_GW:-1,*v[3]!=0);break;
     case OTG:case OTG_STOP:{
         int on=atoi(v[USB_ENABLED]);
-        lv_obj_t *q=box(root,14,142,452,174,on?TEAL:PANEL,on?0x185550:EDGE,18,-1);
+        lv_obj_t *q=box(root,wide?12:14,wide?94:142,wide?382:452,174,on?TEAL:PANEL,on?0x185550:EDGE,18,-1);
         L(q,"泰山派 IP",20,DIM,20,30);
-        R(q,usb_state(),20,*v[PC_IP]?GREEN:AMBER,430,30);
-        C(q,*v[USB_IP]?v[USB_IP]:"--",36,WHITE,225,84);
+        R(q,usb_state(),20,*v[PC_IP]?GREEN:AMBER,wide?360:430,30);
+        C(q,*v[USB_IP]?v[USB_IP]:"--",36,WHITE,wide?190:225,84);
         snprintf(a,sizeof a,"ssh nas@%s",v[USB_IP]);
-        C(q,*v[USB_IP]?a:"USB Ethernet",20,on?GREEN:DIM,225,140);
+        C(q,*v[USB_IP]?a:"USB Ethernet",20,on?GREEN:DIM,wide?190:225,140);
         row(330,"电脑 IP",*v[PC_IP]?v[PC_IP]:"--",GREEN,-1);
         row(432,"开机自启",!strcmp(v[USB_MODE],"ncm")?"NCM":"RNDIS",BLUE,-1);
         if(page==OTG_STOP){
-            C(root,"关闭后将断开 USB 上的 SSH 和网页",20,AMBER,240,566);
-            C(root,"下次开机自动开启",20,WHITE,240,607);
-            action(14,696,220,"取消",OTG,0);
-            action(246,696,220,"确认关闭",on&&!busy?USB_OFF:-1,0);
+            C(root,"关闭后将断开 USB 上的 SSH 和网页",20,AMBER,wide?400:240,wide?294:566);
+            C(root,"下次开机自动开启",20,WHITE,wide?400:240,wide?332:607);
+            footer(0,2,"取消",OTG,0);
+            footer(1,2,"确认关闭",on&&!busy?USB_OFF:-1,0);
         }else if(on){
-            C(root,"使用 Type-C 数据线连接电脑",20,DIM,240,565);
-            C(root,"电脑使用 DHCP 自动获取地址",20,DIM,240,605);
-            action(14,696,452,"关闭 OTG 网卡",busy?-1:OTG_STOP,0);
+            C(root,"使用 Type-C 数据线连接电脑",20,DIM,wide?400:240,wide?294:565);
+            C(root,"电脑使用 DHCP 自动获取地址",20,DIM,wide?400:240,wide?332:605);
+            footer(0,1,"关闭 OTG 网卡",busy?-1:OTG_STOP,0);
         }else{
-            C(root,"选择网卡模式，开机自动开启",20,DIM,240,564);
-            C(root,"Windows 11 也可使用 NCM",20,DIM,240,605);
-            action(14,696,220,"开启 RNDIS",available&&!busy?USB_RNDIS:-1,1);
-            action(246,696,220,"开启 NCM",available&&!busy?USB_NCM:-1,0);
+            C(root,"选择网卡模式，开机自动开启",20,DIM,wide?400:240,wide?294:564);
+            C(root,"Windows 11 也可使用 NCM",20,DIM,wide?400:240,wide?332:605);
+            footer(0,2,"开启 RNDIS",available&&!busy?USB_RNDIS:-1,1);
+            footer(1,2,"开启 NCM",available&&!busy?USB_NCM:-1,0);
         }break;}
     case CELL:case CONFIRM:
         snprintf(a,sizeof a,"%d %%",atoi(v[13]));
@@ -304,12 +494,12 @@ static void detail(void){
         row(244,"信号质量",has&&strcmp(v[13],"-")?a:"--",BLUE,-1);
         row(346,"自动拨号","关闭",DIM,-1);
         if(page==CONFIRM){
-            C(root,"连接后会消耗 SIM 卡流量",24,AMBER,240,519);
-            C(root,"确认使用 EC20 拨号？",24,WHITE,240,569);
-            action(14,696,220,"取消",CELL,0);action(246,696,220,"确认连接",CONNECT,1);
+            C(root,"连接后会消耗 SIM 卡流量",24,AMBER,wide?597:240,wide?191:519);
+            C(root,"确认使用 EC20 拨号？",24,WHITE,wide?597:240,wide?251:569);
+            footer(0,2,"取消",CELL,0);footer(1,2,"确认连接",CONNECT,1);
         }else{
-            C(root,"请在网页查看接口流量",24,DIM,240,535);
-            action(14,696,452,online?"断开连接":"手动拨号",has&&!*v[5]?(online?DISCONNECT:CONFIRM):-1,has);
+            C(root,"请在网页查看接口流量",24,DIM,wide?597:240,wide?224:535);
+            footer(0,1,online?"断开连接":"手动拨号",has&&!*v[5]?(online?DISCONNECT:CONFIRM):-1,has);
         }break;
     case STORAGE:case FILES:{
         snprintf(a,sizeof a,"%.2f GiB",atoi(v[8])/1024.0);
@@ -323,13 +513,13 @@ static void detail(void){
           "一键挂载后，开机自动挂载";
         if(logon)message="格式化前请先停止记录";
         if(*hint||*v[23])message=*hint?hint:v[23];
-        C(root,strlen(message)>58?"请在网页查看详情":message,20,*hint||*v[23]?AMBER:DIM,240,548);
+        C(root,strlen(message)>58?"请在网页查看详情":message,20,*hint||*v[23]?AMBER:DIM,wide?400:240,wide?286:548);
         int mount=atoi(v[SD_MOUNT])&&!busy&&!card;
-        action(14,585,220,card?"已挂载":"一键挂载",mount?MOUNT_CARD:-1,mount);
-        lv_obj_t *f=box(root,246,585,220,88,PANEL,can_format?RED:EDGE,18,can_format?ERASE:-1);
-        C(f,"格式化",24,can_format?RED:DIM,109,43);
-        action(14,696,220,"串口助手",UART,0);
-        action(246,696,220,"网络共享",SHARE,1);
+        button(wide?12:14,wide?309:585,wide?382:220,wide?74:88,card?"已挂载":"一键挂载",mount?MOUNT_CARD:-1,mount);
+        lv_obj_t *f=box(root,wide?406:246,wide?309:585,wide?382:220,wide?74:88,PANEL,can_format?RED:EDGE,18,can_format?ERASE:-1);
+        C(f,"格式化",24,can_format?RED:DIM,wide?190:109,wide?36:43);
+        footer(0,2,"串口助手",UART,0);
+        footer(1,2,"网络共享",SHARE,1);
         break;}
     case SHARE:{
         char secret[32]={0};
@@ -344,25 +534,25 @@ static void detail(void){
         row(142,"OTG",*v[USB_IP]?a:"--",BLUE,-1);
         row(244,"以太网",*v[1]?b:"--",BLUE,-1);
         row(346,"用户名","nas",WHITE,-1);
-        lv_obj_t *q=box(root,14,448,452,125,TEAL,0x185550,16,-1);
+        lv_obj_t *q=box(root,wide?406:14,wide?94:448,wide?382:452,125,TEAL,0x185550,16,-1);
         L(q,"共享密码",20,DIM,18,27);
-        C(q,*secret?secret:"等待共享服务",24,GREEN,225,77);
+        C(q,*secret?secret:"等待共享服务",24,GREEN,wide?190:225,77);
         explicit_bzero(secret,sizeof secret);
-        C(root,card?"在 Windows 文件管理器输入路径":"请先挂载 TF 卡",20,card?WHITE:AMBER,240,609);
-        C(root,"45 秒后自动返回",20,DIM,240,654);
-        action(14,696,452,"返回数据盘",STORAGE,1);break;}
+        C(root,card?"在 Windows 文件管理器输入路径":"请先挂载 TF 卡",20,card?WHITE:AMBER,wide?597:240,wide?266:609);
+        C(root,"45 秒后自动返回",20,DIM,wide?597:240,wide?311:654);
+        footer(0,1,"返回数据盘",STORAGE,1);break;}
     case ERASE:{
         int same=can_format&&*target&&!strcmp(target,v[SD_TOKEN]);
         snprintf(a,sizeof a,"%.2f GiB",atoi(v[SD_MB])/1024.0);
         row(142,"目标分区",v[SD_DEV],WHITE,-1);
         row(244,"容量",a,WHITE,-1);
         row(346,"卡号末位",v[SD_CID],BLUE,-1);
-        C(root,"将清除分区中的全部数据",24,RED,240,490);
-        C(root,"格式化为 exFAT 并自动挂载",20,WHITE,240,544);
-        C(root,same?"请先备份，操作无法撤销":"请返回并重新确认 TF 卡",20,AMBER,240,603);
-        action(14,696,220,"取消",STORAGE,1);
-        lv_obj_t *f=box(root,246,696,220,88,PANEL,same?RED:EDGE,18,same?FORMAT_CARD:-1);
-        C(f,"确认清除",24,same?RED:DIM,109,43);break;}
+        C(root,"将清除分区中的全部数据",24,RED,wide?597:240,wide?162:490);
+        C(root,"格式化为 exFAT 并自动挂载",20,WHITE,wide?597:240,wide?223:544);
+        C(root,same?"请先备份，操作无法撤销":"请返回并重新确认 TF 卡",20,AMBER,wide?597:240,wide?282:603);
+        footer(0,2,"取消",STORAGE,1);
+        lv_obj_t *f=box(root,wide?406:246,wide?394:696,wide?382:220,wide?76:88,PANEL,same?RED:EDGE,18,same?FORMAT_CARD:-1);
+        C(f,"确认清除",24,same?RED:DIM,wide?190:109,wide?37:43);break;}
     case SERVER:case SETTINGS:
         snprintf(a,sizeof a,"%d MiB",atoi(v[14]));snprintf(b,sizeof b,"%.2f GiB",atoi(v[15])/1024.0);
         snprintf(c,sizeof c,"%d min",atoi(v[16]));
@@ -376,57 +566,78 @@ static void detail(void){
         }
         row(448,"系统盘可用",b,WHITE,-1);
         row(550,"数据盘",state,card==1?GREEN:AMBER,STORAGE);
-        action(14,696,220,"网页终端",SSH,0);action(246,696,220,"系统日志",LOGS,1);break;
+        if(page==SETTINGS){
+            snprintf(c,sizeof c,"%d°  %s",rotation_angle(),wide?"横屏":"竖屏");
+            row(581,"屏幕旋转",c,BLUE,ROTATION);
+        }
+        footer(0,2,"网页终端",SSH,0);footer(1,2,"系统日志",LOGS,1);break;
     case LOGS:logs();break;
     case FLASH:case UPDATE:{
         int ready=card&&!busy&&!logon&&strlen(v[HASH])==64;
         row(142,"TF 数据盘",state,card?GREEN:AMBER,STORAGE);
         row(244,"目标版本",*v[VERSION]?v[VERSION]:"未校验",ready?GREEN:DIM,-1);
         if(page==FLASH){
-            C(root,"将两个文件复制到 TF 卡",24,WHITE,240,393);
-            C(root,"/data/firmware",24,BLUE,240,447);
-            C(root,"update.img  +  update.json",24,WHITE,240,495);
-            C(root,logon?"请先停止记录":"仅支持本机签名固件",20,DIM,240,558);
-            action(14,696,220,"校验固件",card&&!busy?VERIFY:-1,card&&!busy&&!ready);
-            action(246,696,220,"系统更新",ready?UPDATE:-1,ready);
+            C(root,"将两个文件复制到 TF 卡",24,WHITE,wide?597:240,wide?127:393);
+            C(root,"/data/firmware",24,BLUE,wide?597:240,wide?179:447);
+            C(root,"update.img  +  update.json",24,WHITE,wide?597:240,wide?231:495);
+            C(root,logon?"请先停止记录":"仅支持本机签名固件",20,DIM,wide?597:240,wide?288:558);
+            footer(0,2,"校验固件",card&&!busy?VERIFY:-1,card&&!busy&&!ready);
+            footer(1,2,"系统更新",ready?UPDATE:-1,ready);
         }else{
             snprintf(a,sizeof a,"SHA256  %.16s",v[HASH]);
-            C(root,a,20,BLUE,240,377);
-            C(root,"将重装系统并清除系统盘数据",24,RED,240,447);
-            C(root,"请先备份设置和文件",24,WHITE,240,506);
-            C(root,"更新中请勿断电或拔卡",20,AMBER,240,552);
-            action(14,696,452,"取消",FLASH,1);
-            action(14,589,452,"确认重启更新",ready&&!strcmp(confirmed,v[HASH])?APPLY:-1,0);
+            C(root,a,20,BLUE,wide?203:240,wide?298:377);
+            C(root,"将重装系统并清除系统盘数据",24,RED,wide?597:240,wide?136:447);
+            C(root,"请先备份设置和文件",24,WHITE,wide?597:240,wide?192:506);
+            C(root,"更新中请勿断电或拔卡",20,AMBER,wide?597:240,wide?248:552);
+            footer(0,1,"取消",FLASH,1);
+            button(wide?406:14,wide?306:589,wide?382:452,wide?76:88,"确认重启更新",ready&&!strcmp(confirmed,v[HASH])?APPLY:-1,0);
         }
-        if(page==FLASH)C(root,*hint?hint:strlen(v[23])<55?v[23]:"请在网页查看详情",20,AMBER,240,636);break;}
+        if(page==FLASH)C(root,*hint?hint:strlen(v[23])<55?v[23]:"请在网页查看详情",20,AMBER,wide?400:240,wide?352:636);break;}
     case SSH:case PROTOCOL:
-        C(root,page==SSH?"局域网网页终端":"Modbus RTU",29,WHITE,240,242);
-        C(root,page==SSH?"使用电脑浏览器访问":"请在网页串口页发送十六进制帧",20,AMBER,240,314);
+        C(root,page==SSH?"局域网网页终端":"Modbus RTU",29,WHITE,wide?400:240,wide?141:242);
+        C(root,page==SSH?"使用电脑浏览器访问":"请在网页串口页发送十六进制帧",20,AMBER,wide?400:240,wide?199:314);
         snprintf(a,sizeof a,"https://%s:9090",*v[1]?v[1]:*v[USB_IP]?v[USB_IP]:"tspi-terminal.local");
-        C(root,a,24,GREEN,240,416);
-        C(root,"SSH   /   TCP 22",20,DIM,240,492);
-        action(14,696,452,"查看网络",NET,1);break;
+        C(root,a,24,GREEN,wide?400:240,wide?277:416);
+        C(root,"SSH   /   TCP 22",20,DIM,wide?400:240,wide?331:492);
+        footer(0,1,"查看网络",NET,1);break;
     }
     if(page==UART||page==CELL||page==CONFIRM||page==NET||page==OTG){
         const char *msg=*hint?hint:v[23];
         if(page==OTG&&!*hint&&strncmp(msg,"OTG",3)&&strcmp(v[5],"otg"))msg="";
         if(strlen(msg)>54)msg="请在网页查看详情";
         if(page==UART&&!*msg)msg=logon?"日志写入中":atoi(v[10])?"日志已停止":"数据盘不可写";
-        C(root,available?msg:"后台未连接",20,AMBER,240,page==NET?665:page==UART?670:652);
+        C(root,available?msg:"后台未连接",20,AMBER,wide?400:240,wide?373:page==NET?665:page==UART?670:652);
     }
 }
 void draw_page(int id){
-    page=id;pending=-1;hits=0;
+    page=id;pending=-1;hits=row_index=0;
+    wide=lv_display_get_horizontal_resolution(lv_display_get_default())==800;
     root=lv_screen_active();lv_obj_clean(root);
     lv_obj_remove_style_all(root);lv_obj_remove_flag(root,LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_style_bg_color(root,col(BG),0);
     lv_obj_set_style_bg_opa(root,255,0);
-    status();if(id==HOME)home();else detail();
+    if(id==RESOURCES)dashboard();
+    else {
+        status();
+        if(id==HOME)home();else detail();
+    }
     lv_obj_update_layout(root);
 }
 void update_ui(void){
     int next=pending>=0?pending:page;
     command[0]=hint[0]=0;
+    if(preview>=0){
+        if(!seconds_left())next=UNDO_ANGLE;
+        if(next==KEEP_ANGLE || next==UNDO_ANGLE){
+            save_failed=next==KEEP_ANGLE && !rotation_save();
+            if(next==UNDO_ANGLE || save_failed)rotation_set(preview);
+            preview=-1;
+        }
+        next=ROTATION;
+    }else if(next>=ANGLE_0 && next<=ANGLE_270){
+        preview=rotation_angle();preview_since=lv_tick_get();save_failed=0;
+        rotation_set((next-ANGLE_0)*90);next=ROTATION;
+    }else if(next!=ROTATION)save_failed=0;
     if(next>=HEX_KEY&&next<HEX_KEY+16){
         if(tx_size<32)tx_hex[tx_size++]=digits[next-HEX_KEY];
         tx_hex[tx_size]=0;next=HEX_SEND;
@@ -448,8 +659,8 @@ void update_ui(void){
         break;
     case LOGS:if(page!=LOGS)paused=serial_source=log_offset=0;break;
     case LOG_KERNEL:case LOG_SERIAL:serial_source=next==LOG_SERIAL;paused=0;next=LOGS;break;
-    case LOG_OLDER:paused=1;if(log_count-log_offset>13)log_offset+=13;next=LOGS;break;
-    case LOG_NEWER:paused=1;log_offset=log_offset>13?log_offset-13:0;next=LOGS;break;
+    case LOG_OLDER:paused=1;if(log_count-log_offset>log_lines())log_offset+=log_lines();next=LOGS;break;
+    case LOG_NEWER:paused=1;log_offset=log_offset>log_lines()?log_offset-log_lines():0;next=LOGS;break;
     case LOG_PAUSE:paused=!paused;next=LOGS;break;
     case VERIFY:strcpy(command,"[\"verify\"]\n");next=FLASH;break;
     case UPDATE:if(page!=UPDATE)snprintf(confirmed,sizeof confirmed,"%.64s",v[HASH]);break;
@@ -481,6 +692,12 @@ void update_ui(void){
         char result[32768];if(!call(command,result,sizeof result)||!strncmp(result,"{\"error\"",8))strcpy(hint,"操作未完成");
         else if(pending==HEX_WRITE){tx_size=0;tx_hex[0]=0;next=UART;}
     }
-    refresh();draw_page(next);
+    if(next==RESOURCES && page!=RESOURCES)return_page=page;
+    if(next==HOME){
+        if(page!=HOME)lv_display_trigger_activity(lv_display_get_default());
+        resources_sample(NULL);
+    }
+    if(next!=ROTATION || preview<0)refresh();
+    draw_page(next);
 }
 int ui_pending(void){return pending>=0;}

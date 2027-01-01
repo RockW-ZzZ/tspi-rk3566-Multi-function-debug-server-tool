@@ -9,6 +9,8 @@
 | 文件或目录 | 职责 |
 | --- | --- |
 | `src/main.c`、`src/view.c` | 帧缓冲、触摸、页面、发送键盘及本地显示 |
+| `src/rotation.c` | 帧缓冲局部旋转、evdev 坐标和已确认的方向 |
+| `src/resources.c` | 资源采样、CPU 时间差及分接口流量差值 |
 | `web/` | Cockpit 前端，通过已认证会话调用 `tspi-ctl` |
 | `linux/hub.py` | 共享状态、串口独占、日志、操作队列与面板字段 |
 | `linux/otg.py`、`usbnet.py`、`05-tspi-otg.*` | configfs、RNDIS/NCM、networkd 地址与租约 |
@@ -19,6 +21,32 @@
 | `tests/` | Python、键盘、隔离 chroot 与 QEMU 测试 |
 
 修改界面字段时同步维护 `hub.panel`、`view.c` 和 `tests/test.py` 的字段数量与顺序。新增汉字后用 `tools/fonts.py`、Noto Sans SC 可变字体、fontTools 和 lv_font_conv 重新生成字形，再执行[构建与测试](BUILD.md)。修改芯片识别时核对真实 VID/PID、产品名及驱动，保留原设备路径和蜂窝串口排除规则。
+
+## 触屏单独更新与恢复
+
+已有 R1.2 的板子可以只更新面板。将 ARM64 构建得到的 `tspi_ui` 和同一版本的 `units/tspi-panel.service` 放到板端同一临时目录。先核对目标机、程序架构和摘要，在该目录执行以下命令。更新只短暂重启触屏，保留原有 SSH 和设备后台。
+
+```bash
+set -eu
+grep -q 'TSPI Debug R1.2' /etc/tspi-release
+./tspi_ui --test
+backup=$(sudo mktemp -d /var/backups/tspi-panel-XXXXXX)
+echo "$backup"
+sudo cp -p /usr/local/bin/tspi-ui /etc/systemd/system/tspi-panel.service "$backup/"
+sudo install -m755 tspi_ui /usr/local/bin/tspi-ui.next
+sudo install -m644 tspi-panel.service /etc/systemd/system/tspi-panel.service.next
+sudo mv /usr/local/bin/tspi-ui.next /usr/local/bin/tspi-ui
+sudo mv /etc/systemd/system/tspi-panel.service.next /etc/systemd/system/tspi-panel.service
+sudo systemctl daemon-reload
+sudo systemctl restart tspi-panel
+systemctl is-active tspi-panel
+```
+
+如果需要回退，在同一会话中从 `$backup` 恢复 `tspi-ui` 和 `tspi-panel.service` 到上面对应位置，再执行 `daemon-reload` 和 `restart`。保留备份目录名，重连 SSH 后需重新设置变量。
+
+方向存放于 `/var/lib/tspi-panel/rotation`。服务通过 systemd 的 `StateDirectory` 获得写权限，保持 `ProtectSystem=strict`。仅确认后才原子替换配置。文件缺失或内容异常时采用 0°。如无法触控，可以经 SSH 执行 `echo 0 | sudo tee /var/lib/tspi-panel/rotation`，然后执行 `sudo systemctl restart tspi-panel`。
+
+资源页使用 `/proc/stat`、`/proc/meminfo`、`/proc/net/dev`、根文件系统统计和后台的 TF 挂载信息。GPU 优先读取 `/sys/class/devfreq/fde60000.gpu/load`，失败后读设备的 `utilisation`。更换内核或板型后要核对这些路径和接口名。新出现的网卡和计数回绕期间跳过该接口的一次差值。
 
 ## 实板检查
 

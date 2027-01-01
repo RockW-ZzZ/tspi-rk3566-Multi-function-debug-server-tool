@@ -1,0 +1,140 @@
+/* Use the same evdev decoder, screen objects and partial framebuffer path as the panel. */
+#define TSPI_UI_TEST
+#include "../src/view.c"
+#include <linux/input.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+#define CHECK(expr) do{if(!(expr)){fprintf(stderr,"line %d: %s, angle %d, page %d\n", \
+    __LINE__,#expr,rotation_angle(),page);exit(1);}}while(0)
+
+static int call(const char *s,char *dst,size_t max){
+    if(!strcmp(s,"[\"logs\",\"kernel\",\"panel\"]\n")){
+        for(int i=0;i<30;i++)snprintf(dst+3*i,max-3*i,"%02d\n",i);
+        return 90;
+    }
+    CHECK(!strcmp(s,"[\"panel\"]\n"));
+    int n=0;
+    for(int i=0;i<FIELDS;i++)
+        n+=snprintf(dst+n,max-n,"%s\n",i==0?"12:34":i==6?"mounted":i==17?"ttyUSB0":
+                    i==22?"ttyUSB0,ttyUSB1":i==PORT_NAMES?"usb0 CH343,usb1 FT232":
+                    i==USB_ENABLED||i==SD_FORMAT?"1":i==SD_TOKEN?"0123456789abcdef01234567":"");
+    return n;
+}
+static int fd;
+static lv_indev_t *dev;
+static uint32_t draw[800*64];
+static uint8_t fb[PANEL_H][PANEL_W*4+12];
+static void flush(lv_display_t *d,const lv_area_t *a,uint8_t *pixels){
+    rotation_blit(&fb[0][0],sizeof fb[0],a,pixels,4,rotation_angle());
+    lv_display_flush_ready(d);
+}
+static void physical(int x,int y,int *px,int *py){
+    switch(rotation_angle()){
+        case 90:*px=479-y;*py=x;break;
+        case 180:*px=479-x;*py=799-y;break;
+        case 270:*px=y;*py=799-x;break;
+        default:*px=x;*py=y;
+    }
+}
+static void check_blit(int bytes){
+    int w=wide?800:480,h=wide?480:800;
+    const lv_area_t rects[]={{0,0,0,0},{w-6,h-3,w-1,h-1},{1,19,141,28},{0,44,w-1,84}};
+    for(unsigned i=0;i<sizeof rects/sizeof rects[0];i++){
+        const lv_area_t *a=&rects[i];
+        memset(fb,0,sizeof fb);
+        uint8_t *src=(uint8_t *)draw;
+        int n=lv_area_get_width(a)*lv_area_get_height(a)*bytes;
+        for(int k=0;k<n;k++)src[k]=1+k%255;
+        rotation_blit(&fb[0][0],sizeof fb[0],a,src,bytes,rotation_angle());
+        for(int y=0;y<h;y++)for(int x=0;x<w;x++){
+            int px,py;physical(x,y,&px,&py);
+            const uint8_t *p=&fb[py][px*bytes];
+            if(x>=a->x1&&x<=a->x2&&y>=a->y1&&y<=a->y2){
+                int offset=((y-a->y1)*lv_area_get_width(a)+x-a->x1)*bytes;
+                CHECK(!memcmp(p,src+offset,bytes));
+            }else CHECK(!p[0]);
+        }
+        for(int y=0;y<PANEL_H;y++)for(int j=PANEL_W*bytes;j<(int)sizeof fb[0];j++)CHECK(!fb[y][j]);
+    }
+}
+static void input_at(int x,int y,int down){
+    int px,py;physical(x,y,&px,&py);
+    struct input_event ev[]={
+        {.type=EV_ABS,.code=ABS_MT_POSITION_X,.value=px},
+        {.type=EV_ABS,.code=ABS_MT_POSITION_Y,.value=py},
+        {.type=EV_KEY,.code=BTN_TOUCH,.value=down},
+        {.type=EV_SYN,.code=SYN_REPORT}
+    };
+    CHECK(write(fd,ev,sizeof ev)==sizeof ev);
+    lv_tick_inc(35);lv_indev_read(dev);
+}
+static void tap(int index){
+    hit_t b=hit[index];int x=b.x+b.w/2,y=b.y+b.h/2;
+    lv_indev_read(dev);
+    input_at(x,y,1);input_at(x,y,0);
+    if(pending!=b.next)fprintf(stderr,"button %d expects %d at %d,%d, got %d\n",index,b.next,x,y,pending);
+    CHECK(pending==b.next);
+}
+static void press(int id){
+    for(int i=0;i<hits;i++)if(hit[i].next==id){
+        tap(i);update_ui();lv_refr_now(NULL);return;
+    }
+    fprintf(stderr,"missing action %d\n",id);exit(2);
+}
+int main(void){
+    char dir[]="/tmp/rot-test-XXXXXX",path[128];
+    CHECK(mkdtemp(dir));
+    snprintf(path,sizeof path,"%s/events",dir);
+    fd=open(path,O_WRONLY|O_CREAT|O_EXCL,0600);CHECK(fd>=0);
+    lv_init();
+    lv_display_t *d=lv_display_create(480,800);
+    lv_display_set_color_format(d,LV_COLOR_FORMAT_XRGB8888);
+    lv_display_set_buffers(d,draw,NULL,sizeof draw,LV_DISPLAY_RENDER_MODE_PARTIAL);
+    lv_display_set_flush_cb(d,flush);
+    dev=lv_evdev_create(LV_INDEV_TYPE_POINTER,path);CHECK(dev);
+    lv_indev_set_display(dev,d);unlink(path);
+    rotation_init(d,dev,dir);update_ui();
+    for(int a=0;a<360;a+=90){
+        CHECK(rotation_angle()==a);
+        check_blit(2);check_blit(4);
+        for(int p=0;p<COUNT;p++){
+            draw_page(p);lv_refr_now(d);
+            for(int i=0;i<hits;i++){tap(i);pending=-1;}
+        }
+        draw_page(LOGS);press(LOG_OLDER);CHECK(log_offset==log_lines());
+        press(LOG_NEWER);CHECK(!log_offset);press(LOG_PAUSE);
+        draw_page(HOME);press(RESOURCES);CHECK(page==RESOURCES);
+        press(HOME);CHECK(page==HOME);
+        lv_tick_inc(59999);ui_due(59999,true);CHECK(!ui_pending());
+        lv_tick_inc(1);CHECK(ui_due(1,true) && pending==RESOURCES);
+        update_ui();CHECK(page==RESOURCES);
+        /* First press lands over a live app button. Releasing must not click through. */
+        input_at(70,166,1);CHECK(pending==HOME);
+        update_ui();CHECK(page==HOME);
+        input_at(70,166,0);CHECK(!ui_pending());
+        lv_tick_inc(32000);input_at(7,30,1);input_at(7,30,0);
+        lv_tick_inc(32000);ui_due(32000,true);CHECK(!ui_pending());
+        press(SETTINGS);lv_tick_inc(61000);ui_due(61000,true);CHECK(!ui_pending());
+        press(ROTATION);
+        int choice=(a/90+1)%4;
+        press(ANGLE_0+choice);
+        CHECK(preview==a && rotation_angle()==choice*90 && rotation_load(dir)==a);
+        press(UNDO_ANGLE);CHECK(rotation_angle()==a && preview<0);
+        press(ANGLE_0+choice);lv_tick_inc(1100);
+        CHECK(ui_preview_due(true) && !ui_preview_due(false));
+        lv_tick_inc(14000);CHECK(ui_preview_due(false));
+        update_ui();CHECK(rotation_angle()==a && preview<0);
+        press(ANGLE_0+choice);press(KEEP_ANGLE);
+        CHECK(preview<0 && !save_failed && rotation_load(dir)==choice*90);
+        rotation_init(d,dev,dir);CHECK(rotation_angle()==choice*90);
+        press(SETTINGS);press(HOME);
+    }
+    snprintf(path,sizeof path,"%s/rotation",dir);
+    FILE *bad=fopen(path,"w");CHECK(bad);fputs("90oops\n",bad);fclose(bad);
+    CHECK(rotation_load(dir)==0);unlink(path);rmdir(dir);
+    press(SETTINGS);press(ROTATION);press(ANGLE_180);press(KEEP_ANGLE);
+    CHECK(save_failed && rotation_angle()==0);
+    close(fd);
+    puts("Four angles, actual evdev input, RGB565/XRGB8888, persistence and rollback OK");
+    return 0;
+}

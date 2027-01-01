@@ -1,7 +1,11 @@
 # R1.2 功能说明
 
+> 目前所有版本均为 UI 测试版本，不具备完整功能。请结合[验证记录](VALIDATION.md)区分实测、模拟测试和未验证项。
+
 | 入口 | 可做的事 | 使用条件 |
 | --- | --- | --- |
+| 首页 → 系统资源 | 查看 CPU、GPU、内存、系统盘、TF 卡、上下行速率和开机时长 | 主分支面板。首页闲置 60 秒自动进入，轻触任意位置返回 |
+| 系统设置 → 屏幕旋转 | 四向预览、横竖屏重排、同步触摸和保存 | 主分支面板。15 秒内未确认恢复原方向 |
 | 首页 → OTG | 看板端地址、电脑的 DHCP 租约和连接状态。本次关闭或切换 RNDIS、NCM | 数据线连接 OTG 口，电脑设为自动获取地址 |
 | TF 数据盘 | 查看容量，一键挂载、记住卡片、格式化为 exFAT | 单个物理 SD 数据卷，支持 exFAT、FAT 和 ext4 |
 | TF 数据盘 → 网络共享 | 直接查看共享路径、用户名和独立密码，Windows 可读写卡内文件 | SMB 需要认证和签名，未挂载时拒绝访问 |
@@ -16,7 +20,7 @@
 
 <table><tr><th>数据盘</th><th>日志监控</th><th>校时</th><th>系统更新</th></tr><tr><td><img src="images/storage.png" alt="数据盘" width="195"></td><td><img src="images/logs.png" alt="日志" width="195"></td><td><img src="images/time.png" alt="校时" width="195"></td><td><img src="images/update.png" alt="系统更新" width="195"></td></tr></table>
 
-上图由 ARM64 模拟环境渲染。实板覆盖范围和未验证项见[验证记录](VALIDATION.md)。
+数据盘、校时和更新页使用实板后台数据，日志图取自 ARM64 模拟环境。实板覆盖范围和未验证项见[验证记录](VALIDATION.md)。
 
 ### 工作方式
 
