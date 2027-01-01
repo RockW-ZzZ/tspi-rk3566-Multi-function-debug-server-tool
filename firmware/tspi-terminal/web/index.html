@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>泰山派调试工作台</title><link rel="stylesheet" href="style.css"><script defer src="../base1/cockpit.js"></script><script defer src="screen.js"></script><script defer src="app.js"></script><script defer src="engine.js"></script></head>
+<title>泰山派调试工作台</title><link rel="stylesheet" href="style.css"><script defer src="../base1/cockpit.js"></script><script defer src="screen.js"></script><script defer src="app.js"></script><script defer src="network.js"></script><script defer src="engine.js"></script></head>
 <body><main>
 <header><div class="identity"><svg width="48" height="48" viewBox="0 0 48 48"><rect width="48" height="48" rx="13" fill="#0c3736"/><path d="M6 26h9l4-12 7 22 5-16 3 6h8" stroke="#67edc1" stroke-linejoin="round" stroke-linecap="round" stroke-width="3" fill="none"/></svg>
 <div><h1>调试工作台</h1><small id="identity">TaiShan Pi · RK3566</small></div></div>
@@ -9,7 +9,7 @@
 <section id="metrics"><article><small>可用内存</small><h2 id="ram">—</h2><meter id="ramMeter" max="1" value="0"></meter><small id="uptime"></small></article>
 <article><small>eMMC 可用空间</small><h2 id="root">—</h2><meter id="rootMeter" max="1" value="0"></meter><small id="os">Ubuntu Server 22.04</small></article>
 <article><small>TF 数据盘</small><h2 id="tf">—</h2><meter id="tfMeter" max="1" value="0"></meter><small id="tfText">开机自动挂载至 /data</small></article></section>
-<nav><button class="active" data-tab="desk">设备管理</button><button data-tab="screenView">屏幕</button><button data-tab="serial">串口助手</button><button data-tab="disk">数据文件</button><button data-tab="engine">Docker</button></nav>
+<nav><button class="active" data-tab="desk">设备管理</button><button data-tab="netView">网络</button><button data-tab="meshView">Tailscale</button><button data-tab="screenView">屏幕</button><button data-tab="serial">串口助手</button><button data-tab="disk">数据文件</button><button data-tab="engine">Docker</button></nav>
 <div role="status" id="feedback" hidden></div>
 <section id="screenView" hidden>
 <article class="viewer"><div class="viewHead"><h3>同步屏幕 <b id="screenStatus">正在连接屏幕</b></h3>
@@ -18,27 +18,11 @@
 <small>点击画面即可操作实板。共享密码仅在设备上显示。</small>
 </article></section>
 <section id="desk" class="cards">
-<article class="wide usb"><div>
-<h3>OTG 虚拟网卡 <b id="usbState">读取中</b></h3>
-<p id="usbHint">使用 Type-C 数据线连接电脑</p>
-<div class="line"><span>泰山派 IP</span><strong id="usbIP">—</strong></div>
-<div class="line"><span>电脑 IP · DHCP</span><strong id="pcIP">—</strong></div></div>
-<div><small>Windows PowerShell</small><code id="usbSSH">等待分配地址</code>
-<div class="group"><button id="usbOff" disabled>关闭 OTG</button><button id="rndis" hidden>开启 RNDIS</button><button id="ncm" hidden>开启 NCM</button></div>
-<small>关闭会断开 USB 连接。下次开机自动开启。</small></div></article>
 <article><h3>本地触摸屏<b id="panel">—</b></h3>
 <p>LVGL 9.0.0 · 480 × 800 · 3.1 英寸</p>
 <div class="line"><span>开机启动界面</span><strong id="boot">—</strong></div>
 <div class="line"><span>共享后台</span><strong id="core">—</strong></div>
 <div class="group"><button id="display">切换屏幕服务</button><button id="enable">切换自启</button></div><small>停止界面后，Web 和 SSH 仍可使用。</small></article>
-<article><h3>有线网络<b id="network">—</b></h3><p id="addr">—</p>
-<div class="line"><span>默认网关</span><strong id="gateway">—</strong></div>
-<div class="line"><span>平均延迟</span><strong id="latency">—</strong></div>
-<div class="group"><button id="ping">测试有线网关</button><button id="settings">网络设置 ↗</button></div><small>仅测试有线接口，不走蜂窝数据。</small></article>
-<article><h3>EC20 蜂窝网络<b id="modem">—</b></h3><p>按需拨号 · 开机不自动连接</p>
-<div class="line"><span>信号质量</span><strong id="signal">—</strong></div>
-<div class="line"><span>接口累计收发</span><strong id="usage">—</strong></div>
-<div class="group"><button id="dial">手动连接</button></div><small>计数可能在重连或重启时归零，以运营商账单为准。</small></article>
 <article><h3>系统信息<b id="host">—</b></h3><p id="kernel">—</p>
 <div class="line"><span>当地时间</span><strong id="wallTime">—</strong></div>
 <div class="group"><button id="syncNow" disabled>立即校时</button><button id="syncZone">使用此电脑时区</button></div>
@@ -64,6 +48,51 @@
 <div class="line"><span>已校验固件</span><strong id="verified">—</strong></div>
 <div class="group"><button id="verifyImage" disabled>校验固件</button></div>
 <small>重装会重置系统盘和登录配置。请先备份，更新期间不要断电或拔卡。</small></article></section>
+<section id="netView" class="cards" hidden>
+<article><h3>网络<b id="network">—</b></h3><p id="addr">—</p>
+<div class="line"><span>默认网关</span><strong id="gateway">—</strong></div>
+<small>有线优先，无网线使用 Wi-Fi</small>
+<div class="group"><button id="wifiMirror">Wi-Fi 设置 · 同步屏幕</button><button id="settings">网络设置 ↗</button><button id="meshOpen">Tailscale</button></div>
+<small>在同步屏幕中进入「网络 → Wi-Fi 设置」即可扫描和连接。</small></article>
+<article><h3>EC20 蜂窝网络<b id="modem">—</b></h3><p>按需拨号 · 开机不自动连接</p>
+<div class="line"><span>信号质量</span><strong id="signal">—</strong></div>
+<div class="line"><span>接口累计收发</span><strong id="usage">—</strong></div>
+<div class="group"><button id="dial">手动连接</button></div><small>计数可能在重连或重启时归零，以运营商账单为准。</small></article>
+<article><h3>Ping / 延迟</h3>
+<div class="group"><select id="pingTarget" aria-label="测试目标"><option value="gateway">网关</option><option value="google">谷歌</option><option value="baidu">百度</option><option value="aliyun">阿里云</option><option value="github">GitHub</option><option value="custom">自定义</option></select>
+<input id="pingHost" maxlength="253" aria-label="输入 IP 或域名" placeholder="IP / DNS" hidden><button id="ping">开始测试</button></div>
+<small id="pingInfo">未测试</small>
+<div class="line"><span>低 / 均 / 高 ms</span><strong id="latency">—</strong></div>
+<div class="line"><span>波动 ms</span><strong id="jitter">—</strong></div>
+<div class="line"><span>响应 / 丢包</span><strong id="loss">—</strong></div></article>
+<article><h3>网络测速</h3>
+<div class="group"><select id="speedTarget" aria-label="测速服务器"><option value="internet">Cloudflare · ≤ 12 MiB</option><option value="lan">iperf3 · LAN</option></select>
+<input id="speedHost" maxlength="253" aria-label="同网段 iperf3 服务器" placeholder="IP / DNS" hidden><button id="speed">开始测速</button></div>
+<small id="speedInfo">未测试</small>
+<div class="line"><span>下载 Mbps</span><strong id="netDown">—</strong></div>
+<div class="line"><span>上传 Mbps</span><strong id="netUp">—</strong></div>
+<small>局域网测速需要同网段 iperf3 服务，TCP 5201。</small></article>
+<article class="wide usb"><div>
+<h3>OTG 虚拟网卡 <b id="usbState">读取中</b></h3>
+<p id="usbHint">使用 Type-C 数据线连接电脑</p>
+<div class="line"><span>泰山派 IP</span><strong id="usbIP">—</strong></div>
+<div class="line"><span>电脑 IP · DHCP</span><strong id="pcIP">—</strong></div></div>
+<div><small>Windows PowerShell</small><code id="usbSSH">等待分配地址</code>
+<div class="group"><button id="usbOff" disabled>关闭 OTG</button><button id="rndis" hidden>开启 RNDIS</button><button id="ncm" hidden>开启 NCM</button></div>
+<small>关闭会断开 USB 连接。下次开机自动开启。</small></div></article>
+</section>
+<section id="meshView" hidden>
+<article><div class="viewHead"><h3>Tailscale <b id="meshStatus">—</b></h3><button id="meshReload">刷新</button></div>
+<p id="meshNotice" role="status">请在 Cockpit 顶栏切换到管理员权限。</p>
+<div class="line"><span>虚拟 IP</span><strong id="meshIp">—</strong></div>
+<div class="line"><span>设备名称</span><strong id="meshName">—</strong></div>
+<div class="line"><span>在线设备</span><strong id="meshPeers">—</strong></div>
+<div class="line"><span>允许异地访问本机</span><strong id="meshAccess">—</strong></div>
+<div class="line"><span>版本</span><strong id="meshVersion">—</strong></div>
+<p><a id="meshAuth" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" hidden>打开 Tailscale 官方授权页 ↗</a></p>
+<div class="group"><button id="meshConnect" disabled>登录并连接</button><button id="meshAccessBtn" disabled>允许异地访问本机</button><button id="meshDown" disabled>关闭 Tailscale</button><button id="meshLogout" disabled>退出登录</button></div>
+<small>首次连接默认阻止入站。允许访问前请修改出厂密码，并在 Tailscale 中限制访问规则。关闭会停止服务并保留登录，退出登录需要重新授权。</small>
+</article></section>
 <section id="engine" hidden><article>
 <div class="viewHead"><h3>Docker <b id="engineVersion">Engine API</b></h3><button id="engineConnect">连接管理接口</button></div>
 <p>请先在 Cockpit 顶栏将「被限制的访问」切换为管理员权限。此接口可管理整台主机。</p>

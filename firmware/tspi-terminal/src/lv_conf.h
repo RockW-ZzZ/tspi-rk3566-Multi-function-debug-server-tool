@@ -14,6 +14,7 @@
 #define LV_USE_LABEL 1
 #define LV_FONT_SIMSUN_16_CJK 1
 #define LV_USE_IMAGE 1
+#define LV_USE_QRCODE 1
 #define LV_USE_FONT_COMPRESSED 0
 #define LV_FONT_FMT_TXT_LARGE 1
 #ifdef __linux__

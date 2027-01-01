@@ -61,7 +61,7 @@ function render(d){
  last=d;stampAt=performance.now();
  if(!zoneSent&&!d.busy&&location.hostname==="192.168.7.2"){zoneSent=true;syncZone()}
  applyLanguage(d.language);
- const s=d.serial,t=d.tf,m=d.cell,n=d.net,card=t.state!=="missing";
+ const s=d.serial,t=d.tf,m=d.cell,n=d.link||d.net,card=t.state!=="missing";
  $("led").className="ok";txt("health",tr("共享后台在线"));txt("stamp",d.clock+tr(" · 每 3 秒刷新"));
  txt("identity","TaiShan Pi  /  "+d.host);
  txt("ram",units(d.avail));txt("root",units(d.root_free));txt("uptime",tr("总内存 ")+units(d.ram));
@@ -85,10 +85,10 @@ function render(d){
  $("eraseCard").disabled=!!d.busy||!k.format||s.log;
  for(const [id,v] of [["ram",d.avail/d.ram],["root",d.root_free/d.root_total],["tf",t.free/t.total]])$(id+"Meter").value=v||0;
  txt("core",tr("运行中"));badge("network",n.up?tr("已连接"):tr("未连接"),n.up);txt("addr",(n.name||"ETH")+" · "+(n.address||tr("暂无地址"))+" · "+(n.speed?n.speed+" Mbps":"—"));
- txt("gateway",n.gateway||"—");txt("latency",tr(d.ping)||tr("未测试"));
+ txt("gateway",n.gateway||"—");renderTests(d);
  $("syncZone").disabled=$("syncNow").disabled=!!d.busy;
  txt("syncNow",d.busy==="timesync"?tr("正在校时"):tr("立即校时"));
- $("ping").disabled=!n.gateway||!!d.busy;
+ $("ping").disabled=$("speed").disabled=!n.up||!n.address||!!d.busy;
  badge("modem",!m.present?tr("未检测到"):m.online?tr("已连接"):tr("待机"),m.present);
  txt("signal",m.signal==null?"—":m.signal+"%");txt("usage",units(m.bytes));
  txt("dial",m.online?tr("断开 4G"):tr("手动连接"));$("dial").disabled=!m.present||!!d.busy;
@@ -123,7 +123,7 @@ function bind(id,fn){$(id).onclick=async()=>{
  try{await fn()}catch(e){error=e.message||tr("操作未完成")}finally{locking=false;await refresh();if(error)msg(error)}
 }}
 bind("syncNow",()=>call("timesync"));
-bind("ping",()=>call("ping"));
+
 bind("usbOff",async()=>{
  if(confirm(tr("关闭 OTG 会断开经 USB 建立的 SSH 和网页连接。可从触屏重新开启，也可在下次开机自动恢复。确定关闭？")))await call("otg","off")
 });
@@ -156,7 +156,7 @@ bind("reload",async()=>{
 for(const [id,path] of Object.entries({terminal:"/system/terminal",services:"/system/services",logs:"/system/logs",settings:"/network",storage:"/storage"}))$(id).onclick=()=>cockpit.jump(path);
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
  document.querySelectorAll("nav button").forEach(t=>{t.classList.toggle('active',t===b);$(t.dataset.tab).hidden=b!==t});
- liveScreen.sync()
+ liveScreen.sync();syncMesh()
 });
 opts("folders",["img-update","logs","reports","captures","scripts","downloads","projects","database","backup"]);
 opts("baud",["9600","19200","38400","57600","115200","230400","460800","921600","1500000"]);$("baud").value="115200";

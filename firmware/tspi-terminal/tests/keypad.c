@@ -31,6 +31,16 @@ int main(void){
     for(int i=0;i<33;i++)if(!press(HEX_KEY+i%16))return 4;
     if(tx_size!=32||!press(HEX_WRITE)||page!=UART||tx_size)return 5;
     if(strcmp(sent,"[\"hex\",\"0123456789ABCDEF0123456789ABCDEF\",\"ttyUSB0\"]\n"))return 6;
+    draw_page(NET);
+    if(!press(WIFI)||!press(NET)||!press(MESH)||!press(NET))return 20;
+    if(!press(PROBE)||!press(N_TARGET)||preset!=1||!press(N_CUSTOM))return 21;
+    if(!press(T_CHAR+'a')||!press(T_CHAR+'.')||!press(T_CHAR+'b')||!press(N_SEND))return 22;
+    if(page!=PROBE||preset!=5||strcmp(custom,"a.b")||editor[0])return 23;
+    if(!press(NET)||!press(SPEED)||!press(N_CUSTOM)||!press(T_CHAR+'1')||!press(602)||!press(SPEED))return 24;
+    if(!press(NET)||!press(OTG)||!press(NET)||!press(SHARE)||!press(NET))return 25;
+    draw_page(WIFI_ENTRY);
+    if(!press(T_SHIFT)||!press(T_CHAR+'A')||!press(T_LAYER)||!press(T_CHAR+'-')||strcmp(editor,"A-"))return 26;
+    if(!press(WIFI)||editor[0]||term_layer||term_shift)return 27;
     draw_page(SSH);
     if(!press(T_LARGE)||tty_zoom!=2||!press(T_LARGE)||tty_zoom!=3||press(T_LARGE))return 14;
     if(!press(T_SMALL)||!press(T_SMALL)||!press(T_SMALL)||tty_zoom!=0||press(T_SMALL))return 15;

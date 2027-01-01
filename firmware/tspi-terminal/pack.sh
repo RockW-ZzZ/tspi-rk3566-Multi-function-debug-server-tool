@@ -50,14 +50,18 @@ for node in /dsi@fe070000 /dsi@fe070000/panel@0 /ethernet@fe010000 /mmc@fe2b0000
 panel=/dsi@fe070000/panel@0/display-timings/timing0
 [[ $(fdtget $d "$panel" hactive) == 480 && $(fdtget $d "$panel" vactive) == 800 ]]
 [[ $(fdtget $d /usbdrd/usb@fcc00000 dr_mode) == otg && $(fdtget $d /usbdrd/usb@fcc00000 status) == okay ]]
-for flag in DRM_FBDEV_EMULATION USB_NET_QMI_WWAN USB_SERIAL_OPTION USB_SERIAL_CH341 FB EXFAT_FS INPUT_EVDEV USB_CONFIGFS_RNDIS USB_CONFIGFS_NCM USB_DWC3_DUAL_ROLE USB_F_RNDIS USB_F_NCM;do grep -qx "CONFIG_$flag=y" kernel.config;done
+for flag in TUN DRM_FBDEV_EMULATION USB_NET_QMI_WWAN USB_SERIAL_OPTION USB_SERIAL_CH341 FB EXFAT_FS INPUT_EVDEV USB_CONFIGFS_RNDIS USB_CONFIGFS_NCM USB_DWC3_DUAL_ROLE USB_F_RNDIS USB_F_NCM;do grep -qx "CONFIG_$flag=y" kernel.config;done
 grep -qx '# CONFIG_USB_DUMMY_HCD is not set' kernel.config
 debugfs -R 'cat /etc/tspi-release' rootfs.img 2>/dev/null|grep 'R1.2 / Jammy / LVGL 9.0.0'
 debugfs -R 'cat /etc/fstab' rootfs.img 2>/dev/null|grep -F '614e0000-0000-4b53-8000-1d28000054a9'
 debugfs -R 'cat /usr/local/bin/tspi-ui' rootfs.img 2>/dev/null|cmp - "$W/root/usr/local/bin/tspi-ui"
 sha256sum *.img *.bin *.txt *.dtb *.tsv kernel.config package-file >SHA256SUMS
-for f in usr/local/libexec/tspi/{hub,disk,control,otg,usbnet,share,backup,isp,upgrade,workbench,workfiles,engine}.py usr/local/libexec/tspi/update-public.key.txt etc/samba/smb.conf etc/systemd/system/smbd.service.d/tspi.conf etc/systemd/timesyncd.conf.d/80-tspi-time.conf usr/local/libexec/tspi-cell etc/tspi-release usr/share/cockpit/tspi/{index.html,app.js,engine.js,style.css} etc/systemd/network/05-tspi-otg.{link,network} etc/systemd/system/tspi-{work.socket,work.service,control.socket,control@.service,disk.service,otg.service,update-clear.service};do
+for f in usr/local/libexec/tspi/{hub,disk,control,otg,usbnet,share,backup,isp,upgrade,workbench,workfiles,engine,netcheck,wireless,tailnet}.py usr/local/libexec/tspi/update-public.key.txt etc/samba/smb.conf etc/systemd/system/smbd.service.d/tspi.conf etc/systemd/timesyncd.conf.d/80-tspi-time.conf usr/local/libexec/tspi-cell etc/tspi-release usr/share/cockpit/tspi/{index.html,app.js,engine.js,style.css} etc/systemd/network/05-tspi-otg.{link,network} etc/systemd/system/tspi-{network.service,network.socket,work.socket,work.service,control.socket,control@.service,disk.service,otg.service,update-clear.service};do
  debugfs -R "cat /$f" rootfs.img 2>/dev/null | cmp - "$W/root/$f"
+done
+test ! -e "$W/root/var/lib/tailscale/tailscaled.state"
+for file in usr/bin/tailscale usr/sbin/tailscaled lib/systemd/system/tailscaled.service;do
+ debugfs -R "cat /$file" rootfs.img 2>/dev/null | cmp - "$W/root/$file"
 done
 for file in esptool/targets/esp32s3.py intelhex/__init__.py;do
  debugfs -R "cat /usr/local/libexec/tspi/$file" rootfs.img 2>/dev/null|cmp - "$W/root/usr/local/libexec/tspi/$file"

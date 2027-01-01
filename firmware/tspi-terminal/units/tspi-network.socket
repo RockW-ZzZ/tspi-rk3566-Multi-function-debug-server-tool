@@ -1,0 +1,8 @@
+[Unit]
+Description=TSPI panel network requests
+[Socket]
+ListenStream=/run/tspi-network.sock
+SocketMode=0600
+SocketUser=tspi
+[Install]
+WantedBy=sockets.target

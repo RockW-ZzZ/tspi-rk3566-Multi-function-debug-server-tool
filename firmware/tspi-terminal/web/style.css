@@ -2,6 +2,10 @@
 .wide{grid-column:1/-1}.usb{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:48px}.usb code{display:block;background:#0d2030;color:#82e7c7;padding:13px 16px;font:16px Consolas,monospace;border-radius:8px;margin-top:8px;overflow-wrap:anywhere}.usb .line strong{font:600 16px Consolas,monospace}#disk article+article{margin-top:16px}button.danger{color:#a0392a;border-color:#dfb4ad}button.danger:hover{background:#fff4f2}@media(max-width:720px){.usb{grid-template-columns:1fr;gap:10px}}
 
 nav{flex-wrap:wrap}
+#netView small,#meshView strong{overflow-wrap:anywhere}
+#meshAuth{color:#007866;font-weight:600}
+#meshView .line{gap:8px;flex-wrap:wrap}
+#netView input{width:145px}
 #engine article{width:100%}#engineList{margin:16px 0 24px;max-height:420px;overflow:auto}
 .engineRow{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;border-bottom:1px solid #d4dfe4;padding:12px 0}
 .engineRow strong,.engineRow small{display:block;overflow-wrap:anywhere}

@@ -17,14 +17,15 @@ mkdir -p root/sys/class/{net,tty}
 mkdir -p root/run/{tspi,sshd}
 chown 999:999 root/run/tspi
 chmod 750 root/run/tspi
-chroot root /usr/bin/systemd-analyze verify --man=no tspi-work.socket tspi-work.service tspi-core.service tspi-panel.service tspi-cell.socket tspi-disk.service tspi-control.socket tspi-control@check.service tspi-otg.service tspi-update-clear.service smbd.service systemd-timesyncd.service cockpit.socket 2>logs/units.log
+chroot root /usr/bin/systemd-analyze verify --man=no tailscaled.service tspi-network.service tspi-network.socket tspi-work.socket tspi-work.service tspi-core.service tspi-panel.service tspi-cell.socket tspi-disk.service tspi-control.socket tspi-control@check.service tspi-otg.service tspi-update-clear.service smbd.service systemd-timesyncd.service cockpit.socket 2>logs/units.log
 chroot --userspec=tspi:tspi root /usr/bin/python3 -B /usr/local/libexec/tspi/hub.py >logs/core.log 2>&1 &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || :; wait "$pid" || :' EXIT
 for i in {1..40};do [ -S root/run/tspi/core.sock ] && break;sleep .2;done
 ctl(){ chroot --userspec=nas --groups=999 root /usr/local/bin/tspi-ctl "$@"; }
 chroot --userspec=tspi:tspi root /usr/bin/python3 -B - <<'PY'
-import sys,pyte
+import sys,pyte,dbus,shutil
+assert all(shutil.which(cmd) for cmd in ('resolvectl','iperf3','curl','ping','tailscale'))
 sys.path.insert(0,'/usr/local/libexec/tspi')
 from workbench import resize_grid
 s=pyte.Screen(80,20)
@@ -39,6 +40,7 @@ resize_grid(s,90,19)
 assert s.display[4].startswith('e')
 print('Terminal resizing OK')
 PY
+test ! -e root/etc/systemd/system/multi-user.target.wants/tailscaled.service
 ctl status >logs/server-before.json
 chroot --userspec=tspi:tspi root /bin/sh -c 'cd /tmp && /usr/local/bin/tspi-ui --render'
 mkdir -p frames

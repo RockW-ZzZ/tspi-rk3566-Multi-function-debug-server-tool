@@ -1,8 +1,8 @@
 #!/usr/bin/python3
 """Shared device state for LVGL and authenticated Cockpit sessions. No TCP listener."""
-import os,json,sys,socket,socketserver,time,threading,subprocess,re,collections,shutil,ipaddress
+import os,json,sys,socket,socketserver,time,threading,subprocess,re,collections,shutil
 from pathlib import Path
-import disk,usbnet,upgrade,isp
+import disk,usbnet,upgrade,isp,netcheck
 SOCKET='/run/tspi/core.sock'
 DATA=Path('/data')
 BAUD=(9600,19200,38400,57600,115200,230400,460800,921600,1500000)
@@ -42,7 +42,8 @@ def wired():
         gw=next((r.get('gateway','') for r in routes if r.get('dev')==p.name),'')
         speed=read(p/'speed')
         out.update(name=p.name,address=addr,speed=int(speed) if speed.isdigit() else 0,gateway=gw,up=read(p/'carrier')=='1')
-        if addr:break
+        if out['up']:break
+    if not out['up']:out.update(address='',gateway='',speed=0)
     return out
 def ec20():
     # QMI may report a generic product name. Use the model or firmware revision,
@@ -148,7 +149,7 @@ class Hub:
         self.status={'net':{'name':'','address':'','gateway':'','speed':0,'up':False},
                      'cell':{'present':False,'online':False,'signal':None,'state':'unknown','bytes':None},
                      'otg':dict(enabled=False,state='starting',address='',peer='',mode='rndis'),
-                     'card':{'status':'absent'},'update':{},'isp':{},'space_alert':0,'backups':[],'ping':'','notice':'','busy':'','ports':[],'labels':{}}
+                     'card':{'status':'absent'},'update':{},'isp':{},'space_alert':0,'backups':[],'link':{},'probe':{},'throughput':{},'ping':'','notice':'','busy':'','ports':[],'labels':{}}
     def journal(self):
         while True:
             try:
@@ -179,7 +180,9 @@ class Hub:
             for key,fn in [('ports',ports),('net',wired),('cell',modem)]:
                 try:
                     val=fn()
+                    if key=='net':link=netcheck.connected(val,run,read)
                     with self.lock:
+                        if key=='net':self.status['link']=link
                         self.status[key]=val
                         if key=='ports':self.status['labels']=labels(val)
                 except Exception as err:print('poll',key,type(err).__name__,flush=True)
@@ -234,15 +237,35 @@ class Hub:
                         isp.program(DATA/'img-update',params[0],progress)
                         self.status['notice']='烧录校验完成，请复位目标板'
                     finally:self.status['isp']={}
-            elif op=='ping':
-                n=wired()
-                if not n['gateway'] or not n['up']:raise ValueError('没有有线网关')
-                host=str(ipaddress.IPv4Address(n['gateway']))
-                report=run('ping','-n','-I',n['name'],'-c','2','-W','2',host,timeout=7)
-                found=re.search(r'=\s*[\d.]+/([\d.]+)/',report)
-                result=found[1]+' ms' if found else '未响应'
-                self.status['ping']=result
-                self.status['notice']='网关 '+result
+            elif op in ('ping','speed'):
+                slot='probe' if op=='ping' else 'throughput'
+                host=params[0] if params else ('gateway' if op=='ping' else '')
+                self.status[slot]={'phase':'处理中'}
+                def progress(**values):
+                    with self.lock:self.status[slot]={**self.status[slot],**values}
+                try:
+                    link=netcheck.connected(wired(),run,read)
+                    self.status['link']=link
+                    dev=netcheck.checked(link)
+                    progress(device=dev,**({'target':netcheck.TARGETS.get(host,host)} if op=='ping' else {'server':host or 'speed.cloudflare.com'}))
+                    def verify():
+                        now=netcheck.connected(wired(),run,read)
+                        if (now.get('name'),now.get('address'),now.get('up'))!=(dev,link['address'],True):
+                            raise ValueError('网络已变化，请重试')
+                    if op=='ping':
+                        self.status['ping']=''
+                        result=netcheck.ping(link,host)
+                        verify()
+                        phase='测试完成' if 'avg' in result else '未响应'
+                        progress(phase=phase,**result)
+                        self.status['ping']=result['avg']+' ms' if 'avg' in result else phase
+                    else:
+                        netcheck.speed(link,host,progress,verify)
+                except ValueError as e:
+                    progress(phase=str(e))
+                except Exception:
+                    progress(phase='请求失败，请检查设备和服务')
+                self.status['notice']=self.status[slot]['phase']
             elif op in ('otg','mount','format','verify','upgrade','backup','timezone','timesync'):
                 line='otg-'+params[0] if op=='otg' else ' '.join([op,*params])
                 with socket.socket(socket.AF_UNIX) as c:
@@ -330,11 +353,14 @@ class Hub:
                     if op=='format' and self.log:raise ValueError('请先停止记录')
                 self.status.update(busy=op,notice='校验中，请勿拔卡' if op in ('verify','upgrade') else '备份中，请勿拔卡' if op=='backup' else '正在校时' if op=='timesync' else '处理中')
                 threading.Thread(target=self.work,args=(op,*params),daemon=True).start()
-            elif op in ('ping','up','down'):
+            elif op in ('ping','speed','up','down'):
                 if self.status['busy']:raise ValueError('已有操作正在运行')
-                if op!='ping' and (not self.status['cell']['present'] or params!=['EC20']):raise ValueError('请先确认 EC20')
+                if op in ('ping','speed'):
+                    if len(params)>1:raise ValueError('参数错误')
+                    if params:params=[netcheck.normalized(params[0])]
+                elif not self.status['cell']['present'] or params!=['EC20']:raise ValueError('请先确认 EC20')
                 self.status.update(busy=op,notice='处理中')
-                threading.Thread(target=self.work,args=(op,),daemon=True).start()
+                threading.Thread(target=self.work,args=(op,*params),daemon=True).start()
             elif op in ('isp-check','isp-write'):
                 if self.port or self.log:raise ValueError('请先关闭当前串口')
                 if self.status['busy']:raise ValueError('已有操作正在运行')
@@ -407,6 +433,10 @@ def panel(d):
     values.append(','.join(d['labels'].get(dev,dev) for dev in d['ports'][:16]))
     values.extend([','.join(d['backups']),d['update'].get('backup',''),d['space_alert']])
     values.extend(d['isp'].get(k,'') for k in ('chip','port','name','size','token'))
+    for key,fields in [('link',('name','address','gateway')),
+                       ('probe',('device','target','ip','min','avg','max','mdev','loss','received','phase')),
+                       ('throughput',('device','server','down','up','phase'))]:
+        values.extend(d[key].get(k,'') for k in fields)
     return '\n'.join(re.sub(r'[\x00-\x1f\x7f]',' ',str(v))[:512] for v in values)+'\n'
 hub=Hub()
 class Request(socketserver.StreamRequestHandler):

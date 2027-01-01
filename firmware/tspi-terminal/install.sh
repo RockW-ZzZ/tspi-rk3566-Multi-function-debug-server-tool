@@ -8,6 +8,7 @@ cd "$W"
 export TMPDIR=$W/tmp
 W="$W" bash "$X/isp-deps.sh"
 W="$W" bash "$X/desktop-deps.sh"
+W="$W" bash "$X/tailscale-deps.sh"
 sudo -n bash -se -- "$X" <<'ROOT'
 set -euo pipefail
 x=$1
@@ -18,7 +19,7 @@ if [[ ! -e ./original-modules && -d root/usr/lib/modules/6.1.141 ]]; then mv roo
 cp -a sdk/output/kernel-modules/lib/modules/. root/usr/lib/modules/
 depmod -b "$PWD/root" 6.1.141
 install -dm755 root/usr/local/libexec/tspi
-install -m755 "$x"/linux/{hub,disk,otg,usbnet,control,share,backup,isp,upgrade,workbench,workfiles,engine}.py root/usr/local/libexec/tspi/
+install -m755 "$x"/linux/{hub,disk,otg,usbnet,control,share,backup,isp,upgrade,workbench,workfiles,engine,netcheck,wireless,tailnet}.py root/usr/local/libexec/tspi/
 install -m644 "$x/linux/update-public.key.txt" root/usr/local/libexec/tspi/
 install -Dm644 "$x/linux/80-tspi-time.conf" root/etc/systemd/timesyncd.conf.d/80-tspi-time.conf
 install -Dm644 "$x/linux/smbd-override.conf" root/etc/systemd/system/smbd.service.d/tspi.conf
@@ -60,7 +61,7 @@ getent passwd tspi >/dev/null || useradd -r -g tspi -G dialout,video,input -M -d
 usermod -aG tspi nas
 systemctl disable nas-bt.service
 systemctl enable ssh systemd-networkd systemd-resolved NetworkManager.service ModemManager.service avahi-daemon.service cockpit.socket tspi-disk.service tspi-core.service tspi-cell.socket tspi-panel.service
-systemctl enable tspi-work.socket tspi-control.socket tspi-otg.service
+systemctl enable tspi-network.socket tspi-work.socket tspi-control.socket tspi-otg.service
 systemctl enable smbd.service systemd-timesyncd.service tspi-update-clear.service
 testparm -s /etc/samba/smb.conf </dev/null
 test -f /usr/share/zoneinfo/Asia/Shanghai

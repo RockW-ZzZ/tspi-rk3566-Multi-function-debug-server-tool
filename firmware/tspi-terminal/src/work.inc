@@ -20,6 +20,7 @@ static void work_read(const char *request){
         int fd=socket(AF_UNIX,SOCK_STREAM|SOCK_CLOEXEC,0);
         if(fd>=0){
             struct sockaddr_un a={.sun_family=AF_UNIX,.sun_path="/run/tspi-work.sock"};
+            if(!strncmp(request,"wifi ",5)||!strncmp(request,"mesh ",5))strcpy(a.sun_path,"/run/tspi-network.sock");
             struct timeval tv={.tv_usec=220000};
             setsockopt(fd,SOL_SOCKET,SO_RCVTIMEO,&tv,sizeof tv);
             int n=0,r;

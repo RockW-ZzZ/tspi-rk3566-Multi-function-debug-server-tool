@@ -131,6 +131,7 @@ static void soft_key(int row,int col,int width,const char *label,int action,int 
     span(b,label,20,active?BG:action<400?BLUE:WHITE,2,unit*width-5,h/2-2,1);
 }
 static void key_grid(void){
+    int editing=page==TARGET_EDIT||page==WIFI_ENTRY;
     const char *alpha[]={"1234567890","qwertyuiop","asdfghjkl;","zxcvbnm,./"};
     const char *upper[]={"!@#$%^&*()","QWERTYUIOP","ASDFGHJKL:","ZXCVBNM<>?"};
     const char *chars[]={"-_=+[]{}\\|","!@#$%^&*()","`~'\":;,.<>","/?01234567"};
@@ -138,11 +139,21 @@ static void key_grid(void){
         const char *p=term_layer?chars[r]:term_shift?upper[r]:alpha[r];
         for(int j=0;j<10;j++){
             char s[5]={p[j],0};
-            if(term_layer&&r==3&&j>=2){
+            if(!editing&&term_layer&&r==3&&j>=2){
                 const char *edit[]={"Hm","End","Ins","Del","PgU","PgD","F1","F2"};
                 soft_key(r,j,1,edit[j-2],608+j-2,0);
             }else soft_key(r,j,1,s,T_CHAR+(unsigned char)p[j],0);
         }
+    }
+    if(editing){
+        soft_key(0,10,1,"BS",602,0);
+        soft_key(1,10,1,"-",T_CHAR+'-',0);soft_key(2,10,1,"_",T_CHAR+'_',0);
+        soft_key(3,10,1,":",T_CHAR+':',0);
+        soft_key(4,0,2,term_layer?"abc":"#+",T_LAYER,term_layer);
+        soft_key(4,2,2,"Shift",T_SHIFT,term_shift);
+        soft_key(4,4,4,page==WIFI_ENTRY?"Space":".",T_CHAR+(page==WIFI_ENTRY?32:'.'),0);
+        soft_key(4,8,3,"Enter",603,1);
+        return;
     }
     soft_key(0,10,1,"BS",602,0);soft_key(1,10,1,"Tab",601,0);
     soft_key(2,10,1,"^",604,0);soft_key(3,10,1,"v",605,0);

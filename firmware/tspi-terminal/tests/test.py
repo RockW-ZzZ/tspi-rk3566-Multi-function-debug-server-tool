@@ -4,6 +4,7 @@ from unittest.mock import patch
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[1]/'linux'))
 import disk,hub,serial,control,usbnet,backup,upgrade,errno,hashlib,json,isp
 from unittest.mock import Mock
+import netcheck,wireless,tailnet
 class Checks(unittest.TestCase):
  def test_storage(self):
     row=dict(kind='SD',disk='mmcblk0',size=63864569856,busy=False,cid='a'*32,parts=[('mmcblk0p1','exfat','EEDF-F04A')])
@@ -53,7 +54,7 @@ class Checks(unittest.TestCase):
     for n in range(8):
         h.lines.append(str(n))
         fields=hub.panel(h.cmd(['status'])).splitlines()
-        self.assertEqual(len(fields),58)
+        self.assertEqual(len(fields),76)
         self.assertEqual(fields[32:37],['connected','192.168.7.2','192.168.7.1','rndis','1'])
         self.assertEqual(fields[42:45], [disk.token(self.sample()),'1','1'])
         self.assertRegex(fields[45],r'^\d{4}-\d\d-\d\d$')
@@ -248,8 +249,74 @@ class Checks(unittest.TestCase):
     with self.assertRaises(ValueError):h.cmd(['up'])
     with self.assertRaises(ValueError):h.cmd(['log','on'])
     h.close();os.close(master);os.close(slave)
+ def test_pick_network(self):
+    eth=dict(name='eth0',up=True,address='192.0.2.1')
+    wifi=dict(name='wlan0',up=True,address='192.0.2.2')
+    self.assertEqual(netcheck.choose(eth,[wifi]),eth)
+    self.assertEqual(netcheck.choose(dict(eth,up=False),[wifi]),wifi)
+    for name in ('otg0','wwan0','tailscale0','docker0','lo'):
+        with self.assertRaises(ValueError):netcheck.checked(dict(eth,name=name))
+    with self.assertRaises(ValueError):netcheck.checked(netcheck.choose(dict(eth,up=False),[]))
+ def test_host_rules(self):
+    for target in ('127.0.0.1','--help','host;foo','-I','bad address','192.0.2.400','host/name','::1','224.0.0.1'):
+        with self.assertRaises(ValueError):netcheck.normalized(target)
+    self.assertEqual(netcheck.normalized('ExAmPlE.com.'),'example.com')
+    self.assertEqual(netcheck.normalized('2001:db8::1'),'2001:db8::1')
+    self.assertEqual(set(netcheck.TARGETS),{'baidu','google','github','aliyun'})
+ def test_ping_loss(self):
+    none=netcheck.parse_ping('5 packets transmitted, 0 received, 100% packet loss, time 1640ms')
+    self.assertNotIn('avg',none)
+    self.assertEqual(none['loss'],'100%')
+    partial=b'5 packets transmitted, 4 received, 20% packet loss, time 1660ms\nrtt min/avg/max/mdev = 1.00/2.00/4.00/1.10 ms'
+    with patch.object(netcheck,'query',return_value=Mock(stdout=partial)) as q:
+        p=netcheck.ping(dict(name='eth0',up=True,address='192.0.2.1'),'192.0.2.2')
+        self.assertEqual((p['avg'],p['received'],p['loss']),('2.00','4/5','20%'))
+        args=q.call_args[0][0]
+        self.assertNotIn('-w',args)
+        self.assertEqual(args[args.index('-I')+1],'eth0')
+ def test_speed_bounds(self):
+    with patch.object(netcheck,'transfer',return_value=.01) as t:
+        for down in (True,False):netcheck.internet({},'192.0.2.10',down)
+        self.assertEqual(sum(c.args[-1] for c in t.call_args_list),12<<20)
+    link=dict(name='eth0',up=True,address='192.0.2.1')
+    with patch.object(netcheck,'query',return_value=Mock(stdout=b'[{"dev":"eth0","gateway":"192.0.2.3"}]',returncode=0)):
+        with self.assertRaises(ValueError):netcheck.lan(link,'192.0.2.3',True)
+    with patch.object(netcheck,'lan',return_value='10.00') as m:
+        progress={}
+        with self.assertRaises(ValueError):
+            netcheck.speed(link,'192.0.2.5',progress.update,Mock(side_effect=[None,ValueError()]))
+        self.assertEqual(m.call_count,1)
+        self.assertNotIn('down',progress)
+ def test_wifi(self):
+    ap=dict(RsnFlags=0x100,WpaFlags=0,Flags=1)
+    self.assertEqual(wireless.security(ap),'WPA-PSK')
+    self.assertEqual(wireless.security(dict(ap,RsnFlags=0x400)),'SAE')
+    self.assertEqual(wireless.security(dict(ap,RsnFlags=0x200)),'OTHER')
+    self.assertEqual(wireless.security(dict(ap,RsnFlags=0,Flags=0)),'OPEN')
+    with self.assertRaises(ValueError):wireless.validate('WPA-PSK','short',None)
+    wireless.validate('WPA-PSK','',True)
+    wireless.validate('WPA-PSK','ValidTestKey',None)
+    row=wireless.public_rows({1:dict(ssid=b'a\tb\n',active=True,strength=86,mode='OPEN',token='f'*24,saved='/secret/profile')})[0]
+    self.assertEqual(row.split('\t')[1],'a?b?')
+    self.assertNotIn('secret',row)
+    with self.assertRaises(ValueError):wireless.Wifi().handle('wifi join wrong 0')
+ def test_remote_controls(self):
+    mesh=tailnet.Mesh()
+    for url in ('https://login.tailscale.com.evil.invalid/a/abcdef','http://login.tailscale.com/a/abcdef','https://login.tailscale.com/a/abcde?send=1'):
+        self.assertFalse(tailnet.clean_url(url))
+    with self.assertRaises(ValueError):mesh.handle('up --advertise-exit-node')
+    with patch.object(tailnet,'service') as svc,patch.object(tailnet,'run') as cli,patch.object(tailnet,'status',return_value={'state':'NeedsLogin','url':''}),patch.object(tailnet.subprocess,'Popen') as start:
+        mesh.update('connect')
+        self.assertIn('--shields-up',start.call_args.args[0])
+        self.assertIn('--accept-routes=false',start.call_args.args[0])
+        self.assertIn('--accept-dns=false',start.call_args.args[0])
+        mesh.login=None
+        mesh.update('down')
+        cli.assert_called_once_with('down',timeout=12)
+        svc.assert_called_with('disable')
+        self.assertFalse(mesh.info['url'])
  def test_restrict_ping(self):
-    with patch.object(hub,'wired',return_value={'gateway':'','up':False}),patch.object(hub,'run') as r:
+    with patch.object(hub,'wired',return_value={}),patch.object(hub.netcheck,'connected',return_value={'up':False}),patch.object(hub,'run') as r:
         h=hub.Hub();h.work('ping');r.assert_not_called()
  def test_ec20(self):
     with patch.object(hub,'run',side_effect=['/org/freedesktop/ModemManager1/Modem/2 [Quectel] EC20','{"modem":{"generic":{"state":"registered","signal-quality":{"value":73}}}}']):

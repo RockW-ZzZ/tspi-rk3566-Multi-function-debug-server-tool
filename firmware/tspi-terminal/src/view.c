@@ -27,7 +27,7 @@ LV_FONT_DECLARE(font_36)
 #define MUTE 0x1C3046
 #define RED 0xFFA282
 #define col(v) lv_color_hex(v)
-static const char * const titles[]={"调试工作台","串口助手","网络测试","固件更新","终端","Docker","工业协议","文件管理","系统设置","TF 数据盘","EC20 蜂窝网络","确认拨号","OTG 虚拟网卡","关闭 OTG","格式化 TF 卡","系统日志","确认系统更新","网络共享","HEX 发送","屏幕旋转","系统资源","语言","手动备份","恢复固件","串口烧录","确认烧录"};
+static const char * const titles[]={"调试工作台","串口助手","网络","固件更新","终端","Docker","工业协议","文件管理","系统设置","TF 数据盘","EC20 蜂窝网络","确认拨号","OTG 虚拟网卡","关闭 OTG","格式化 TF 卡","系统日志","确认系统更新","网络共享","HEX 发送","屏幕旋转","系统资源","语言","手动备份","恢复固件","串口烧录","确认烧录","Ping / 延迟","网络测速","自定义目标","Wi-Fi 设置","连接 Wi-Fi","Tailscale","Tailscale"};
 static const char digits[]="0123456789ABCDEF";
 static char tx_hex[33],tx_dev[32];
 static int tx_size;
@@ -77,12 +77,13 @@ bool ui_due(uint32_t elapsed,bool released){
     }
     return (elapsed>=100U && page!=LANGUAGE && time(NULL)!=shown_time) || elapsed>=(page==RESOURCES?1000U:1800U);
 }
-enum {PING_GW=100,CONNECT,DISCONNECT,OPEN,CLOSE,LOGGER,NEXT_PORT,NEXT_RATE,
+enum {CONNECT=101,DISCONNECT,OPEN,CLOSE,LOGGER,NEXT_PORT,NEXT_RATE,
       USB_OFF,USB_RNDIS,USB_NCM,MOUNT_CARD,FORMAT_CARD,VERIFY,APPLY,
       LOG_KERNEL,LOG_SERIAL,LOG_PAUSE,LOG_OLDER,LOG_NEWER,
       HEX_CLEAR,HEX_BACK,HEX_WRITE,KEEP_ANGLE,UNDO_ANGLE,ANGLE_0,ANGLE_90,ANGLE_180,ANGLE_270,SET_ZH,SET_EN,ONLY_OS,WITH_FILES,SAVE_IMAGE,NEXT_IMAGE,VERIFY_IMAGE,DISMISS_SPACE,NEXT_CHIP,ISP_CHECK,ISP_BURN,SYNC_NOW,HEX_KEY=200};
 enum {USB_STATE=32,USB_IP,PC_IP,USB_MODE,USB_ENABLED,SD_STATE,SD_DEV,SD_FS,SD_MB,
-      SD_CID,SD_TOKEN,SD_MOUNT,SD_FORMAT,DATE_STR,SYNCED,VERSION,HASH,PORT_NAMES,BACKUPS,VERIFIED_BACKUP,SPACE_ALERT,ISP_CHIP,ISP_PORT,ISP_FILE,ISP_SIZE,ISP_TOKEN,FIELDS};
+      SD_CID,SD_TOKEN,SD_MOUNT,SD_FORMAT,DATE_STR,SYNCED,VERSION,HASH,PORT_NAMES,BACKUPS,VERIFIED_BACKUP,SPACE_ALERT,ISP_CHIP,ISP_PORT,ISP_FILE,ISP_SIZE,ISP_TOKEN,
+      LINK_NAME,LINK_ADDR,LINK_GATE,P_IF,P_HOST,P_IP,P_MIN,P_AVG,P_MAX,P_DEV,P_LOSS,P_COUNT,P_PHASE,S_IF,S_HOST,S_DOWN,S_UP,S_PHASE,FIELDS};
 static char port_names[16][32];
 static const char *const chip_id[]={"esp32s3","ch584m","ch585"};
 static const char *const chip_label[]={"ESP32-S3","CH584M","CH585"};
@@ -93,7 +94,7 @@ static char backup_names[12][40],selected[40],seen_alert[24],confirm_name[40];
 static int space_popup;
 static char confirmed[65],log_buffer[50000],log_rows[2048][86];
 static int log_count,log_offset,paused,serial_source;
-static char raw[8192], *v[FIELDS], devs[16][32], command[128], hint[92], target[25];
+static char raw[8192], *v[FIELDS], devs[16][32], command[384], hint[92], target[25];
 static int ndev,sel,rate=4,available,logon,has,online,card;
 static const int rates[]={9600,19200,38400,57600,115200,230400,460800,921600,1500000};
 #ifdef TSPI_UI_TEST
@@ -276,11 +277,11 @@ bool ui_scroll(int direction){
 static void row(int y,const char *s,const char *value,int color,int to){
     int slot=row_index++,x=14,w=452,h=89;
     if(wide){
-        int grid=page==SERVER||page==SETTINGS||page==NET||page==FILES||page==STORAGE;
+        int grid=page==SERVER||page==SETTINGS||page==NET||page==PROBE||page==SPEED||page==MESH||page==FILES||page==STORAGE;
         int right=page==OTG||page==OTG_STOP;
         x=right||(grid&&slot%2)?406:12;
         y=94+90*(grid?slot/2:slot);w=382;h=80;
-    }else if(page==SETTINGS){
+    }else if(page==SETTINGS||page==NET||page==PROBE||page==SPEED||page==MESH){
         y=136+slot*89;h=80;
     }
     lv_obj_t *b=box(menu?menu:root,x,menu?y-menu_top:y,w,h,PANEL,EDGE,16,to);
@@ -295,9 +296,10 @@ static void status(void){
     L(root,available?v[0]:"--:--:--",24,WHITE,x+18,y+24);
     if(!available)tag(root,x+111,y+9,76,30,"离线",AMBER,PANEL);
     if(page==SSH&&wide)return;
-    img(root,&ico_eth,x+192,y+12);
+    int show_wifi=!atoi(v[24])&&!strncmp(v[LINK_NAME],"wl",2)&&*v[LINK_ADDR];
+    if(!show_wifi)img(root,&ico_eth,x+192,y+12);
     char spd[20];snprintf(spd,20,"%dM",atoi(v[2]));
-    R(root,!atoi(v[24])?"断开":atoi(v[2])?spd:"在线",20,atoi(v[24])?WHITE:DIM,x+304,y+24);
+    R(root,show_wifi?"Wi-Fi":!atoi(v[24])?"断开":atoi(v[2])?spd:"在线",20,show_wifi?GREEN:atoi(v[24])?WHITE:DIM,x+304,y+24);
     int power=atoi(v[13]);for(int i=0;i<4;i++)box(root,x+324+i*7,y+28-4*i,4,5+i*4,power>i*25?GREEN:EDGE,0,1,-1);
     R(root,online?"4G 在线":has?"4G 待机":"无 4G",20,online?GREEN:DIM,x+462,y+24);
 }
@@ -425,6 +427,7 @@ static void dashboard(void){
 }
 #include "work.inc"
 #include "console.inc"
+#include "net.inc"
 static void home(void){
     span(root,titles[0],english()?29:36,WHITE,18,wide?316:231,wide?44:86,0);
     int on=atoi(v[USB_ENABLED]);
@@ -560,7 +563,7 @@ static void rotation_page(void){
 }
 static void detail(void){
     char a[60],b[60],c[60];
-    const char *ip=*v[1]?v[1]:"未连接";
+
     const char *state=card==1?"已挂载":card==2?"只读":"未挂载";
     int busy=*v[5]!=0;
     int can_format=atoi(v[SD_FORMAT])&&!logon&&!busy&&strlen(v[SD_TOKEN])==24;
@@ -574,8 +577,10 @@ static void detail(void){
         return;
     }
     title(page==UPDATE&&*confirm_name?"确认恢复":titles[page==CONFIRM?CELL:page],
+          page==TARGET_EDIT?editor_parent:page==WIFI_ENTRY?WIFI:page==MESH_CONFIRM?MESH:page==OTG?otg_parent:
+          page==WIFI||page==MESH||page==SPEED||page==PROBE?NET:page==SHARE?share_parent:
           page==ISP_CONFIRM?ISP:page==FLASH?flash_parent:page==BACKUP||page==RESTORE?FLASH:page==CONFIRM?CELL:page==CELL?NET:
-          page==STORAGE?SETTINGS:page==SSH&&term_dialog?SSH:page==ERASE||page==SHARE?STORAGE:page==OTG_STOP?OTG:page==ROTATION?(preview>=0?UNDO_ANGLE:SETTINGS):page==LOGS?SETTINGS:page==UPDATE?(*confirm_name?RESTORE:FLASH):page==HEX_SEND?UART:HOME);
+          page==STORAGE?SETTINGS:page==SSH&&term_dialog?SSH:page==ERASE?STORAGE:page==OTG_STOP?OTG:page==ROTATION?(preview>=0?UNDO_ANGLE:SETTINGS):page==LOGS?SETTINGS:page==UPDATE?(*confirm_name?RESTORE:FLASH):page==HEX_SEND?UART:HOME);
     switch(page){
     case ROTATION:rotation_page();break;
     case UART:{
@@ -594,13 +599,11 @@ static void detail(void){
         footer(1,2,opened?"关闭串口":"打开串口",opened?CLOSE:ndev?OPEN:-1,opened||ndev);
         break;}
     case HEX_SEND:hex_page();break;
-    case NET:
-        row(142,"以太网",ip,WHITE,-1);
-        row(244,"网关",*v[3]?v[3]:"--",DIM,-1);
-        row(346,"EC20 · 4G",online?"已连接":has?"待机":"未检测到",online?GREEN:DIM,CELL);
-        row(448,"网关延迟",*v[4]?v[4]:"--",BLUE,-1);
-        row(550,"OTG 网卡",*v[USB_IP]?v[USB_IP]:usb_state(),*v[PC_IP]?GREEN:BLUE,OTG);
-        footer(0,1,"测试有线网关延迟",*v[3]&&!busy?PING_GW:-1,*v[3]!=0);break;
+    case NET:net_home();break;
+    case PROBE:case SPEED:measurement();break;
+    case WIFI:wifi_page();break;
+    case TARGET_EDIT:case WIFI_ENTRY:editor_page();break;
+    case MESH:case MESH_CONFIRM:mesh_page();break;
     case OTG:case OTG_STOP:{
         int on=atoi(v[USB_ENABLED]);
         lv_obj_t *q=box(root,wide?12:14,wide?94:142,wide?382:452,174,on?TEAL:PANEL,on?0x185550:EDGE,18,-1);
@@ -671,9 +674,9 @@ static void detail(void){
             fclose(fp);
         }
         snprintf(a,sizeof a,"\\\\%s\\TF",v[USB_IP]);
-        snprintf(b,sizeof b,"\\\\%s\\TF",v[1]);
+        snprintf(b,sizeof b,"\\\\%s\\TF",v[LINK_ADDR]);
         row(142,"OTG",*v[USB_IP]?a:"--",BLUE,-1);
-        row(244,"以太网",*v[1]?b:"--",BLUE,-1);
+        row(244,!strncmp(v[LINK_NAME],"wl",2)?"Wi-Fi":"以太网",*v[LINK_ADDR]?b:"--",BLUE,-1);
         row(346,"用户名","nas",WHITE,-1);
         lv_obj_t *q=box(root,wide?406:14,wide?94:448,wide?382:452,125,TEAL,0x185550,16,-1);
         L(q,"共享密码",20,DIM,18,27);
@@ -682,7 +685,7 @@ static void detail(void){
         explicit_bzero(secret,sizeof secret);
         C(root,card?"在 Windows 文件管理器输入路径":"请先挂载 TF 卡",20,card?WHITE:AMBER,wide?597:240,wide?266:609);
         C(root,"45 秒后自动返回",20,DIM,wide?597:240,wide?311:654);
-        footer(0,1,"返回数据盘",STORAGE,1);break;}
+        footer(0,1,share_parent==NET?"查看网络":"返回数据盘",share_parent,1);break;}
     case ERASE:{
         int same=can_format&&*target&&!strcmp(target,v[SD_TOKEN]);
         snprintf(a,sizeof a,"%.2f GiB",atoi(v[SD_MB])/1024.0);
@@ -796,11 +799,11 @@ static void detail(void){
         C(root,"SSH   /   TCP 22",20,DIM,wide?400:240,wide?331:492);
         footer(0,1,"查看网络",NET,1);break;
     }
-    if(page==UART||page==CELL||page==CONFIRM||page==NET||page==OTG){
+    if(page==UART||page==CELL||page==CONFIRM||page==OTG){
         const char *msg=*hint?hint:v[23];
         if(page==OTG&&!*hint&&strncmp(msg,"OTG",3)&&strcmp(v[5],"otg"))msg="";
         if(page==UART&&!*msg)msg=logon?"日志写入中":atoi(v[10])?"日志已停止":"数据盘不可写";
-        C(root,available?msg:"后台未连接",20,AMBER,wide?400:240,wide?373:page==NET?665:page==UART?670:652);
+        C(root,available?msg:"后台未连接",20,AMBER,wide?400:240,wide?373:page==UART?670:652);
     }
 }
 static void language_page(void){
@@ -886,7 +889,7 @@ void draw_page(int id){
     }
     if(private_box){
         lv_obj_get_coords(private_box,&private_area);
-        private_area.y1+=44; /* Leave only the heading in the remote view. */
+        if(page==SHARE)private_area.y1+=44; /* Leave only the heading in the remote view. */
     }
     track_layout();
 }
@@ -923,7 +926,14 @@ void update_ui(void){
         if(tx_size<32)tx_hex[tx_size++]=digits[next-HEX_KEY];
         tx_hex[tx_size]=0;next=HEX_SEND;
     }
-    if(next>=F_TF&&next<F_ROW+5)next=file_action(next);
+    if(page==TARGET_EDIT||page==WIFI_ENTRY){
+        next=editor_event(next);
+        if(next!=page){
+            explicit_bzero(editor,sizeof editor);
+            term_shift=term_layer=0;
+        }
+    }else if(next>=N_TARGET&&next<N_AP+60)next=network_action(next);
+    else if(next>=F_TF&&next<F_ROW+5)next=file_action(next);
     else if(next>=D_NEXT&&next<=D_REFRESH)next=docker_action(next);
     else if(next>=T_KEYS&&next<=625)next=terminal_action(next);
     else if(pending>=0){
@@ -947,8 +957,8 @@ void update_ui(void){
         if(valid_hex())snprintf(command,sizeof command,"[\"hex\",\"%s\",\"%s\"]\n",tx_hex,tx_dev);
         next=HEX_SEND;break;
     case SHARE:
-        if(page!=SHARE)share_since=lv_tick_get();
-        else if(lv_tick_elaps(share_since)>=45000){next=STORAGE;share_since=0;}
+        if(page!=SHARE){share_since=lv_tick_get();share_parent=page==NET?NET:STORAGE;}
+        else if(lv_tick_elaps(share_since)>=45000){next=share_parent;share_since=0;}
         break;
     case LOGS:if(page!=LOGS)paused=serial_source=log_offset=0;break;
     case LOG_KERNEL:case LOG_SERIAL:serial_source=next==LOG_SERIAL;paused=0;next=LOGS;break;
@@ -994,7 +1004,8 @@ void update_ui(void){
             snprintf(command,sizeof command,"[\"format\",\"%s\",\"ERASE\"]\n",target);
         target[0]=0;next=STORAGE;break;
     case SYNC_NOW:strcpy(command,"[\"timesync\"]\n");next=SETTINGS;break;
-    case PING_GW:strcpy(command,"[\"ping\"]\n");next=NET;break;
+    case OTG:if(page==HOME||page==NET)otg_parent=page;break;
+    case WIFI:if(page==NET)strcpy(wifi_req,"wifi scan\n");break;
     case CONNECT:case DISCONNECT:snprintf(command,sizeof command,"[\"%s\",\"EC20\"]\n",next==CONNECT?"up":"down");next=CELL;break;
     case NEXT_CHIP:chip_index=(chip_index+1)%3;next=ISP;break;
     case ISP_CHECK:
