@@ -54,7 +54,9 @@ int main(void){
     if(!press(SHARE)||share_parent!=FILES||!press(FILES)||!press(F_SYSTEM))return 30;
     if(!press(F_TF)||!press(SHARE))return 31;
     lv_tick_inc(45001);update_ui();
-    if(page!=FILES||!press(F_SYSTEM)||!press(HOME)||!press(SERVER))return 32;
+    if(page!=FILES||!press(F_SYSTEM)||!press(F_USB)||active_disk!=0)return 32;
+    if(!press(F_ASK_EJECT)||!press(F_CANCEL)||!press(F_ASK_EJECT)||!press(F_EJECT))return 33;
+    if(!press(F_USB+1)||!press(SHARE)||!press(FILES)||active_disk!=1||!press(F_SYSTEM)||!press(HOME)||!press(SERVER))return 34;
 #ifdef __linux__
     if(physical_key(KEY_Q,1)!='q'||physical_key(KEY_Q,0))return 11;
     physical_key(KEY_LEFTSHIFT,1);

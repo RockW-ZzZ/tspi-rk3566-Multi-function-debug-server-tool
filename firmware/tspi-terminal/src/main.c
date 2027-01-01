@@ -38,7 +38,9 @@ static int test(int capture){
         for(int h=0;h<hits;h++){
             hit_t z=hit[h];
             int minimum=(i==WIFI_ENTRY||i==TARGET_EDIT)&&z.y>=(width==800?170:370)&&z.y<(width==800?390:690)?39:72;
-            if(z.x<0||z.y<0||z.x+z.w>width||(z.y+z.h>height&&lv_obj_get_parent(z.obj)==lv_screen_active())||z.w<minimum||z.h<minimum)return 11;
+            bool strip=i==FILES&&width==480&&lv_obj_get_parent(z.obj)!=lv_screen_active();
+            if(z.x<0||z.y<0||(z.x+z.w>width&&!strip)||z.w>width||
+               (z.y+z.h>height&&lv_obj_get_parent(z.obj)==lv_screen_active())||z.w<minimum||z.h<minimum)return 11;
             for(int j=0;j<h;j++){
                 hit_t r=hit[j];if(lv_obj_get_parent(z.obj)!=lv_obj_get_parent(r.obj))continue;
                 if(r.x<z.x+z.w&&z.x<r.x+r.w&&r.y<z.y+z.h&&z.y<r.y+r.h)return 12;

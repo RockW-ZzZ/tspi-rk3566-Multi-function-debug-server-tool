@@ -413,6 +413,77 @@ class WorkspaceChecks(unittest.TestCase):
     with patch.object(workfiles.os.path,'ismount',return_value=False):
         with self.assertRaises(FileNotFoundError):self.cmd('tf')
     self.assertEqual(workfiles.code(PermissionError()),'denied')
+ def test_usb_browser(self):
+    import usbdrive
+    folder=self.root.parent/'usb';folder.mkdir()
+    fd=os.open(folder,os.O_DIRECTORY)
+    try:
+        mid=next(l.split()[1] for l in pathlib.Path(f'/proc/self/fdinfo/{fd}').read_text().splitlines() if l.startswith('mnt_id:'))
+    finally:os.close(fd)
+    key='1'*20
+    entry=dict(name='sda1',label='My USB',size=2048,path=str(folder),kind='u',fs='VFAT',mid=mid)
+    with patch.object(usbdrive,'volumes',return_value={key:entry}) as scan:
+        self.assertEqual(self.cmd('emmc')[6].split('\t')[1:],['u',key,'2048','sda1','VFAT','My USB'])
+        with self.assertRaises(ValueError):self.cmd('eject',key)
+        self.cmd('copy',self.cmd()[7].split('\t')[1])
+        with self.assertRaises(FileNotFoundError):self.cmd('volume','../../')
+        self.assertEqual(self.cmd('volume',key)[1],'sda1')
+        self.cmd('paste');self.assertTrue(self.join()[6].startswith('pasted'))
+        self.assertEqual((folder/'folder/msg').read_bytes(),b'\x00\x01\xff')
+        self.assertEqual(self.cmd('up')[1],'sda1')
+        row=self.cmd('volume',key)[7].split('\t')
+        self.cmd('copy',row[1])
+        entry['mid']='99999999'
+        with self.assertRaises(FileNotFoundError):self.cmd('open',row[1])
+        entry['mid']=mid
+        scan.return_value={'2'*20:entry}
+        gone=self.cmd()
+        self.assertEqual(gone[1],'emmc')
+        self.assertEqual(gone[6].split('\t')[0],'gone')
+        self.assertIsNone(self.fs.clip)
+        with self.assertRaises(FileNotFoundError):self.cmd('eject',key)
+        scan.return_value={}
+        self.assertEqual(self.cmd()[6],'-')
+ def test_usb_only_and_mount_options(self):
+    import usbdrive
+    for dev in ('mmcblk0p6','mmcblk1p1','sda1/..','../sda','nvme0n1','loop0','dm-0'):
+        with self.assertRaises(ValueError):usbdrive.identify(dev)
+    with patch.object(usbdrive,'BLOCK',self.root):
+        (self.root/'sdb1').mkdir()
+        with self.assertRaises(ValueError):usbdrive.identify('sdb1')
+    with patch.object(usbdrive.pwd,'getpwnam',return_value=Mock(pw_uid=1000)),patch.object(usbdrive.grp,'getgrnam',return_value=Mock(gr_gid=999)):
+        for fs in usbdrive.TYPES:
+            opts=usbdrive.options(fs,False).split(',')
+            self.assertTrue({'nodev','nosuid','noexec'}.issubset(opts))
+            self.assertIn('ro' if fs=='ntfs' else 'rw',opts)
+            self.assertIn('ro',usbdrive.options(fs,True).split(','))
+        with self.assertRaises(ValueError):usbdrive.options('unknown',False)
+ def test_usb_fat_names(self):
+    import usbdrive
+    with patch.object(usbdrive.Path,'read_bytes',return_value=b'E:ID_FS_VERSION=FAT32\nE:ID_FS_LABEL_ENC=My\\x20USB\\x09Drive\nE:ID_MODEL=Backup'):
+        self.assertEqual(usbdrive.details('vfat','8:1','sda1'),dict(fs='FAT32',label='My USB Drive'))
+    with patch.object(usbdrive.Path,'read_bytes',return_value='E:ID_MODEL_ENC=移动硬盘\\x20Pro'.encode()):
+        self.assertEqual(usbdrive.details('ntfs','8:1','sda1')['label'],'移动硬盘 Pro')
+    with patch.object(usbdrive.Path,'read_bytes',side_effect=PermissionError()):
+        self.assertEqual(usbdrive.details('vfat','8:1','sda1'),dict(fs='VFAT',label='sda1'))
+ def test_usb_mount_filter(self):
+    import usbdrive
+    base=self.root/'usb';base.mkdir()
+    for k in ('sda1','sdb1','sdc'):
+        p=self.root/k;p.mkdir();(p/'size').write_text('20')
+    rows=[('16','8:1',str(base/'sda1-12'),['noexec','nosuid','nodev','rw'],'vfat','/dev/sda1'),
+          ('17','8:1',str(base/'sdb1-12'),['noexec','nosuid','nodev','ro'],'ntfs','/dev/sdb1'),
+          ('18','8:1','/data',['noexec','nosuid','nodev'],'exfat','/dev/mmcblk1p1'),
+          ('19','8:1',str(base/'sdc-11'),['noexec','nosuid','nodev'],'ext4','/dev/sdc')]
+    with patch.object(usbdrive,'mounts',return_value=rows),patch.object(usbdrive,'BASE',base),patch.object(usbdrive,'BLOCK',self.root),patch.object(usbdrive,'identify',return_value=('12','8:1')):
+        found=usbdrive.volumes()
+        self.assertEqual([(v['name'],v['kind']) for v in found.values()],[('sda1','u'),('sdb1','r')])
+        with patch.object(usbdrive.subprocess,'run') as um:
+            with self.assertRaises(ValueError):control.execute('usb-eject /data')
+            with self.assertRaises(ValueError):control.execute('usb-eject '+'0'*20)
+            um.assert_not_called()
+            control.execute('usb-eject '+next(iter(found)))
+            self.assertEqual(um.call_args[0][0],['umount',str(base/'sda1-12')])
  def test_engine_access(self):
     import engine
     with patch.object(engine,'request',return_value={'status':200,'data':[]}) as rpc:

@@ -19,7 +19,8 @@ if [[ ! -e ./original-modules && -d root/usr/lib/modules/6.1.141 ]]; then mv roo
 cp -a sdk/output/kernel-modules/lib/modules/. root/usr/lib/modules/
 depmod -b "$PWD/root" 6.1.141
 install -dm755 root/usr/local/libexec/tspi
-install -m755 "$x"/linux/{hub,disk,otg,usbnet,control,share,backup,isp,upgrade,workbench,workfiles,engine,netcheck,wireless,tailnet}.py root/usr/local/libexec/tspi/
+install -m755 "$x"/linux/{hub,disk,otg,usbnet,control,share,backup,isp,upgrade,workbench,workfiles,usbdrive,engine,netcheck,wireless,tailnet}.py root/usr/local/libexec/tspi/
+install -Dm644 "$x/linux/90-tspi-usb.rules" root/etc/udev/rules.d/90-tspi-usb.rules
 install -m644 "$x/linux/update-public.key.txt" root/usr/local/libexec/tspi/
 install -Dm644 "$x/linux/80-tspi-time.conf" root/etc/systemd/timesyncd.conf.d/80-tspi-time.conf
 install -Dm644 "$x/linux/smbd-override.conf" root/etc/systemd/system/smbd.service.d/tspi.conf

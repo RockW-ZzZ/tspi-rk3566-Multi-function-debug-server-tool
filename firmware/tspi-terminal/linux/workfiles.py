@@ -2,6 +2,7 @@
 import os,errno,stat,shutil,hashlib,threading,ctypes
 from contextlib import contextmanager
 from pathlib import Path
+import socket,usbdrive
 
 DIR=os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW
 def clean(s):
@@ -78,8 +79,19 @@ class Browser:
     def directory(self,loc):
         drive,parts=loc
         if drive=='tf' and not os.path.ismount(self.tf):raise FileNotFoundError()
-        fd=os.open(self.tf if drive=='tf' else self.root,DIR)
+        if drive in ('tf','emmc'):
+            path=self.tf if drive=='tf' else self.root
+            vol=None
+        else:
+            vol=usbdrive.volumes().get(drive)
+            if not vol or 'path' not in vol:raise FileNotFoundError()
+            path=vol['path']
+        fd=os.open(path,DIR)
         try:
+            if vol:
+                # A replacement drive can reuse both the device node and major:minor.
+                fields=Path(f'/proc/self/fdinfo/{fd}').read_text().splitlines()
+                if not any(s.split()==['mnt_id:',vol['mid']] for s in fields):raise FileNotFoundError()
             device=os.fstat(fd).st_dev
             for i,name in enumerate(parts):
                 if name in ('.','..','') or '/' in name:raise ValueError()
@@ -91,6 +103,17 @@ class Browser:
         finally:os.close(fd)
     def listing(self,where,offset,limit):
         drive,parts=where
+        volumes=usbdrive.volumes()
+        if self.clip and self.clip[0][0] not in ('tf','emmc') and self.clip[0][0] not in volumes:
+            self.clip=None
+        if drive not in ('emmc','tf') and drive not in volumes:
+            drive,parts,offset='emmc',(),0
+            where=drive,parts
+            if self.result!='ejected':self.result='gone'
+        clip=clean(self.clip[1]) if self.clip else '-'
+        result=self.result or '-'
+        for key,v in sorted(volumes.items(),key=lambda row:row[1]['name']):
+            result+='\t'+'\t'.join([v['kind'],key,str(v['size']),v['name'],v['fs'],v['label']])
         with self.directory(where) as fd:
             names=sorted(os.listdir(fd),key=str.casefold)
             items={}
@@ -106,8 +129,19 @@ class Browser:
                 items[token]=item
                 rows.append('\t'.join([kind,token,str(st.st_size),clean(name)]))
         self.items,self.here,self.offset=items,where,offset
-        clip=clean(self.clip[1]) if self.clip else '-'
-        return '\n'.join(['ok',drive,'/'+clean('/'.join(parts)),str(offset//limit+1),str(max(1,(len(names)+limit-1)//limit)),clip,self.result or '-']+rows)
+        label=volumes[drive]['name'] if drive in volumes else drive
+        return '\n'.join(['ok',label,'/'+clean('/'.join(parts)),str(offset//limit+1),str(max(1,(len(names)+limit-1)//limit)),clip,result]+rows)
+    def disconnect(self,key):
+        msg='ejected'
+        try:
+            with socket.socket(socket.AF_UNIX) as sock:
+                sock.settimeout(38)
+                sock.connect('/run/tspi-control.sock')
+                sock.sendall(('usb-eject '+key+'\n').encode())
+                if sock.makefile('rb').readline(128)!=b'OK\n':msg='inuse'
+        except OSError:msg='inuse'
+        with self.lock:
+            self.busy=False;self.result=msg
     def worker(self,item,dest):
         loc,name,signature=item
         msg='deleted' if dest is None else 'pasted'
@@ -144,7 +178,7 @@ class Browser:
         with self.lock:
             if limit not in (3,5):raise ValueError()
             if self.busy:return 'busy'
-            if self.result and self.result not in ('pasted','deleted','copied') and cmd=='list':
+            if self.result and self.result not in ('pasted','deleted','copied','gone','ejected') and cmd=='list':
                 err,self.result=self.result,''
                 return 'err\n'+err
             if cmd!='list':self.result=''
@@ -152,6 +186,14 @@ class Browser:
             loc=self.here
             offset=self.offset
             if cmd in ('emmc','tf'):loc,offset=(cmd,()),0
+            elif cmd in ('volume','eject'):
+                if usbdrive.volumes().get(key,{}).get('kind') not in ('u','r'):raise FileNotFoundError()
+                if cmd=='eject':
+                    if loc!=(key,()):raise ValueError()
+                    self.busy=True
+                    threading.Thread(target=self.disconnect,args=(key,),daemon=True).start()
+                    return 'busy'
+                loc,offset=(key,()),0
             elif cmd=='home':loc,offset=('emmc',('home','nas')),0
             elif cmd=='up':loc,offset=(loc[0],loc[1][:-1]),0
             elif cmd=='prev':offset-=limit

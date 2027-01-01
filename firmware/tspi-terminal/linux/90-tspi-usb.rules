@@ -1,0 +1,2 @@
+# This includes fixed-media USB hard disks and partitionless USB flash drives.
+ACTION=="add|change", SUBSYSTEM=="block", KERNEL=="sd[a-z]*", SUBSYSTEMS=="usb", ENV{ID_FS_USAGE}=="filesystem", TAG+="systemd", ENV{SYSTEMD_WANTS}+="tspi-usb@%k.service"

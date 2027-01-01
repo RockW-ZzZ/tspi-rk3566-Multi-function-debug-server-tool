@@ -1,0 +1,16 @@
+[Unit]
+Description=TSPI USB storage volume %I
+BindsTo=dev-%i.device
+After=dev-%i.device local-fs.target
+Before=umount.target
+Conflicts=umount.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/python3 -B /usr/local/libexec/tspi/usbdrive.py attach %i
+ExecStop=/usr/bin/python3 -B /usr/local/libexec/tspi/usbdrive.py detach %i
+TimeoutStartSec=75
+TimeoutStopSec=35
+NoNewPrivileges=yes
+# Mounts must be visible to the file browser in the host namespace.

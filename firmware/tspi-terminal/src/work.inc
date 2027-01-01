@@ -1,6 +1,6 @@
 /* Local workbench protocol. Only opaque file handles and container IDs return to the service. */
 enum {F_TF=300,F_SYSTEM,F_HOME,F_UP,F_PREV,F_NEXT,F_PASTE,F_COPY,F_OPEN,F_ASK,F_REMOVE,F_CANCEL,
-      F_ROW=320,D_NEXT=330,D_START,D_STOP,D_RESTART,D_LOGS,D_APPLY,D_CANCEL,D_REFRESH,
+      F_ASK_EJECT,F_EJECT,F_USB=800,DRIVES=60,F_ROW=320,D_NEXT=330,D_START,D_STOP,D_RESTART,D_LOGS,D_APPLY,D_CANCEL,D_REFRESH,
       T_KEYS=350,T_LAN,T_NEW,T_END,T_SHIFT,T_CTRL,T_ALT,T_LAYER,T_SMALL,T_CLOSE,T_LARGE,
       T_CHAR=400};
 static char workbuf[131073],*lines[136],*part[5][5],workcmd[620],selected_key[26],selected_name[1024];
@@ -18,10 +18,15 @@ static void work_read(const char *request){
     workbuf[0]=0;
     /* Offline renders and the hit-target test have no workbench socket. */
     if(!work_live&&!strncmp(request,"file ",5)){
-        static int sample_tf;
-        if(strstr(request," tf"))sample_tf=1;
-        if(strstr(request," emmc")||strstr(request," home"))sample_tf=0;
-        snprintf(workbuf,sizeof workbuf,"ok\n%s\n%s\n1\n1\n-\n-\nd\t1\t0\t%s",sample_tf?"tf":"emmc",sample_tf?"/":"/home/nas",sample_tf?"img-update":"Documents");
+        static const char *sample="emmc";
+        if(strstr(request," tf"))sample="tf";
+        if(strstr(request," emmc")||strstr(request," home")||strstr(request," eject"))sample="emmc";
+        if(strstr(request," volume"))sample=strstr(request,"volume 2")?"sdb1":"sda1";
+        int local=!strcmp(sample,"emmc");
+        snprintf(workbuf,sizeof workbuf,"ok\n%s\n%s\n1\n1\n-\n-"
+                 "\tu\t1\t62914560000\tsda1\tFAT32\tUSB Flash Drive for Embedded Projects"
+                 "\tr\t2\t500107862016\tsdb1\tNTFS\tBackup SSD\nd\t1\t0\t%s",
+                 sample,local?"/home/nas":"/",local?"Documents":"img-update");
     }
     if(work_live){
         int fd=socket(AF_UNIX,SOCK_STREAM|SOCK_CLOEXEC,0);
@@ -43,6 +48,7 @@ static void fields(int pos,int n){
     char *s=lines[pos];for(int i=0;i<4;i++)part[n][i]=s?strsep(&s,"\t"):"";
 }
 static const char *file_error(const char *s){
+    if(!strcmp(s,"inuse"))return "卸载失败，请先关闭文件";
     if(!strcmp(s,"denied"))return "权限不足，无法操作";
     if(!strcmp(s,"exists"))return "同名文件已存在";
     if(!strcmp(s,"unsafe"))return "不能操作此路径";
@@ -54,6 +60,47 @@ static void notice_box(const char *s,int back){
     lv_obj_t *b=box(root,x-217,y-112,434,224,PANEL,RED,18,-1);
     C(b,s,24,RED,217,65);
     button(x-184,y+5,368,76,"知道了",back,1);
+}
+typedef struct {char *mode,*key,*bytes,*name,*fs,*label;} drive_t;
+static drive_t disks[DRIVES];
+static int disk_count,active_disk;
+static void drive_button(int x,int y,int w,int h,const char *label,int action,int active){
+    lv_obj_t *card=box(menu,x,y,w,h,active?GREEN:PANEL,active?0:EDGE,18,active?-1:action);
+    C(card,label,24,active?BG:WHITE,w/2-1,h/2-1);
+}
+static void drive_strip(int local,int tf){
+    char *tail=lines[6];
+    strsep(&tail,"\t");
+    active_disk=-1;disk_count=0;
+    while(tail&&disk_count<DRIVES){
+        drive_t *d=&disks[disk_count];
+        d->mode=strsep(&tail,"\t");d->key=strsep(&tail,"\t");d->bytes=strsep(&tail,"\t");
+        d->name=strsep(&tail,"\t");d->fs=strsep(&tail,"\t");d->label=strsep(&tail,"\t");
+        if(!d->label)break;
+        if(!strcmp(d->name,lines[1]))active_disk=disk_count;
+        disk_count++;
+    }
+    int start=wide?(disk_count?92:136):132;
+    open_menu(start,wide?386:216);
+    lv_obj_set_x(menu,wide?12:14);lv_obj_set_width(menu,wide?220:452);
+    if(!disk_count)menu_offset[FILES][wide]=0;
+    if(disk_count&&(!wide||disk_count>1))lv_obj_set_scrollbar_mode(menu,LV_SCROLLBAR_MODE_ON);
+    int w=wide?214:124,h=wide?72:78;
+    drive_button(0,0,w,h,"eMMC",F_SYSTEM,local);
+    drive_button(wide?0:134,wide?74:0,w,h,"TF 卡",F_TF,tf);
+    w=wide?214:184;
+    for(int i=0;i<disk_count;i++){
+        drive_t *d=&disks[i];
+        int active=active_disk==i,failed=*d->mode=='e';
+        lv_obj_t *b=box(menu,wide?0:268+194*i,wide?148+74*i:0,w,h,
+                      active?GREEN:PANEL,active?0:EDGE,18,failed||active?-1:F_USB+i);
+        span(b,d->label,23,active?BG:WHITE,10,w-10,h/2-15,1);
+        char cap[48];
+        double gib=strtod(d->bytes,NULL)/1073741824.0;
+        snprintf(cap,sizeof cap,"USB  %.1f %s",gib>=1024?gib/1024:gib,gib>=1024?"TiB":"GiB");
+        C(b,failed?"挂载失败":cap,20,failed?AMBER:active?BG:BLUE,w/2-1,h/2+15);
+    }
+    drive_button(wide?0:268+194*disk_count,wide?148+74*disk_count:0,w,h,"网络共享文件夹",SHARE,0);
 }
 static void files_page(void){
     int w=wide?776:452,x=wide?12:14,c=wide?400:240,n=wide?3:5;
@@ -72,6 +119,13 @@ static void files_page(void){
     }
     if(alert){notice_box(alert,F_CANCEL);return;}
     if(work_mode){
+        if(work_mode==3){
+            lv_obj_t *b=box(root,x,wide?108:189,w,wide?244:300,PANEL,EDGE,18,-1);
+            C(b,"确认卸载分区？",29,WHITE,w/2,59);
+            span(b,selected_name,23,GREEN,18,w-18,125,1);
+            C(b,"请先关闭文件",20,DIM,w/2,190);
+            footer(0,2,"取消",F_CANCEL,1);footer(1,2,"卸载",F_EJECT,0);return;
+        }
         int deleting=work_mode==2;
         lv_obj_t *b=box(root,x,wide?108:189,w,wide?244:300,PANEL,deleting?RED:EDGE,18,-1);
         C(b,deleting?"确认删除？":work_state?"文件夹":"文件",29,deleting?RED:GREEN,w/2,52);
@@ -92,15 +146,17 @@ static void files_page(void){
         footer(0,1,"刷新",FILES,0);return;
     }
     int tf=!strcmp(lines[1],"tf"),at=atoi(lines[3]),count=atoi(lines[4]),clip=strcmp(lines[5],"-");
-    char path[1400],pos[60];snprintf(path,sizeof path,"%s  %s",tf?"TF":"eMMC",lines[2]);
+    int local=!strcmp(lines[1],"emmc");
+    drive_strip(local,tf);
+    char path[1400],pos[60];
+    if(active_disk>=0){
+        drive_t *d=&disks[active_disk];
+        snprintf(path,sizeof path,"%s  %s  %s%s",d->name,d->fs,*d->mode=='r'?tr("只读"):"",lines[2]);
+    }else snprintf(path,sizeof path,"%s  %s",tf?"TF":"eMMC",lines[2]);
     snprintf(pos,sizeof pos,"%d / %d",at,count);
-    int bar=wide?214:124;
-    button(x,wide?136:132,bar,wide?72:78,"eMMC",tf?F_SYSTEM:-1,!tf);
-    button(wide?x:x+134,wide?210:132,bar,wide?72:78,"TF 卡",tf?-1:F_TF,tf);
-    button(wide?x:x+268,wide?284:132,wide?bar:184,wide?72:78,"网络共享文件夹",SHARE,0);
-    int label_y=wide?108:230;
-    span(root,path,20,BLUE,x+2,x+w-106,label_y,0);R(root,pos,20,DIM,x+w-4,label_y);
     if(wide){x+=226;w-=226;}
+    int label_y=wide?108:232;
+    span(root,path,20,BLUE,x+2,x+w-106,label_y,0);R(root,pos,20,DIM,x+w-4,label_y);
     for(int j=0;j<n&&*part[j][0];j++){
         int dir=part[j][0][0]=='d',normal=part[j][0][0]=='f';
         lv_obj_t *b=box(root,x,y+j*(wide?74:80),w,wide?72:76,PANEL,EDGE,13,F_ROW+j);
@@ -115,14 +171,27 @@ static void files_page(void){
     }
     if(linecount<=7)C(root,"目录为空",24,DIM,x+w/2,wide?236:435);
     const char *info=!strcmp(lines[6],"deleted")?"删除成功":!strcmp(lines[6],"pasted")?"粘贴成功":clip?"已复制":"";
+    if(!strcmp(lines[6],"gone"))info="USB 设备已断开";
+    if(!strcmp(lines[6],"ejected"))info="分区已卸载";
     char msg[1200];snprintf(msg,sizeof msg,"%s  %s",tr(info),clip?lines[5]:"");
-    span(root,msg,20,GREEN,wide?12:14,wide?788:466,wide?374:670,1);
-    footer(0,4,"上级",strcmp(lines[2],"/")?F_UP:-1,0);
+    span(root,msg,20,GREEN,x,x+w,wide?374:670,1);
+    if(active_disk>=0&&!strcmp(lines[2],"/"))footer(0,4,"卸载",F_ASK_EJECT,0);
+    else footer(0,4,"上级",strcmp(lines[2],"/")?F_UP:-1,0);
     footer(1,4,"上页",at>1?F_PREV:-1,0);
     footer(2,4,"下页",at<count?F_NEXT:-1,0);
-    footer(3,4,"粘贴",clip?F_PASTE:-1,clip!=0);
+    footer(3,4,"粘贴",clip!=0?F_PASTE:-1,clip!=0);
 }
 static int file_action(int a){
+    if(a>=F_USB&&a<F_USB+disk_count){
+        snprintf(workcmd,sizeof workcmd,"volume %.20s",disks[a-F_USB].key);return FILES;
+    }
+    if(a==F_EJECT){snprintf(workcmd,sizeof workcmd,"eject %s",selected_key);work_mode=0;return FILES;}
+    if(a==F_ASK_EJECT&&active_disk>=0){
+        drive_t *d=&disks[active_disk];
+        snprintf(selected_key,sizeof selected_key,"%.20s",d->key);
+        snprintf(selected_name,sizeof selected_name,"%s  %s",d->name,d->label);
+        work_mode=3;return FILES;
+    }
     if(a>=F_ROW&&a<F_ROW+5){
         char **p=part[a-F_ROW];
         if(*p[0]=='x'){alert="不能操作此路径";return FILES;}

@@ -52,6 +52,9 @@ def execute(line):
     elif re.fullmatch(r'upgrade [a-f0-9]{64} APPLY( '+upgrade.BACKUP+')?',line):
         args=line.split()
         return upgrade.request(args[1],args[3] if len(args)==4 else 'update')
+    elif re.fullmatch(r'usb-eject [a-f0-9]{20}',line):
+        import usbdrive
+        usbdrive.eject(line.split()[1])
     elif re.fullmatch(r'mount [a-f0-9]{24}|format [a-f0-9]{24} ERASE',line):
         disk.manage(*line.split()[:2])
     else:

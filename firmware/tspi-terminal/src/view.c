@@ -173,7 +173,7 @@ static void img(lv_obj_t *o,const lv_image_dsc_t *d,int x,int y){
 }
 /* All labels use a bounded viewport. Keep phase across periodic page rebuilds. */
 typedef struct {lv_obj_t *label;uint32_t start,key;int travel,position;} ticker_t;
-static ticker_t tickers[40];
+static ticker_t tickers[80];
 static int ticker_count;
 static uint32_t last_scroll;
 static int ticker_offset(int travel,uint32_t elapsed){
@@ -256,9 +256,17 @@ static void footer(int i,int n,const char *s,int to,int primary){
     button((wide?12:14)+i*(w+12),wide?394:696,w,wide?76:88,s,to,primary);
 }
 /* Cards retain their native dimensions. Clip just the menu, keeping header and footer fixed. */
+static int horizontal_menu(void){return page==FILES&&!wide;}
+static int scroll_position(void){
+    return horizontal_menu()?lv_obj_get_scroll_x(menu):lv_obj_get_scroll_y(menu);
+}
+static void move_menu(int position){
+    if(horizontal_menu())lv_obj_scroll_to_x(menu,position,LV_ANIM_OFF);
+    else lv_obj_scroll_to_y(menu,position,LV_ANIM_OFF);
+}
 static void scrolled(lv_event_t *e){
     if(lv_event_get_target(e)==menu){
-        menu_offset[page][wide]=LV_MAX(0,lv_obj_get_scroll_y(menu));
+        menu_offset[page][wide]=LV_MAX(0,scroll_position());
         revision++;
     }
 }
@@ -267,7 +275,7 @@ static void open_menu(int top,int bottom){
     menu=box(root,0,top,wide?800:480,bottom-top,BG,0,0,-1);
     lv_obj_add_flag(menu,LV_OBJ_FLAG_SCROLLABLE|LV_OBJ_FLAG_CLICKABLE);
     lv_obj_remove_flag(menu,LV_OBJ_FLAG_SCROLL_ELASTIC);
-    lv_obj_set_scroll_dir(menu,LV_DIR_VER);
+    lv_obj_set_scroll_dir(menu,horizontal_menu()?LV_DIR_HOR:LV_DIR_VER);
     lv_obj_set_scrollbar_mode(menu,LV_SCROLLBAR_MODE_AUTO);
     lv_obj_set_style_bg_color(menu,col(BLUE),LV_PART_SCROLLBAR);
     lv_obj_set_style_bg_opa(menu,LV_OPA_COVER,LV_PART_SCROLLBAR);
@@ -276,10 +284,10 @@ static void open_menu(int top,int bottom){
 }
 bool ui_scroll(int direction){
     if(!menu || (direction!=1&&direction!=-1))return false;
-    int before=lv_obj_get_scroll_y(menu);
-    lv_obj_scroll_to_y(menu,before+direction*(wide?99:145),LV_ANIM_OFF);
+    int before=scroll_position();
+    move_menu(before+direction*(page==FILES?(wide?74:194):(wide?99:145)));
     lv_display_trigger_activity(lv_display_get_default());
-    return before!=lv_obj_get_scroll_y(menu);
+    return before!=scroll_position();
 }
 static void row(int y,const char *s,const char *value,int color,int to){
     int slot=row_index++,x=14,w=452,h=89;
@@ -898,7 +906,8 @@ void draw_page(int id){
     }
     lv_obj_update_layout(root);
     if(menu){
-        lv_obj_scroll_to_y(menu,menu_offset[page][wide],LV_ANIM_OFF);
+        move_menu(menu_offset[page][wide]);
+        menu_offset[page][wide]=LV_MAX(0,scroll_position());
         lv_obj_add_event_cb(menu,scrolled,LV_EVENT_SCROLL,NULL);
     }
     if(private_box){
@@ -947,7 +956,7 @@ void update_ui(void){
             term_shift=term_layer=0;
         }
     }else if(next>=N_TARGET&&next<N_AP+60)next=network_action(next);
-    else if(next>=F_TF&&next<F_ROW+5)next=file_action(next);
+    else if((next>=F_TF&&next<F_ROW+5)||(next>=F_USB&&next<F_USB+DRIVES))next=file_action(next);
     else if(next>=D_NEXT&&next<=D_REFRESH)next=docker_action(next);
     else if(next>=T_KEYS&&next<=625)next=terminal_action(next);
     else if(pending>=0){
