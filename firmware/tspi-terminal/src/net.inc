@@ -18,7 +18,7 @@ static void net_home(void){
     row(0,"Tailscale","异地组网",GREEN,MESH);
     row(0,"OTG 网卡",*v[USB_IP]?v[USB_IP]:usb_state(),*v[PC_IP]?GREEN:BLUE,OTG);
     row(0,"EC20 · 4G",online?"已连接":has?"待机":"未检测到",online?GREEN:DIM,CELL);
-    row(0,"网络共享","Samba",BLUE,SHARE);
+    row(0,"网络共享文件夹","Samba",BLUE,SHARE);
     row(0,"测试接口",*v[LINK_ADDR]?v[LINK_NAME]:"未连接",WHITE,-1);
     row(0,"网关",*v[LINK_GATE]?v[LINK_GATE]:"--",DIM,-1);
     footer(0,2,"Ping / 延迟",PROBE,1);

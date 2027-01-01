@@ -4,8 +4,37 @@ from unittest.mock import patch
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[1]/'linux'))
 import disk,hub,serial,control,usbnet,backup,upgrade,errno,hashlib,json,isp
 from unittest.mock import Mock
-import netcheck,wireless,tailnet
+import netcheck,wireless,tailnet,share
 class Checks(unittest.TestCase):
+ def test_samba_pin_migration(self):
+    with tempfile.TemporaryDirectory() as tmp:
+        path=pathlib.Path(tmp)/'state'/'initial-password'
+        path.parent.mkdir()
+        path.write_text('previous-password\n')
+        with patch.object(share,'Path',return_value=path),patch.object(share.os,'chown'),patch.object(share.os,'umask'), \
+             patch.object(share.grp,'getgrnam',return_value=Mock(gr_gid=1)),patch.object(share.subprocess,'run') as run, \
+             patch.object(share.secrets,'randbelow',side_effect=[1,0,99999999,12345]) as rng:
+            run.side_effect=OSError('smbpasswd failed')
+            with self.assertRaises(OSError):share.provision()
+            self.assertEqual(list(path.parent.iterdir()),[path])
+            self.assertEqual(path.read_text(),'previous-password\n')
+            run.side_effect=None
+            run.return_value=Mock(returncode=0)
+            share.provision()
+            rng.assert_called_with(100_000_000)
+            self.assertEqual(path.read_text(),'00000000\n')
+            self.assertEqual(path.stat().st_mode&0o777,0o640)
+            run.assert_called_with(['smbpasswd','-s','-a','nas'],input=path.read_text()*2,text=True,check=True)
+            share.provision()
+            self.assertEqual(rng.call_count,2)
+            share.provision(True)
+            self.assertEqual(path.read_text(),'99999999\n')
+            path.unlink()
+            share.provision()
+            self.assertFalse(path.exists())
+            (path.parent/'pin8-v1').unlink()
+            share.provision()
+            self.assertEqual(path.read_text(),'00012345\n')
  def test_storage(self):
     row=dict(kind='SD',disk='mmcblk0',size=63864569856,busy=False,cid='a'*32,parts=[('mmcblk0p1','exfat','EEDF-F04A')])
     good=disk.select([row],None)

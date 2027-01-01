@@ -50,7 +50,11 @@ int main(void){
     if(!press(T_KEYS)||!term_keys||!press(T_SHIFT)||!press(T_CHAR+'A')||term_shift)return 7;
     if(!press(T_LAYER)||!press(611)||!press(T_LAYER)||!press(T_LAN)||term_dialog!=1)return 8;
     if(!press(SSH)||term_dialog||!press(T_KEYS)||term_keys)return 9;
-    if(!press(HOME)||!press(FILES)||!press(HOME)||!press(SERVER))return 10;
+    if(!press(HOME)||!press(FILES)||!press(F_TF)||press(F_TF))return 10;
+    if(!press(SHARE)||share_parent!=FILES||!press(FILES)||!press(F_SYSTEM))return 30;
+    if(!press(F_TF)||!press(SHARE))return 31;
+    lv_tick_inc(45001);update_ui();
+    if(page!=FILES||!press(F_SYSTEM)||!press(HOME)||!press(SERVER))return 32;
 #ifdef __linux__
     if(physical_key(KEY_Q,1)!='q'||physical_key(KEY_Q,0))return 11;
     physical_key(KEY_LEFTSHIFT,1);

@@ -27,7 +27,7 @@ LV_FONT_DECLARE(font_36)
 #define MUTE 0x1C3046
 #define RED 0xFFA282
 #include "theme.inc"
-static const char * const titles[]={"调试工作台","串口助手","网络","固件更新","终端","Docker","工业协议","文件管理","系统设置","TF 数据盘","EC20 蜂窝网络","确认拨号","OTG 虚拟网卡","关闭 OTG","格式化 TF 卡","系统日志","确认系统更新","网络共享","HEX 发送","屏幕旋转","系统资源","语言","手动备份","恢复固件","串口烧录","确认烧录","Ping / 延迟","网络测速","自定义目标","Wi-Fi 设置","连接 Wi-Fi","Tailscale","Tailscale"};
+static const char * const titles[]={"调试工作台","串口助手","网络","固件更新","终端","Docker","工业协议","文件管理","系统设置","TF 数据盘","EC20 蜂窝网络","确认拨号","OTG 虚拟网卡","关闭 OTG","格式化 TF 卡","系统日志","确认系统更新","网络共享文件夹","HEX 发送","屏幕旋转","系统资源","语言","手动备份","恢复固件","串口烧录","确认烧录","Ping / 延迟","网络测速","自定义目标","Wi-Fi 设置","连接 Wi-Fi","Tailscale","Tailscale"};
 static const char digits[]="0123456789ABCDEF";
 static char tx_hex[33],tx_dev[32];
 static int tx_size;
@@ -293,7 +293,7 @@ static void row(int y,const char *s,const char *value,int color,int to){
     }
     lv_obj_t *b=box(menu?menu:root,x,menu?y-menu_top:y,w,h,PANEL,EDGE,16,to);
     int end=w-(to<0?22:56);
-    int split=LV_MIN(end/2,18+text_width(tr(s),&font_24));
+    int split=LV_MIN(to==SHARE?end-96:end/2,18+text_width(tr(s),&font_24));
     span(b,s,24,WHITE,18,split,h/2-1,0);
     span(b,value,20,color,split+12,end,h/2-1,2);
     if(to>=0)img(b,&ico_next,w-45,h/2-14);
@@ -670,7 +670,7 @@ static void detail(void){
         lv_obj_t *f=box(root,wide?406:246,wide?309:585,wide?382:220,wide?74:88,PANEL,can_format?RED:EDGE,18,can_format?ERASE:-1);
         C(f,"格式化",24,can_format?RED:DIM,wide?190:109,wide?36:43);
         footer(0,2,"串口助手",UART,0);
-        footer(1,2,"网络共享",SHARE,1);
+        footer(1,2,"网络共享文件夹",SHARE,1);
         break;}
     case SHARE:{
         char secret[32]={0};
@@ -692,7 +692,7 @@ static void detail(void){
         explicit_bzero(secret,sizeof secret);
         C(root,card?"在 Windows 文件管理器输入路径":"请先挂载 TF 卡",20,card?WHITE:AMBER,wide?597:240,wide?266:609);
         C(root,"45 秒后自动返回",20,DIM,wide?597:240,wide?311:654);
-        footer(0,1,share_parent==NET?"查看网络":"返回数据盘",share_parent,1);break;}
+        footer(0,1,share_parent==FILES?"文件管理":share_parent==NET?"查看网络":"返回数据盘",share_parent,1);break;}
     case ERASE:{
         int same=can_format&&*target&&!strcmp(target,v[SD_TOKEN]);
         snprintf(a,sizeof a,"%.2f GiB",atoi(v[SD_MB])/1024.0);
@@ -946,7 +946,7 @@ void update_ui(void){
     else if(next>=T_KEYS&&next<=625)next=terminal_action(next);
     else if(pending>=0){
         work_mode=0;alert=NULL;docker_pending=term_dialog=0;
-        if(next==FILES)strcpy(workcmd,"home");
+        if(next==FILES)strcpy(workcmd,page==SHARE?"list":"home");
         else if(next==SERVER)strcpy(workcmd,"list");
         else workcmd[0]=0;
     }
@@ -965,7 +965,7 @@ void update_ui(void){
         if(valid_hex())snprintf(command,sizeof command,"[\"hex\",\"%s\",\"%s\"]\n",tx_hex,tx_dev);
         next=HEX_SEND;break;
     case SHARE:
-        if(page!=SHARE){share_since=lv_tick_get();share_parent=page==NET?NET:STORAGE;}
+        if(page!=SHARE){share_since=lv_tick_get();share_parent=page==FILES?FILES:page==NET?NET:STORAGE;}
         else if(lv_tick_elaps(share_since)>=45000){next=share_parent;share_since=0;}
         break;
     case LOGS:if(page!=LOGS)paused=serial_source=log_offset=0;break;

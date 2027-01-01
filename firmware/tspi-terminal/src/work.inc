@@ -16,6 +16,13 @@ static void split_lines(void){
 }
 static void work_read(const char *request){
     workbuf[0]=0;
+    /* Offline renders and the hit-target test have no workbench socket. */
+    if(!work_live&&!strncmp(request,"file ",5)){
+        static int sample_tf;
+        if(strstr(request," tf"))sample_tf=1;
+        if(strstr(request," emmc")||strstr(request," home"))sample_tf=0;
+        snprintf(workbuf,sizeof workbuf,"ok\n%s\n%s\n1\n1\n-\n-\nd\t1\t0\t%s",sample_tf?"tf":"emmc",sample_tf?"/":"/home/nas",sample_tf?"img-update":"Documents");
+    }
     if(work_live){
         int fd=socket(AF_UNIX,SOCK_STREAM|SOCK_CLOEXEC,0);
         if(fd>=0){
@@ -50,7 +57,7 @@ static void notice_box(const char *s,int back){
 }
 static void files_page(void){
     int w=wide?776:452,x=wide?12:14,c=wide?400:240,n=wide?3:5;
-    int y=wide?136:185;
+    int y=wide?136:250;
     if(!work_mode&&!alert){
         char req[128];snprintf(req,sizeof req,"file %d %.90s\n",n,*workcmd?workcmd:"list");
         work_read(req);workcmd[0]=0;
@@ -87,10 +94,16 @@ static void files_page(void){
     int tf=!strcmp(lines[1],"tf"),at=atoi(lines[3]),count=atoi(lines[4]),clip=strcmp(lines[5],"-");
     char path[1400],pos[60];snprintf(path,sizeof path,"%s  %s",tf?"TF":"eMMC",lines[2]);
     snprintf(pos,sizeof pos,"%d / %d",at,count);
-    span(root,path,20,BLUE,x+2,w-106,y-28,0);R(root,pos,20,DIM,x+w-4,y-28);
+    int bar=wide?214:124;
+    button(x,wide?136:132,bar,wide?72:78,"eMMC",tf?F_SYSTEM:-1,!tf);
+    button(wide?x:x+134,wide?210:132,bar,wide?72:78,"TF 卡",tf?-1:F_TF,tf);
+    button(wide?x:x+268,wide?284:132,wide?bar:184,wide?72:78,"网络共享文件夹",SHARE,0);
+    int label_y=wide?108:230;
+    span(root,path,20,BLUE,x+2,x+w-106,label_y,0);R(root,pos,20,DIM,x+w-4,label_y);
+    if(wide){x+=226;w-=226;}
     for(int j=0;j<n&&*part[j][0];j++){
         int dir=part[j][0][0]=='d',normal=part[j][0][0]=='f';
-        lv_obj_t *b=box(root,x,y+j*(wide?74:83),w,wide?72:76,PANEL,EDGE,13,F_ROW+j);
+        lv_obj_t *b=box(root,x,y+j*(wide?74:80),w,wide?72:76,PANEL,EDGE,13,F_ROW+j);
         char desc[48];double size=strtod(part[j][2],NULL);
         if(dir)strcpy(desc,"DIR");
         else if(!normal)strcpy(desc,"--");
@@ -100,15 +113,14 @@ static void files_page(void){
         span(b,part[j][3],23,dir?GREEN:normal?WHITE:DIM,18,w-139,36,0);
         span(b,desc,20,DIM,w-130,w-15,36,2);
     }
-    if(linecount<=7)C(root,"目录为空",24,DIM,c,wide?236:380);
+    if(linecount<=7)C(root,"目录为空",24,DIM,x+w/2,wide?236:435);
     const char *info=!strcmp(lines[6],"deleted")?"删除成功":!strcmp(lines[6],"pasted")?"粘贴成功":clip?"已复制":"";
     char msg[1200];snprintf(msg,sizeof msg,"%s  %s",tr(info),clip?lines[5]:"");
-    span(root,msg,20,GREEN,x,x+w,wide?374:639,1);
-    footer(0,5,tf?"eMMC":"TF",tf?F_SYSTEM:F_TF,0);
-    footer(1,5,"上级",strcmp(lines[2],"/")?F_UP:-1,0);
-    footer(2,5,"上页",at>1?F_PREV:-1,0);
-    footer(3,5,"下页",at<count?F_NEXT:-1,0);
-    footer(4,5,"粘贴",clip?F_PASTE:-1,clip!=0);
+    span(root,msg,20,GREEN,wide?12:14,wide?788:466,wide?374:670,1);
+    footer(0,4,"上级",strcmp(lines[2],"/")?F_UP:-1,0);
+    footer(1,4,"上页",at>1?F_PREV:-1,0);
+    footer(2,4,"下页",at<count?F_NEXT:-1,0);
+    footer(3,4,"粘贴",clip?F_PASTE:-1,clip!=0);
 }
 static int file_action(int a){
     if(a>=F_ROW&&a<F_ROW+5){
