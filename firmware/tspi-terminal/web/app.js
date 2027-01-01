@@ -118,7 +118,8 @@ async function refresh(){
  finally{updating=false}
 }
 function bind(id,fn){$(id).onclick=async()=>{
- if(locking||updating||!last)return;
+ // A background status read must not discard an explicit click. The broker checks busy state.
+ if(locking||!last)return;
  locking=true;let error;
  try{await fn()}catch(e){error=e.message||tr("操作未完成")}finally{locking=false;await refresh();if(error)msg(error)}
 }}
