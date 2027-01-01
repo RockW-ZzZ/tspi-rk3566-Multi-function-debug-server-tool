@@ -24,6 +24,9 @@ def sync_now():
     return '校时失败，请检查网络'
 
 def execute(line):
+    if re.fullmatch(r'docker (?:list|(?:start|stop|restart|logs) [0-9a-f]{64})',line):
+        import engine
+        return engine.panel(line[7:])
     if line=='timesync':return sync_now()
     if re.fullmatch(r'timezone [A-Za-z][A-Za-z0-9_+/-]{0,63}',line):
         from zoneinfo import ZoneInfo

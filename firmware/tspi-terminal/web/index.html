@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>泰山派调试工作台</title><link rel="stylesheet" href="style.css"><script defer src="../base1/cockpit.js"></script><script defer src="screen.js"></script><script defer src="app.js"></script></head>
+<title>泰山派调试工作台</title><link rel="stylesheet" href="style.css"><script defer src="../base1/cockpit.js"></script><script defer src="screen.js"></script><script defer src="app.js"></script><script defer src="engine.js"></script></head>
 <body><main>
 <header><div class="identity"><svg width="48" height="48" viewBox="0 0 48 48"><rect width="48" height="48" rx="13" fill="#0c3736"/><path d="M6 26h9l4-12 7 22 5-16 3 6h8" stroke="#67edc1" stroke-linejoin="round" stroke-linecap="round" stroke-width="3" fill="none"/></svg>
 <div><h1>调试工作台</h1><small id="identity">TaiShan Pi · RK3566</small></div></div>
@@ -9,7 +9,7 @@
 <section id="metrics"><article><small>可用内存</small><h2 id="ram">—</h2><meter id="ramMeter" max="1" value="0"></meter><small id="uptime"></small></article>
 <article><small>eMMC 可用空间</small><h2 id="root">—</h2><meter id="rootMeter" max="1" value="0"></meter><small id="os">Ubuntu Server 22.04</small></article>
 <article><small>TF 数据盘</small><h2 id="tf">—</h2><meter id="tfMeter" max="1" value="0"></meter><small id="tfText">开机自动挂载至 /data</small></article></section>
-<nav><button class="active" data-tab="desk">设备管理</button><button data-tab="screenView">屏幕</button><button data-tab="serial">串口助手</button><button data-tab="disk">数据文件</button></nav>
+<nav><button class="active" data-tab="desk">设备管理</button><button data-tab="screenView">屏幕</button><button data-tab="serial">串口助手</button><button data-tab="disk">数据文件</button><button data-tab="engine">Docker</button></nav>
 <div role="status" id="feedback" hidden></div>
 <section id="screenView" hidden>
 <article class="viewer"><div class="viewHead"><h3>同步屏幕 <b id="screenStatus">正在连接屏幕</b></h3>
@@ -39,7 +39,7 @@
 <div class="line"><span>信号质量</span><strong id="signal">—</strong></div>
 <div class="line"><span>接口累计收发</span><strong id="usage">—</strong></div>
 <div class="group"><button id="dial">手动连接</button></div><small>计数可能在重连或重启时归零，以运营商账单为准。</small></article>
-<article><h3>服务器<b id="host">—</b></h3><p id="kernel">—</p>
+<article><h3>系统信息<b id="host">—</b></h3><p id="kernel">—</p>
 <div class="line"><span>当地时间</span><strong id="wallTime">—</strong></div>
 <div class="group"><button id="syncNow" disabled>立即校时</button><button id="syncZone">使用此电脑时区</button></div>
 <div class="line"><span>系统负载 · 1 分钟</span><strong id="load">—</strong></div>
@@ -58,10 +58,24 @@
 <small>挂载后会记住这张卡，下次开机自动挂载至 /data。格式化会清除目标分区的全部数据。</small></article>
 <article><h3>数据文件</h3><p>只读目录预览 · 每个目录最多显示 50 个常规文件</p><div class="group"><select id="folders" aria-label="目录"></select><button id="reload">读取目录</button><button id="storage">存储管理 ↗</button></div>
 <div id="fileList"></div><small>缺卡、只读或剩余空间不足 32 MiB 时暂停写日志，不回落到 eMMC。</small></article>
-<article><h3>TF 共享与系统更新</h3><p>在 Windows 文件资源管理器中输入以下路径，用户名为 nas。共享密码显示在触屏「TF 数据盘 → 网络共享」。</p>
+<article><h3>TF 共享与系统更新</h3><p>在 Windows 文件资源管理器中输入以下路径，用户名为 nas。共享密码显示在触屏「系统设置 → TF 卡管理 → 网络共享」。</p>
 <code id="sharePath">—</code>
 <p>将配套的 update.img 和 update.json 放入 TF 卡根目录的 img-update 文件夹。在系统设置的固件更新页可手动备份、更新或恢复。备份未加密，请妥善保管。</p>
 <div class="line"><span>已校验固件</span><strong id="verified">—</strong></div>
 <div class="group"><button id="verifyImage" disabled>校验固件</button></div>
 <small>重装会重置系统盘和登录配置。请先备份，更新期间不要断电或拔卡。</small></article></section>
+<section id="engine" hidden><article>
+<div class="viewHead"><h3>Docker <b id="engineVersion">Engine API</b></h3><button id="engineConnect">连接管理接口</button></div>
+<p>请先在 Cockpit 顶栏将「被限制的访问」切换为管理员权限。此接口可管理整台主机。</p>
+<div id="enginePanel" hidden>
+<div class="group"><button data-kind="containers">容器</button><button data-kind="images">镜像</button><button data-kind="networks">网络</button><button data-kind="volumes">卷</button><b id="engineCount"></b></div>
+<div id="engineList"></div>
+<h3>Docker Engine API</h3><small>本机接口，支持 JSON 请求。修改操作执行前需要确认。</small>
+<div class="group"><select id="apiExample" aria-label="请求模板"><option value="info">系统信息</option><option value="pull">拉取镜像</option><option value="create">创建容器</option><option value="network">创建网络</option><option value="volume">创建卷</option></select>
+<select id="apiVerb" aria-label="请求方法"><option>GET</option><option>POST</option><option>DELETE</option><option>PUT</option><option>PATCH</option><option>HEAD</option></select>
+<input id="apiPath" value="/info" aria-label="接口路径" autocomplete="off" spellcheck="false"></div>
+<textarea id="apiBody" rows="4" aria-label="请求内容" spellcheck="false" autocomplete="off" placeholder="JSON"></textarea>
+<div class="group"><button id="apiSend">执行请求</button><button id="apiClear">清空</button></div>
+</div>
+<pre id="apiResult" aria-live="polite"></pre></article></section>
 <footer>TAISHAN PI <span>RK3566 &nbsp; / &nbsp; R1.2</span></footer></main></body></html>

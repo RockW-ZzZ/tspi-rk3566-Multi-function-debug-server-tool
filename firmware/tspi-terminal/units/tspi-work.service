@@ -1,0 +1,13 @@
+[Unit]
+Description=TSPI local panel workspace
+Requires=tspi-work.socket
+After=tspi-work.socket
+[Service]
+User=nas
+Group=nas
+SupplementaryGroups=tspi
+ExecStart=/usr/bin/python3 -B /usr/local/libexec/tspi/workbench.py
+NoNewPrivileges=yes
+UMask=0027
+Restart=on-failure
+RestartSec=2

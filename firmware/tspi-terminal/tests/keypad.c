@@ -31,6 +31,21 @@ int main(void){
     for(int i=0;i<33;i++)if(!press(HEX_KEY+i%16))return 4;
     if(tx_size!=32||!press(HEX_WRITE)||page!=UART||tx_size)return 5;
     if(strcmp(sent,"[\"hex\",\"0123456789ABCDEF0123456789ABCDEF\",\"ttyUSB0\"]\n"))return 6;
-    puts("Keypad input, bounds and port binding OK");
+    draw_page(SSH);
+    if(!press(T_KEYS)||!term_keys||!press(T_SHIFT)||!press(T_CHAR+'A')||term_shift)return 7;
+    if(!press(T_LAYER)||!press(611)||!press(T_LAYER)||!press(T_LAN)||term_dialog!=1)return 8;
+    if(!press(SSH)||term_dialog||!press(T_KEYS)||term_keys)return 9;
+    if(!press(HOME)||!press(FILES)||!press(HOME)||!press(SERVER))return 10;
+#ifdef __linux__
+    if(physical_key(KEY_Q,1)!='q'||physical_key(KEY_Q,0))return 11;
+    physical_key(KEY_LEFTSHIFT,1);
+    if(physical_key(KEY_1,1)!='!'||physical_key(KEY_Q,1)!='Q')return 12;
+    physical_key(KEY_LEFTSHIFT,0);
+    push_key(physical_key(KEY_C,1),1,0);
+    push_key(physical_key(KEY_UP,1),0,0);
+    push_key(physical_key(KEY_ENTER,1),0,0);
+    if(strcmp(typed,"031b5b410d"))return 13;
+#endif
+    puts("Hex pad, terminal, USB key mapping and navigation OK");
     return 0;
 }

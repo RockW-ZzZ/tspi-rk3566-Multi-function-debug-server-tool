@@ -1,0 +1,8 @@
+[Unit]
+Description=Local terminal, file and container panel
+[Socket]
+ListenStream=/run/tspi-work.sock
+SocketMode=0660
+SocketGroup=tspi
+[Install]
+WantedBy=sockets.target

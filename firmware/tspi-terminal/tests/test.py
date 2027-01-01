@@ -262,4 +262,62 @@ class Checks(unittest.TestCase):
             self.assertEqual(hub.modem()['present'],expected)
     with patch.object(hub,'run',side_effect=[listing+'\n'+listing.replace('/0','/1'),desc.replace('""','"EC20"'),desc.replace('""','"EC20"')]):
         self.assertFalse(hub.modem()['present'])
+class WorkspaceChecks(unittest.TestCase):
+ def setUp(self):
+    import workfiles
+    tmp=tempfile.TemporaryDirectory();self.addCleanup(tmp.cleanup)
+    self.root=pathlib.Path(tmp.name)/'os';self.root.mkdir()
+    self.tf=self.root.parent/'data';self.tf.mkdir()
+    self.fs=workfiles.Browser(self.root,self.tf)
+    self.src=self.root/'folder'
+    self.src.mkdir()
+    (self.src/'msg').write_bytes(b'\x00\x01\xff')
+    mount=patch('workfiles.os.path.ismount',return_value=True)
+    mount.start();self.addCleanup(mount.stop)
+ def cmd(self,op='list',key=''):
+    return self.fs.handle(3,op,key).splitlines()
+ def join(self):
+    for _ in range(100):
+        r=self.cmd()
+        if r[0]!='busy':return r
+        time.sleep(.01)
+    self.fail('file job timeout')
+ def test_folder_copy(self):
+    key=self.cmd()[7].split('\t')[1]
+    self.cmd('copy',key);self.cmd('tf');self.cmd('paste')
+    self.assertEqual(self.join()[6],'pasted')
+    self.assertEqual((self.tf/'folder/msg').read_bytes(),b'\x00\x01\xff')
+    self.cmd('paste');self.assertEqual(self.join()[1],'exists')
+    key=self.cmd()[7].split('\t')[1]
+    with self.assertRaises(PermissionError):self.cmd('remove',key)
+    self.assertEqual(self.cmd('ask',key),['confirm'])
+    self.cmd('remove',key)
+    self.assertEqual(self.join()[6],'deleted')
+    self.assertTrue(self.src.is_dir());self.assertFalse((self.tf/'folder').exists())
+ def test_stale_delete(self):
+    key=self.cmd()[7].split('\t')[1]
+    self.cmd('ask',key)
+    (self.src/'new').touch()
+    with self.assertRaises(FileNotFoundError):self.cmd('remove',key)
+    self.assertTrue(self.src.exists())
+ def test_no_symlinks_and_offline(self):
+    import workfiles
+    (self.root/'aaa').symlink_to(self.src)
+    key=self.cmd()[7].split('\t')[1]
+    for cmd in ('open','ask','copy'):
+        with self.assertRaises(ValueError):self.cmd(cmd,key)
+    with patch.object(workfiles.os.path,'ismount',return_value=False):
+        with self.assertRaises(FileNotFoundError):self.cmd('tf')
+    self.assertEqual(workfiles.code(PermissionError()),'denied')
+ def test_engine_access(self):
+    import engine
+    with patch.object(engine,'request',return_value={'status':200,'data':[]}) as rpc:
+        for command in ('docker delete bad','docker restart '+('a'*63),'docker run shell','docker stop bad'):
+            with self.assertRaises(ValueError):control.execute(command)
+        rpc.assert_not_called()
+        rpc.side_effect=[{'status':200,'data':{'Version':'test'}},{'status':200,'data':[]}]
+        self.assertEqual(control.execute('docker list'),'ok\ntest\n0\n0')
+    for path in ('https://example.org/', '/info\r\nX: 1', '/info bad'):
+        with self.assertRaises(ValueError):engine.request('GET',path)
+
 if __name__=='__main__':unittest.main()

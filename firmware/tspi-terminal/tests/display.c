@@ -80,7 +80,7 @@ int main(void){
         CHECK(ui_scroll(-1));CHECK(choose(LANGUAGE));
         lv_tick_inc(11000);update_ui();CHECK(page==LANGUAGE&&english());
         CHECK(choose(SET_ZH)&&page==SETTINGS&&!english());
-        CHECK(choose(HOME)&&choose(STORAGE)&&choose(SHARE));
+        CHECK(choose(HOME)&&choose(SETTINGS)&&choose(STORAGE)&&choose(SHARE));
         /* Put a bright synthetic label over the password area, then inspect exported RGB. */
         int x=wide?597:240,y=wide?171:525;
         box(root,x-20,y-20,40,40,WHITE,0,0,-1);lv_refr_now(d);

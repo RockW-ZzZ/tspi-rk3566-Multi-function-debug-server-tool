@@ -23,7 +23,7 @@ class Text(HTMLParser):
                 check(value)
 
 Text().feed((base/'web/index.html').read_text(encoding='utf8'))
-for file in ['src/view.c','linux/hub.py','linux/disk.py','linux/control.py',
+for file in ['src/view.c','src/work.inc','src/console.inc','web/engine.js','linux/hub.py','linux/disk.py','linux/control.py',
              'linux/upgrade.py','linux/isp.py','web/app.js','web/screen.js']:
     code=(base/file).read_text(encoding='utf8')
     for value in re.findall(r"""["']([^"'\n\r]*[\u3400-\u9fff][^"'\r\n]*)["']""",code):

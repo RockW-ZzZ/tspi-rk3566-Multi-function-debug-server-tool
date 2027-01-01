@@ -17,7 +17,7 @@ mkdir -p root/sys/class/{net,tty}
 mkdir -p root/run/{tspi,sshd}
 chown 999:999 root/run/tspi
 chmod 750 root/run/tspi
-chroot root /usr/bin/systemd-analyze verify --man=no tspi-core.service tspi-panel.service tspi-cell.socket tspi-disk.service tspi-control.socket tspi-control@check.service tspi-otg.service tspi-update-clear.service smbd.service systemd-timesyncd.service cockpit.socket 2>logs/units.log
+chroot root /usr/bin/systemd-analyze verify --man=no tspi-work.socket tspi-work.service tspi-core.service tspi-panel.service tspi-cell.socket tspi-disk.service tspi-control.socket tspi-control@check.service tspi-otg.service tspi-update-clear.service smbd.service systemd-timesyncd.service cockpit.socket 2>logs/units.log
 chroot --userspec=tspi:tspi root /usr/bin/python3 -B /usr/local/libexec/tspi/hub.py >logs/core.log 2>&1 &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || :; wait "$pid" || :' EXIT

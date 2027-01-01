@@ -5,7 +5,7 @@
 #endif
 enum page { HOME, UART, NET, FLASH, SSH, SERVER, PROTOCOL, FILES, SETTINGS, STORAGE, CELL, CONFIRM, OTG, OTG_STOP, ERASE, LOGS, UPDATE, SHARE, HEX_SEND, ROTATION, RESOURCES, LANGUAGE, BACKUP, RESTORE, ISP, ISP_CONFIRM, COUNT };
 typedef struct {int x,y,w,h,next;lv_obj_t *obj;} hit_t;
-extern hit_t hit[24];
+extern hit_t hit[80];
 extern int hits;
 void draw_page(int id);
 bool ui_scroll(int direction);
