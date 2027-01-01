@@ -9,3 +9,45 @@ write_span(){
     dd if="$1" bs=1048576 iflag=skip_bytes,count_bytes skip="$2" count="$3" of="$5" conv=fsync,notrunc
     verify_span "$5" 0 "$3" "$4"
 }
+
+# usbmount may have mounted the card before S40recovery. Only reuse a single
+# whole-filesystem mount of the requested partition, never just a known path.
+tf_mountpoint(){
+    awk -v id="$1" -v fs="$2" -v check="$3" '
+        $3 == id {
+            count++
+            path=$5
+            if ($4 != "/" || $(NF-2) != fs) bad=1
+            if (check) {
+                n=split($6,opts,",")
+                for (i=1;i<=n;i++) seen[opts[i]]=1
+                if (!seen["ro"] || !seen["nodev"] || !seen["nosuid"] || !seen["noexec"]) bad=1
+            }
+        }
+        $3 != id && ($5 == "/run/upgrade" || $5 == "/mnt/sdcard") { bad=1 }
+        END {
+            if (bad || count>1 || (check && count!=1)) exit 1
+            print path
+        }' "$4"
+}
+
+mount_tf(){
+    local id point info=/proc/self/mountinfo
+    udevadm settle --timeout=30
+    id=$(cat "/sys/class/block/$dev/dev")
+    point=$(tf_mountpoint "$id" "$fs" 0 "$info")
+    case "$point" in
+        /mnt/sdcard)
+            echo "Remounting $dev read-only at $point"
+            mount -t "$fs" -o remount,ro,nodev,nosuid,noexec "/dev/$dev" "$point"
+            ;;
+        "")
+            point=/run/upgrade
+            mkdir -p "$point"
+            mount -t "$fs" -o ro,nodev,nosuid,noexec "/dev/$dev" "$point"
+            ;;
+        *) echo "Unexpected TF mount" >&2; exit 1 ;;
+    esac
+    [ "$(tf_mountpoint "$id" "$fs" 1 "$info")" = "$point" ]
+    tf_root=$point
+}

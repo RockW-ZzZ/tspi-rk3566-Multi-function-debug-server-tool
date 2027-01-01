@@ -24,22 +24,20 @@ check_target(){
 }
 check_target 3 boot 32768 131072
 check_target 6 rootfs 491520 25165824
-if grep -q ' /mnt/sdcard ' /proc/self/mountinfo; then umount /mnt/sdcard; fi
-mkdir -p /run/upgrade
-mount -t "$fs" -o ro,nodev,nosuid,noexec "/dev/$dev" /run/upgrade
-image=/run/upgrade/firmware/update.img
-[ ! -L /run/upgrade/firmware ]
+. /usr/sbin/tspi-transfer
+mount_tf
+image="$tf_root/firmware/update.img"
+[ ! -L "$tf_root/firmware" ]
 [ ! -L "$image" ]
 [ -f "$image" ]
 echo "Checking image $whole"
 echo "$whole  $image" | sha256sum -c -
-. /usr/sbin/tspi-transfer
 verify_span "$image" "$bo" "$bn" "$bh"
 verify_span "$image" "$ro" "$rn" "$rh"
 touch /userdata/.tspi-update/writing
 sync
 write_span "$image" "$ro" "$rn" "$rh" /dev/mmcblk0p6
 write_span "$image" "$bo" "$bn" "$bh" /dev/mmcblk0p3
-umount /run/upgrade
+if [ "$tf_root" = /run/upgrade ]; then umount "$tf_root"; fi
 rm /userdata/.tspi-update/writing
 echo TSPI_UPDATE_VERIFIED

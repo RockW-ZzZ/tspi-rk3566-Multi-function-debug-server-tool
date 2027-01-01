@@ -5,6 +5,7 @@ W=$(realpath "$PWD")
 P=$(realpath "$(dirname "$0")/../../..")
 [[ $W == "$P"/temp/tspi-terminal-* && -e root/etc/tspi-release ]]
 [[ "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)" ]]
+sh "$P/firmware/tspi-terminal/tests/recovery.sh" "$P/firmware/tspi-terminal/linux/recovery-transfer"
 mount -t proc proc root/proc
 mount -t tmpfs tmpfs root/run
 mount -t tmpfs tmpfs root/tmp
