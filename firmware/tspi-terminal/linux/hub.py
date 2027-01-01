@@ -243,7 +243,7 @@ class Hub:
                 result=found[1]+' ms' if found else '未响应'
                 self.status['ping']=result
                 self.status['notice']='网关 '+result
-            elif op in ('otg','mount','format','verify','upgrade','backup','timezone'):
+            elif op in ('otg','mount','format','verify','upgrade','backup','timezone','timesync'):
                 line='otg-'+params[0] if op=='otg' else ' '.join([op,*params])
                 with socket.socket(socket.AF_UNIX) as c:
                     c.settimeout(901);c.connect('/run/tspi-control.sock')
@@ -265,6 +265,9 @@ class Hub:
                         self.status['notice']='备份已保存并校验'
                         return
                 if result!='OK':raise ValueError(result or '操作失败')
+                if op=='timesync':
+                    self.status['notice']='校时成功'
+                    return
                 if op=='timezone':
                     time.tzset()
                     self.status['notice']='本地时区已更新'
@@ -284,7 +287,9 @@ class Hub:
                 self.status['cell']=modem()
                 self.status['notice']='蜂窝操作已完成'
         except isp.Error as e:self.status['notice']=str(e)
-        except ValueError as e:self.status['notice']='固件文件无效' if op.startswith('isp-') else str(e)
+        except ValueError as e:
+            if op=='timesync':self.status['notice']='校时失败，请检查网络'
+            else:self.status['notice']='固件文件无效' if op.startswith('isp-') else str(e)
         except Exception:self.status['notice']='请检查文件、接线和下载模式' if op.startswith('isp-') else '请求失败，请检查设备和服务'
         finally:
             self.notice_until=time.monotonic()+8
@@ -296,7 +301,7 @@ class Hub:
             if op=='logs':
                 if params not in (['kernel'],['serial'],['kernel','panel'],['serial','panel']):raise ValueError('参数错误')
                 return {'lines':list(self.kernel if params[0]=='kernel' else self.lines)}
-            if op in ('otg','mount','format','verify','upgrade','backup','timezone'):
+            if op in ('otg','mount','format','verify','upgrade','backup','timezone','timesync'):
                 if self.status['busy']:raise ValueError('已有操作正在运行')
                 if op in ('verify','upgrade','backup'):
                     state=media()['state']
@@ -312,6 +317,8 @@ class Hub:
                         if params!=[self.status['update'].get('sha256'),'APPLY']:raise ValueError('请重新校验固件')
                         if 'backup' in self.status['update']:params.append(self.status['update']['backup'])
                     self.status['update']={}
+                elif op=='timesync':
+                    if params:raise ValueError('参数错误')
                 elif op=='timezone':
                     if len(params)!=1 or not re.fullmatch(r'[A-Za-z][A-Za-z0-9_+/-]{0,63}',params[0]):raise ValueError('时区无效')
                 elif op=='otg':
@@ -321,7 +328,7 @@ class Hub:
                     if (not card.get(op) or params!=[card.get('token')]+(['ERASE'] if op=='format' else [])):
                         raise ValueError('请重新确认 TF 卡')
                     if op=='format' and self.log:raise ValueError('请先停止记录')
-                self.status.update(busy=op,notice='校验中，请勿拔卡' if op in ('verify','upgrade') else '备份中，请勿拔卡' if op=='backup' else '处理中')
+                self.status.update(busy=op,notice='校验中，请勿拔卡' if op in ('verify','upgrade') else '备份中，请勿拔卡' if op=='backup' else '正在校时' if op=='timesync' else '处理中')
                 threading.Thread(target=self.work,args=(op,*params),daemon=True).start()
             elif op in ('ping','up','down'):
                 if self.status['busy']:raise ValueError('已有操作正在运行')

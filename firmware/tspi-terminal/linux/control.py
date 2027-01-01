@@ -3,11 +3,28 @@
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 import disk
 import upgrade
 
+def sync_stamp():
+    try:return Path('/run/systemd/timesync/synchronized').stat().st_mtime_ns
+    except FileNotFoundError:return None
+
+def sync_now():
+    # A previous NTP success can leave a marker. Require a fresh reply.
+    before=sync_stamp()
+    subprocess.run(['systemctl','restart','systemd-timesyncd.service'],
+                   check=True,timeout=10,stdout=sys.stderr)
+    for _ in range(100):
+        stamp=sync_stamp()
+        if stamp is not None and stamp!=before:return 'OK'
+        time.sleep(0.25)
+    return '校时失败，请检查网络'
+
 def execute(line):
+    if line=='timesync':return sync_now()
     if re.fullmatch(r'timezone [A-Za-z][A-Za-z0-9_+/-]{0,63}',line):
         from zoneinfo import ZoneInfo
         zone=line.split()[1]

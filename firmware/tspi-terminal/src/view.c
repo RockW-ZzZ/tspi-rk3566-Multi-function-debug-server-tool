@@ -77,7 +77,7 @@ bool ui_due(uint32_t elapsed,bool released){
 enum {PING_GW=100,CONNECT,DISCONNECT,OPEN,CLOSE,LOGGER,NEXT_PORT,NEXT_RATE,
       USB_OFF,USB_RNDIS,USB_NCM,MOUNT_CARD,FORMAT_CARD,VERIFY,APPLY,
       LOG_KERNEL,LOG_SERIAL,LOG_PAUSE,LOG_OLDER,LOG_NEWER,
-      HEX_CLEAR,HEX_BACK,HEX_WRITE,KEEP_ANGLE,UNDO_ANGLE,ANGLE_0,ANGLE_90,ANGLE_180,ANGLE_270,SET_ZH,SET_EN,ONLY_OS,WITH_FILES,SAVE_IMAGE,NEXT_IMAGE,VERIFY_IMAGE,DISMISS_SPACE,NEXT_CHIP,ISP_CHECK,ISP_BURN,HEX_KEY=200};
+      HEX_CLEAR,HEX_BACK,HEX_WRITE,KEEP_ANGLE,UNDO_ANGLE,ANGLE_0,ANGLE_90,ANGLE_180,ANGLE_270,SET_ZH,SET_EN,ONLY_OS,WITH_FILES,SAVE_IMAGE,NEXT_IMAGE,VERIFY_IMAGE,DISMISS_SPACE,NEXT_CHIP,ISP_CHECK,ISP_BURN,SYNC_NOW,HEX_KEY=200};
 enum {USB_STATE=32,USB_IP,PC_IP,USB_MODE,USB_ENABLED,SD_STATE,SD_DEV,SD_FS,SD_MB,
       SD_CID,SD_TOKEN,SD_MOUNT,SD_FORMAT,DATE_STR,SYNCED,VERSION,HASH,PORT_NAMES,BACKUPS,VERIFIED_BACKUP,SPACE_ALERT,ISP_CHIP,ISP_PORT,ISP_FILE,ISP_SIZE,ISP_TOKEN,FIELDS};
 static char port_names[16][32];
@@ -691,7 +691,12 @@ static void detail(void){
         if(page==SETTINGS){
             snprintf(c,sizeof c,"%s  %s",v[DATE_STR],v[0]);
             row(244,"当地时间",c,WHITE,-1);
-            row(346,"联网校时",atoi(v[SYNCED])?"已同步":"等待同步",atoi(v[SYNCED])?GREEN:AMBER,-1);
+            int syncing=!strcmp(v[5],"timesync");
+            int failed=!strcmp(v[23],"校时失败，请检查网络")||*hint;
+            const char *sync=syncing?"正在校时":failed?"校时失败，请检查网络":
+                !strcmp(v[23],"校时成功")?"校时成功":atoi(v[SYNCED])?"已同步":"立即校时";
+            row(346,"联网校时",sync,syncing?BLUE:failed?AMBER:atoi(v[SYNCED])?GREEN:BLUE,
+                available&&!busy?SYNC_NOW:-1);
         }else{
             row(244,"运行时间",c,DIM,-1);row(346,"可用内存",a,GREEN,-1);
         }
@@ -970,6 +975,7 @@ void update_ui(void){
         if(*target&&!strcmp(target,v[SD_TOKEN]))
             snprintf(command,sizeof command,"[\"format\",\"%s\",\"ERASE\"]\n",target);
         target[0]=0;next=STORAGE;break;
+    case SYNC_NOW:strcpy(command,"[\"timesync\"]\n");next=SETTINGS;break;
     case PING_GW:strcpy(command,"[\"ping\"]\n");next=NET;break;
     case CONNECT:case DISCONNECT:snprintf(command,sizeof command,"[\"%s\",\"EC20\"]\n",next==CONNECT?"up":"down");next=CELL;break;
     case NEXT_CHIP:chip_index=(chip_index+1)%3;next=ISP;break;

@@ -54,7 +54,7 @@ function showTime(){
  const utc=Number(d.utc_offset.slice(0,3))*60+(d.utc_offset[0]==="-"?-1:1)*Number(d.utc_offset.slice(3));
  const clock=new Date(1000*d.epoch+performance.now()-stampAt+utc*60000).toISOString().slice(0,19).replace("T"," ");
  txt("stamp",clock.slice(-8)+tr(" · 每 3 秒刷新"));
- txt("wallTime",clock+" · "+d.timezone+" · "+(d.synced?tr("已同步"):tr("等待同步")));
+ txt("wallTime",clock+" · "+d.timezone+" · "+(d.busy==="timesync"?tr("正在校时"):d.synced?tr("已同步"):tr("等待同步")));
 }
 setInterval(showTime,250);
 function render(d){
@@ -86,6 +86,8 @@ function render(d){
  for(const [id,v] of [["ram",d.avail/d.ram],["root",d.root_free/d.root_total],["tf",t.free/t.total]])$(id+"Meter").value=v||0;
  txt("core",tr("运行中"));badge("network",n.up?tr("已连接"):tr("未连接"),n.up);txt("addr",(n.name||"ETH")+" · "+(n.address||tr("暂无地址"))+" · "+(n.speed?n.speed+" Mbps":"—"));
  txt("gateway",n.gateway||"—");txt("latency",tr(d.ping)||tr("未测试"));
+ $("syncZone").disabled=$("syncNow").disabled=!!d.busy;
+ txt("syncNow",d.busy==="timesync"?tr("正在校时"):tr("立即校时"));
  $("ping").disabled=!n.gateway||!!d.busy;
  badge("modem",!m.present?tr("未检测到"):m.online?tr("已连接"):tr("待机"),m.present);
  txt("signal",m.signal==null?"—":m.signal+"%");txt("usage",units(m.bytes));
@@ -120,6 +122,7 @@ function bind(id,fn){$(id).onclick=async()=>{
  locking=true;let error;
  try{await fn()}catch(e){error=e.message||tr("操作未完成")}finally{locking=false;await refresh();if(error)msg(error)}
 }}
+bind("syncNow",()=>call("timesync"));
 bind("ping",()=>call("ping"));
 bind("usbOff",async()=>{
  if(confirm(tr("关闭 OTG 会断开经 USB 建立的 SSH 和网页连接。可从触屏重新开启，也可在下次开机自动恢复。确定关闭？")))await call("otg","off")

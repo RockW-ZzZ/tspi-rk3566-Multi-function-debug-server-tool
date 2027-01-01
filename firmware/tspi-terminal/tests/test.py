@@ -135,6 +135,34 @@ class Checks(unittest.TestCase):
     with patch.object(control.subprocess,'run') as sub:
         control.execute('timezone Asia/Shanghai')
         self.assertEqual(sub.call_args.args[0],['timedatectl','set-timezone','Asia/Shanghai'])
+ def test_manual_sync(self):
+    with patch.object(control.subprocess,'run') as sub, patch.object(control.time,'sleep'):
+        with patch.object(control,'sync_stamp',side_effect=[123,None,123,124]):
+            self.assertEqual(control.execute('timesync'),'OK')
+        sub.assert_called_once()
+        self.assertEqual(sub.call_args.args[0],['systemctl','restart','systemd-timesyncd.service'])
+        for stamp in (None,123):
+            with patch.object(control,'sync_stamp',return_value=stamp):
+                self.assertEqual(control.execute('timesync'),'校时失败，请检查网络')
+        with self.assertRaises(ValueError):control.execute('timesync server')
+ def test_sync_guard(self):
+    h=hub.Hub()
+    with self.assertRaises(ValueError):h.cmd(['timesync','server'])
+    with patch.object(hub.threading,'Thread') as worker:
+        d=h.cmd(['timesync'])
+        worker.return_value.start.assert_called_once()
+        self.assertEqual((d['busy'],d['notice']),('timesync','正在校时'))
+        with self.assertRaises(ValueError):h.cmd(['timesync'])
+        with self.assertRaises(ValueError):h.cmd(['timezone','Asia/Shanghai'])
+    with patch.object(hub.socket,'socket') as sock:
+        client=sock.return_value.__enter__.return_value
+        client.makefile.return_value.readline.return_value=b'OK\n'
+        h.work('timesync')
+        self.assertEqual(h.status['notice'],'校时成功')
+        self.assertFalse(h.status['busy'])
+        client.makefile.return_value.readline.return_value=b'FAILED\n'
+        h.work('timesync')
+        self.assertEqual(h.status['notice'],'校时失败，请检查网络')
  def test_isp_guard(self):
     h=hub.Hub()
     with patch.object(hub,'media',return_value={'state':'mounted'}),patch.object(hub,'ports',return_value=['ttyUSB0']):
