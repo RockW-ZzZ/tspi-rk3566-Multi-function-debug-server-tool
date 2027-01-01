@@ -4,7 +4,7 @@ from unittest.mock import patch
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[1]/'linux'))
 import disk,hub,serial,control,usbnet,backup,upgrade,errno,hashlib,json,isp
 from unittest.mock import Mock
-import netcheck,wireless,tailnet,share
+import netcheck,wireless,tailnet,share,otg
 class Checks(unittest.TestCase):
  def test_samba_pin_migration(self):
     with tempfile.TemporaryDirectory() as tmp:
@@ -35,6 +35,40 @@ class Checks(unittest.TestCase):
             (path.parent/'pin8-v1').unlink()
             share.provision()
             self.assertEqual(path.read_text(),'00012345\n')
+ def test_otg_inputs(self):
+    with tempfile.TemporaryDirectory() as tmp:
+        root=pathlib.Path(tmp)
+        (root/'functions').mkdir()
+        cfg=root/'config'
+        cfg.mkdir()
+        with patch.object(otg,'G',root),patch.object(otg,'C',cfg),patch.object(otg.subprocess,'run'):
+            otg.setup_inputs()
+            for name,proto,n in [('keyboard',1,8),('mouse',0,4)]:
+                node=cfg/name
+                self.assertTrue(node.is_symlink())
+                self.assertEqual(int((node/'report_length').read_text()),n)
+                self.assertEqual(int((node/'protocol').read_text()),proto)
+                self.assertEqual(int((node/'no_out_endpoint').read_text()),1)
+                self.assertEqual((node/'report_desc').read_bytes(),otg.HID[name][-1])
+ def test_release_inputs(self):
+    with tempfile.TemporaryDirectory() as tmp:
+        base=pathlib.Path(tmp)
+        for name in otg.HID:
+            (base/name).touch()
+        with patch.object(otg,'RUNTIME',base):otg.release()
+        self.assertEqual((base/'keyboard').read_bytes(),bytes(8))
+        self.assertEqual((base/'mouse').read_bytes(),bytes(4))
+ def test_otg_fallback(self):
+    with tempfile.TemporaryDirectory() as tmp:
+        root=pathlib.Path(tmp)
+        with patch.object(otg,'MODE',root/'mode'),patch.object(otg,'configure') as configure:
+            configure.side_effect=[OSError('HID unavailable'),None]
+            with patch('sys.stderr'):otg.start()
+            self.assertEqual([c.args[0] for c in configure.call_args_list],[True,False])
+            (root/'network-only').touch()
+            configure.reset_mock(side_effect=True)
+            otg.start()
+            configure.assert_called_once_with(False)
  def test_storage(self):
     row=dict(kind='SD',disk='mmcblk0',size=63864569856,busy=False,cid='a'*32,parts=[('mmcblk0p1','exfat','EEDF-F04A')])
     good=disk.select([row],None)

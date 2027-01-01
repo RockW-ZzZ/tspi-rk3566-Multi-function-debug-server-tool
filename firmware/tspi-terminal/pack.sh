@@ -60,7 +60,7 @@ for f in usr/local/libexec/tspi/{hub,disk,control,otg,usbnet,share,backup,isp,up
  debugfs -R "cat /$f" rootfs.img 2>/dev/null | cmp - "$W/root/$f"
 done
 test ! -e "$W/root/var/lib/tailscale/tailscaled.state"
-for file in usr/bin/tailscale usr/sbin/tailscaled lib/systemd/system/tailscaled.service;do
+for file in usr/lib/modules/6.1.141/extra/usb_f_hid.ko usr/bin/tailscale usr/sbin/tailscaled lib/systemd/system/tailscaled.service;do
  debugfs -R "cat /$file" rootfs.img 2>/dev/null | cmp - "$W/root/$file"
 done
 for file in esptool/targets/esp32s3.py intelhex/__init__.py;do

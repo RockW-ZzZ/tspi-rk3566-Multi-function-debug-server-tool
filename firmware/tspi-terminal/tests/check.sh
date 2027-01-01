@@ -6,6 +6,8 @@ P=$(realpath "$(dirname "$0")/../../..")
 [[ $W == "$P"/temp/tspi-terminal-* && -e root/etc/tspi-release ]]
 [[ "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)" ]]
 sh "$P/firmware/tspi-terminal/tests/recovery.sh" "$P/firmware/tspi-terminal/linux/recovery-transfer"
+test -s root/usr/lib/modules/6.1.141/extra/usb_f_hid.ko
+test -x root/usr/local/libexec/tspi/otg.py
 mount -t proc proc root/proc
 mount -t tmpfs tmpfs root/run
 mount -t tmpfs tmpfs root/tmp

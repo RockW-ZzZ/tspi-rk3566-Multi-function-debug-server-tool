@@ -126,7 +126,7 @@ function bind(id,fn){$(id).onclick=async()=>{
 bind("syncNow",()=>call("timesync"));
 
 bind("usbOff",async()=>{
- if(confirm(tr("关闭 OTG 会断开经 USB 建立的 SSH 和网页连接。可从触屏重新开启，也可在下次开机自动恢复。确定关闭？")))await call("otg","off")
+ if(confirm(tr("关闭 OTG 会断开虚拟键鼠和经 USB 建立的 SSH、网页连接。可从触屏重新开启，也可在下次开机自动恢复。确定关闭？")))await call("otg","off")
 });
 for(const mode of ["rndis","ncm"])bind(mode,()=>call("otg",mode));
 bind("mountCard",()=>call("mount",last.card.token));

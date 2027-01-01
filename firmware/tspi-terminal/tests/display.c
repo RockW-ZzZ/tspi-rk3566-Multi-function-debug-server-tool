@@ -7,6 +7,8 @@ static int call(const char *s,char *dst,size_t n){
     if(strcmp(s,"[\"panel\"]\n"))abort();
     return snprintf(dst,n,"08:00\n");
 }
+static int writes;
+static int collect(int keyboard,const uint8_t *data,size_t n){writes++;return 1;}
 static uint32_t pixels[800*480];
 static void flush(lv_display_t *d,const lv_area_t *a,uint8_t *p){
     mirror_flush(d,a,p,4);
@@ -56,6 +58,7 @@ int main(void){
     lv_tick_inc(1);CHECK(ui_due(1,false));update_ui();CHECK(page==HOME&&!english());
     CHECK(language_load(path)&&!english());unlink(path);
     for(int angle=0;angle<360;angle+=90){
+        memset(menu_offset,0,sizeof menu_offset);
         rotation_set(angle);ui_start(path);lv_refr_now(d);
         CHECK(page==LANGUAGE && !english());
         uint64_t key=ui_token();
@@ -80,7 +83,14 @@ int main(void){
         CHECK(ui_scroll(-1));
         CHECK(choose(F_USB));CHECK(active_disk==0);
         CHECK(choose(F_ASK_EJECT));CHECK(choose(F_CANCEL));
-        CHECK(choose(HOME)&&choose(SETTINGS));
+        CHECK(choose(HOME)&&page==HOME);
+        hid_test_sink=collect;
+        CHECK(choose(HID_PAD)&&page==HID_PAD);
+        CHECK(tap(100,200,ui_token(),true)&&choose(H_LEFT)&&hid_feedback==1);
+        CHECK(choose(HID_KEYS)&&choose(H_ASCII+'a')&&hid_feedback==1&&!writes);
+        CHECK(choose(HOME)&&page==HOME);
+        move_menu(0);CHECK(ui_scroll(1));
+        CHECK(choose(SETTINGS)&&page==SETTINGS);
         uint64_t old=ui_token();
         CHECK(ui_scroll(1)&&ui_token()!=old);
         int off=lv_obj_get_scroll_y(menu);CHECK(off>0);

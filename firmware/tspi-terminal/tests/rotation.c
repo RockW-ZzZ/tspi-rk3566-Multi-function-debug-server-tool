@@ -84,6 +84,38 @@ static void press(int id){
     }
     fprintf(stderr,"missing action %d\n",id);exit(2);
 }
+static uint8_t reports[32][8];
+static int wrote;
+static int collect(int keyboard,const uint8_t *data,size_t n){
+    CHECK(n==(keyboard?8:4)&&wrote<32);
+    memcpy(reports[wrote++],data,n);
+    return 1;
+}
+static void check_input(void){
+    ui_set_touch(dev);hid_test_sink=collect;wrote=0;
+    draw_page(HOME);press(HID_PAD);CHECK(page==HID_PAD&&hid_ready);
+    input_at(100,200,1);input_at(110,202,1);input_at(110,202,0);
+    CHECK(wrote==1&&reports[0][1]==20&&reports[0][2]==4);
+    input_at(120,242,1);input_at(120,242,0);
+    CHECK(wrote==3&&reports[1][0]==1&&reports[2][0]==0);
+    int wheel=wide?620:419;
+    input_at(wheel,220,1);input_at(wheel,190,1);input_at(wheel,190,0);
+    CHECK(wrote==4&&reports[3][3]==1);
+    press(H_RIGHT);press(H_MIDDLE);press(H_DRAG);
+    CHECK(wrote==9&&reports[4][0]==2&&reports[6][0]==4&&hid_drag);
+    press(HID_KEYS);CHECK(!hid_drag&&wrote==10&&!reports[9][0]);
+    press(H_CTRL);press(H_ASCII+'c');
+    CHECK(wrote==12&&reports[10][0]==1&&reports[10][2]==6&&!hid_mod);
+    press(H_SHIFT);press(H_ASCII+'A');
+    CHECK(wrote==14&&reports[12][0]==2&&reports[12][2]==4);
+    press(H_FN);press(H_KEY+69);CHECK(wrote==16&&reports[14][2]==69);
+    press(H_SYMBOL);press(H_ASCII+'@');
+    CHECK(wrote==18&&reports[16][0]==2&&reports[16][2]==31);
+    press(H_GUI);press(H_GUI);CHECK(wrote==20&&reports[18][0]==8&&!reports[18][2]);
+    for(int i=11;i<20;i+=2)CHECK(!memcmp(reports[i],(uint8_t[8]){0},8));
+    press(HID_PAD);press(H_DRAG);lv_tick_inc(15100);update_ui();CHECK(!hid_drag&&wrote==22);
+    press(HOME);CHECK(page==HOME);
+}
 int main(void){
     char dir[]="/tmp/rot-test-XXXXXX",path[128];
     CHECK(mkdtemp(dir));
@@ -104,6 +136,7 @@ int main(void){
             draw_page(p);lv_refr_now(d);
             for(int i=0;i<hits;i++){tap(i);pending=-1;}
         }
+        check_input();
         draw_page(LOGS);press(LOG_OLDER);CHECK(log_offset==log_lines());
         press(LOG_NEWER);CHECK(!log_offset);press(LOG_PAUSE);
         draw_page(HOME);press(RESOURCES);CHECK(page==RESOURCES);

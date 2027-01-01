@@ -27,7 +27,7 @@ LV_FONT_DECLARE(font_36)
 #define MUTE 0x1C3046
 #define RED 0xFFA282
 #include "theme.inc"
-static const char * const titles[]={"调试工作台","串口助手","网络","固件更新","终端","Docker","工业协议","文件管理","系统设置","TF 数据盘","EC20 蜂窝网络","确认拨号","OTG 虚拟网卡","关闭 OTG","格式化 TF 卡","系统日志","确认系统更新","网络共享文件夹","HEX 发送","屏幕旋转","系统资源","语言","手动备份","恢复固件","串口烧录","确认烧录","Ping / 延迟","网络测速","自定义目标","Wi-Fi 设置","连接 Wi-Fi","Tailscale","Tailscale"};
+static const char * const titles[]={"调试工作台","串口助手","网络","固件更新","终端","Docker","工业协议","文件管理","系统设置","TF 数据盘","EC20 蜂窝网络","确认拨号","OTG 虚拟网卡","关闭 OTG","格式化 TF 卡","系统日志","确认系统更新","网络共享文件夹","HEX 发送","屏幕旋转","系统资源","语言","手动备份","恢复固件","串口烧录","确认烧录","Ping / 延迟","网络测速","自定义目标","Wi-Fi 设置","连接 Wi-Fi","Tailscale","Tailscale","虚拟键鼠","虚拟键鼠"};
 static const char digits[]="0123456789ABCDEF";
 static char tx_hex[33],tx_dev[32];
 static int tx_size;
@@ -61,7 +61,9 @@ static lv_obj_t *menu;
 static int menu_top,menu_offset[COUNT][2];
 static void scroll_tick(void);
 static int read_keyboard(void);
+static void hid_tick(void);
 bool ui_due(uint32_t elapsed,bool released){
+    hid_tick();
     scroll_tick();
     if(page==LANGUAGE && choosing_boot){
         int left=boot_left();
@@ -144,7 +146,13 @@ static void refresh(void){
 }
 static lv_obj_t *root,*private_box;
 static lv_area_t private_area;
-static void clicked(lv_event_t *e){pending=(int)(intptr_t)lv_event_get_user_data(e);}
+static lv_indev_t *physical_touch;
+static int local_click;
+void ui_set_touch(lv_indev_t *dev){physical_touch=dev;}
+static void clicked(lv_event_t *e){
+    local_click=physical_touch&&lv_indev_active()==physical_touch;
+    pending=(int)(intptr_t)lv_event_get_user_data(e);
+}
 
 static lv_obj_t *box(lv_obj_t *parent,int x,int y,int w,int h,int c,int edge,int radius,int next){
     lv_obj_t *o=lv_obj_create(parent);lv_obj_remove_style_all(o);
@@ -307,6 +315,10 @@ static void row(int y,const char *s,const char *value,int color,int to){
     if(to>=0)img(b,&ico_next,w-45,h/2-14);
 }
 static void status(void){
+    if(wide&&(page==HID_PAD||page==HID_KEYS)){
+        R(root,available?v[0]:"--:--:--",24,WHITE,782,44);
+        return;
+    }
     int x=wide?320:0,y=wide?20:0;
     L(root,available?v[0]:"--:--:--",24,WHITE,x+18,y+24);
     if(!available)tag(root,x+111,y+9,76,30,"离线",AMBER,PANEL);
@@ -336,9 +348,18 @@ static void chart_icon(lv_obj_t *parent,int cx,int cy){
         box(o,9+i*12,36-heights[i],7,heights[i],GREEN,0,3,-1);
     }
 }
+static void input_icon(lv_obj_t *parent,int cx,int cy){
+    lv_obj_t *kbd=box(parent,cx-43,cy-19,60,40,PANEL,BLUE,7,-1);
+    lv_obj_set_style_border_width(kbd,2,0);
+    for(int r=0;r<2;r++)for(int c=0;c<5;c++)box(kbd,7+c*10,7+r*9,6,5,BLUE,0,2,-1);
+    box(kbd,13,26,32,5,BLUE,0,2,-1);
+    lv_obj_t *mouse=box(parent,cx+22,cy-23,24,44,PANEL,GREEN,12,-1);
+    lv_obj_set_style_border_width(mouse,2,0);
+    box(mouse,8,6,4,10,GREEN,0,2,-1);
+}
 static void tiles(void){
     open_menu(wide?94:132,wide?384:707);
-    const int pages[]={UART,NET,ISP,SSH,SERVER,PROTOCOL,FILES,RESOURCES,SETTINGS};
+    const int pages[]={UART,NET,ISP,SSH,SERVER,PROTOCOL,FILES,RESOURCES,HID_PAD,SETTINGS};
     for(int i=0;i<(int)(sizeof pages/sizeof pages[0]);i++){
         int id=pages[i],compact=i>=6;
         int w=wide?252:compact?144:223,h=wide?90:135;
@@ -347,6 +368,7 @@ static void tiles(void){
         lv_obj_t *tile=box(menu,x,y-menu_top,w,h,PANEL,EDGE,19,id);
         int cx=wide?59:w/2-1,cy=44;
         if(id==RESOURCES)chart_icon(tile,cx,cy);
+        else if(id==HID_PAD)input_icon(tile,cx,cy);
         else img(tile,id==ISP?&ico_flash:icons[id],cx-46,cy-29);
         span(tile,titles[id],(wide&&english())||(compact&&!wide)?24:29,WHITE,
              wide?108:5,w-7,wide?44:101,1);
@@ -448,6 +470,7 @@ static void dashboard(void){
 }
 #include "work.inc"
 #include "console.inc"
+#include "hid.inc"
 #include "net.inc"
 static void home(void){
     span(root,titles[0],english()?29:36,WHITE,18,wide?316:231,wide?44:86,0);
@@ -603,6 +626,7 @@ static void detail(void){
           page==ISP_CONFIRM?ISP:page==FLASH?flash_parent:page==BACKUP||page==RESTORE?FLASH:page==CONFIRM?CELL:page==CELL?NET:
           page==STORAGE?SETTINGS:page==SSH&&term_dialog?SSH:page==ERASE?STORAGE:page==OTG_STOP?OTG:page==ROTATION?(preview>=0?UNDO_ANGLE:SETTINGS):page==LOGS?SETTINGS:page==UPDATE?(*confirm_name?RESTORE:FLASH):page==HEX_SEND?UART:HOME);
     switch(page){
+    case HID_PAD:case HID_KEYS:input_page();break;
     case ROTATION:rotation_page();break;
     case UART:{
         int opened=*v[17]!=0;
@@ -636,7 +660,7 @@ static void detail(void){
         row(330,"电脑 IP",*v[PC_IP]?v[PC_IP]:"--",GREEN,-1);
         row(432,"开机自启",!strcmp(v[USB_MODE],"ncm")?"NCM":"RNDIS",BLUE,-1);
         if(page==OTG_STOP){
-            C(root,"关闭后将断开 USB 上的 SSH 和网页",20,AMBER,wide?400:240,wide?294:566);
+            C(root,"将断开 USB 网卡和虚拟键鼠",20,AMBER,wide?400:240,wide?294:566);
             C(root,"下次开机自动开启",20,WHITE,wide?400:240,wide?332:607);
             footer(0,2,"取消",OTG,0);
             footer(1,2,"确认关闭",on&&!busy?USB_OFF:-1,0);
@@ -949,7 +973,10 @@ void update_ui(void){
         if(tx_size<32)tx_hex[tx_size++]=digits[next-HEX_KEY];
         tx_hex[tx_size]=0;next=HEX_SEND;
     }
-    if(page==TARGET_EDIT||page==WIFI_ENTRY){
+    if((page==HID_PAD||page==HID_KEYS)&&next>=H_LEFT&&next<H_LIMIT){
+        hid_action(next,local_click);
+        next=page;
+    }else if(page==TARGET_EDIT||page==WIFI_ENTRY){
         next=editor_event(next);
         if(next!=page){
             explicit_bzero(editor,sizeof editor);
@@ -964,6 +991,9 @@ void update_ui(void){
         if(next==FILES)strcpy(workcmd,page==SHARE?"list":"home");
         else if(next==SERVER)strcpy(workcmd,"list");
         else workcmd[0]=0;
+    }
+    if((page==HID_PAD||page==HID_KEYS)&&page!=next){
+        hid_clear();finger.down=0;hid_feedback=0;
     }
     if(page==SSH&&next!=SSH){
         keyboard_close();term_keys=term_layer=term_ctrl=term_alt=term_shift=0;*typed=0;

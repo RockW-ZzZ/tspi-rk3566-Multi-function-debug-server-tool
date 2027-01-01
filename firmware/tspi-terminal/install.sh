@@ -6,6 +6,7 @@ W=${W:-$P/temp/tspi-terminal-2204-r1}
 cd "$W"
 [[ $(realpath .) == "$P"/temp/tspi-terminal-* && ! -L root && -e root/etc/nas-packages.tsv ]]
 export TMPDIR=$W/tmp
+W="$W" bash "$X/hid-module.sh"
 W="$W" bash "$X/isp-deps.sh"
 W="$W" bash "$X/desktop-deps.sh"
 W="$W" bash "$X/tailscale-deps.sh"
@@ -17,6 +18,7 @@ test ! -e root/etc/ssh/ssh_host_rsa_key
 test -d sdk/output/kernel-modules/lib/modules/6.1.141
 if [[ ! -e ./original-modules && -d root/usr/lib/modules/6.1.141 ]]; then mv root/usr/lib/modules/6.1.141 ./original-modules;fi
 cp -a sdk/output/kernel-modules/lib/modules/. root/usr/lib/modules/
+install -Dm644 hid-module/usb_f_hid.ko root/usr/lib/modules/6.1.141/extra/usb_f_hid.ko
 depmod -b "$PWD/root" 6.1.141
 install -dm755 root/usr/local/libexec/tspi
 install -m755 "$x"/linux/{hub,disk,otg,usbnet,control,share,backup,isp,upgrade,workbench,workfiles,usbdrive,engine,netcheck,wireless,tailnet}.py root/usr/local/libexec/tspi/

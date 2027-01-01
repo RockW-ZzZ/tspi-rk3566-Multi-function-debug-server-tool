@@ -8,6 +8,7 @@ User=tspi
 Group=tspi
 SupplementaryGroups=video input tspi-display
 ExecStart=/usr/local/libexec/tspi-panel
+ExecStopPost=-/usr/bin/python3 -B /usr/local/libexec/tspi/otg.py release
 Restart=on-failure
 RestartSec=10
 NoNewPrivileges=yes
