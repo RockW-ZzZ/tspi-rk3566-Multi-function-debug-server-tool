@@ -32,6 +32,9 @@ int main(void){
     if(tx_size!=32||!press(HEX_WRITE)||page!=UART||tx_size)return 5;
     if(strcmp(sent,"[\"hex\",\"0123456789ABCDEF0123456789ABCDEF\",\"ttyUSB0\"]\n"))return 6;
     draw_page(SSH);
+    if(!press(T_LARGE)||tty_zoom!=2||!press(T_LARGE)||tty_zoom!=3||press(T_LARGE))return 14;
+    if(!press(T_SMALL)||!press(T_SMALL)||!press(T_SMALL)||tty_zoom!=0||press(T_SMALL))return 15;
+    if(!press(T_LARGE)||tty_zoom!=1)return 16;
     if(!press(T_KEYS)||!term_keys||!press(T_SHIFT)||!press(T_CHAR+'A')||term_shift)return 7;
     if(!press(T_LAYER)||!press(611)||!press(T_LAYER)||!press(T_LAN)||term_dialog!=1)return 8;
     if(!press(SSH)||term_dialog||!press(T_KEYS)||term_keys)return 9;

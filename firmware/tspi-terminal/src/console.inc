@@ -53,6 +53,40 @@ static int physical_key(int code,int value){
 static void keyboard_close(void){}
 #endif
 static int term_keys,term_layer,term_shift,term_ctrl,term_alt,term_dialog;
+LV_FONT_DECLARE(font_term_14)
+LV_FONT_DECLARE(font_term_17)
+LV_FONT_DECLARE(font_term_20)
+LV_FONT_DECLARE(font_term_24)
+static const lv_font_t *const tty_fonts[]={&font_term_14,&font_term_17,&font_term_20,&font_term_24};
+static const int tty_px[]={14,17,20,24};
+static int tty_zoom=1;
+static const char *const tty_pref="/var/lib/tspi-panel/terminal-size";
+static void tty_load(void){
+    FILE *f=fopen(tty_pref,"r");if(!f)return;
+    int size=0;
+    if(fscanf(f,"%d",&size)==1)
+        for(int i=0;i<4;i++)if(size==tty_px[i])tty_zoom=i;
+    fclose(f);
+}
+static void tty_scale(int delta){
+    int target=tty_zoom+delta;
+    if(target<0||target>3)return;
+    tty_zoom=target;
+    if(!work_live)return;
+    char path[]="/var/lib/tspi-panel/.term-XXXXXX";
+    int fd=mkstemp(path);if(fd<0)return;
+    char value[8];int n=snprintf(value,sizeof value,"%d\n",tty_px[tty_zoom]);
+    int ok=write(fd,value,n)==n && fsync(fd)==0;
+    if(close(fd)||!ok||rename(path,tty_pref))unlink(path);
+}
+static void tty_header(void){
+    if(term_dialog)return;
+    int x=wide?618:302,y=wide?8:49;
+    char px[18];snprintf(px,sizeof px,wide?"%d px":"%d",tty_px[tty_zoom]);
+    R(root,px,20,BLUE,x-12,y+37);
+    button(x,y,78,74,"A-",tty_zoom>0?T_SMALL:-1,0);
+    button(x+90,y,78,74,"A+",tty_zoom<3?T_LARGE:-1,0);
+}
 static char typed[513];
 static const char *const special[]={
     "\033","\t","\177","\r","\033[A","\033[B","\033[C","\033[D",
@@ -121,11 +155,12 @@ static void key_grid(void){
 }
 static int terminal_action(int a){
     switch(a){
+    case T_SMALL:case T_LARGE:tty_scale(a==T_LARGE?1:-1);break;
     case T_KEYS:term_keys=!term_keys;break;
     case T_LAN:term_dialog=1;keyboard_close();break;
     case T_END:term_dialog=2;keyboard_close();break;
     case T_NEW:strcpy(typed,"new");term_dialog=0;break;
-    case T_CLOSE:strcpy(typed,"end");term_dialog=0;break;
+    case T_CLOSE:strcpy(typed,"end");term_dialog=term_keys=term_ctrl=term_alt=term_shift=term_layer=0;break;
     case T_SHIFT:term_layer=0;term_shift^=1;break;
     case T_CTRL:term_ctrl^=1;break;
     case T_ALT:term_alt^=1;break;
@@ -159,22 +194,26 @@ static void term_page(void){
         footer(0,2,"取消",SSH,1);footer(1,2,"结束会话",T_CLOSE,0);return;
     }
     if(term_keys&&wide)top=4;
-    int cols=(w-12)/8,rows=(base-top-3)/19;
+    else tty_header();
+    static lv_font_t font;
+    font=*tty_fonts[tty_zoom];font.fallback=&lv_font_simsun_16_cjk;
+    int cell=lv_font_get_glyph_width(&font,'M',0),pitch=font.line_height+1;
+    int cols=(w-12)/cell,rows=(base-top-3)/pitch;
     char req[580];snprintf(req,sizeof req,"term %d %d %s\n",cols,rows,*typed?typed:"-");
     work_read(req);*typed=0;
     int linked=!strcmp(lines[0],"ok"),live=linked&&atoi(lines[1]);
     lv_obj_t *p=box(root,x,top,w,base-top,0x030B13,EDGE,10,-1);
     if(!linked)C(p,"后台未连接",20,AMBER,w/2,(base-top)/2);
-    else{
+    else if(live){
         for(int j=0;j<rows;j++){
             lv_obj_t *l=lv_label_create(p);lv_obj_remove_style_all(l);
-            lv_obj_set_style_text_font(l,&lv_font_simsun_16_cjk,0);
+            lv_obj_set_style_text_font(l,&font,0);
             lv_obj_set_style_text_color(l,col(WHITE),0);
-            lv_obj_set_pos(l,5,1+19*j);
+            lv_obj_set_pos(l,5,1+pitch*j);
             lv_label_set_text(l,lines[5+j]);
         }
         int cy=atoi(lines[4]),cx=LV_MIN(cols-1,atoi(lines[3]));
-        if(live&&cy>=0&&cy<rows)box(p,5+8*cx,17+cy*19,8,2,GREEN,0,0,-1);
+        if(live&&cy>=0&&cy<rows)box(p,5+cell*cx,(cy+1)*pitch-2,cell,2,GREEN,0,0,-1);
     }
     if(term_keys)key_grid();
     footer(0,3,term_keys?"隐藏键盘":"屏幕键盘",T_KEYS,term_keys);

@@ -294,6 +294,7 @@ static void status(void){
     int x=wide?320:0,y=wide?20:0;
     L(root,available?v[0]:"--:--:--",24,WHITE,x+18,y+24);
     if(!available)tag(root,x+111,y+9,76,30,"离线",AMBER,PANEL);
+    if(page==SSH&&wide)return;
     img(root,&ico_eth,x+192,y+12);
     char spd[20];snprintf(spd,20,"%dM",atoi(v[2]));
     R(root,!atoi(v[24])?"断开":atoi(v[2])?spd:"在线",20,atoi(v[24])?WHITE:DIM,x+304,y+24);
@@ -831,7 +832,7 @@ static void language_page(void){
 }
 void ui_start(const char *path){
 #ifndef TSPI_UI_TEST
-    work_live=1;
+    work_live=1;tty_load();
 #endif
     lang_file=path;
     choosing_boot=!language_load(path);

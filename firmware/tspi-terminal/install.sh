@@ -29,6 +29,7 @@ install -m755 arm/tspi_ui root/usr/local/bin/tspi-ui
 aarch64-linux-gnu-strip root/usr/local/bin/tspi-ui
 install -dm755 root/usr/share/cockpit/tspi root/data
 install -m644 "$x"/web/* root/usr/share/cockpit/tspi/
+install -Dm644 "$x/licenses/DejaVu.txt" root/usr/share/doc/tspi/DejaVu.txt
 install -m644 "$x"/units/* root/etc/systemd/system/
 install -Dm600 "$x/linux/tspi-ec20.nmconnection" root/etc/NetworkManager/system-connections/tspi-ec20.nmconnection
 install -Dm644 "$x/../git-nas/web-lan.conf" root/etc/systemd/system/cockpit.socket.d/lan.conf

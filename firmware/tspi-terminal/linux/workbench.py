@@ -39,6 +39,8 @@ class Console:
         finally:
             with self.lock:
                 os.close(fd);self.fd=-1;self.pid=0
+                self.screen.reset()
+                self.stream=None
                 self.sequence+=1
             try:os.waitpid(pid,0)
             except ChildProcessError:pass
@@ -48,8 +50,15 @@ class Console:
             if self.screen is None or (data=='new' and self.fd<0):self.start(w,h)
             s=self.screen
             if data=='end' and self.pid:
+                try:
+                    fg=os.tcgetpgrp(self.fd)
+                    if fg>1 and fg!=self.pid:os.killpg(fg,signal.SIGHUP)
+                except OSError:pass
                 try:os.kill(self.pid,signal.SIGHUP)
                 except ProcessLookupError:pass
+                self.screen.reset()
+                return 'ok\n0\n0\n0\n-1'
+            if self.fd<0:return 'ok\n0\n0\n0\n-1'
             if self.fd>=0:
                 if (s.columns,s.lines)!=(w,h):
                     s.resize(lines=h,columns=w)

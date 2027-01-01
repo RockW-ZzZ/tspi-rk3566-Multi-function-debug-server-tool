@@ -1,7 +1,7 @@
 /* Local workbench protocol. Only opaque file handles and container IDs return to the service. */
 enum {F_TF=300,F_SYSTEM,F_HOME,F_UP,F_PREV,F_NEXT,F_PASTE,F_COPY,F_OPEN,F_ASK,F_REMOVE,F_CANCEL,
       F_ROW=320,D_NEXT=330,D_START,D_STOP,D_RESTART,D_LOGS,D_APPLY,D_CANCEL,D_REFRESH,
-      T_KEYS=350,T_LAN,T_NEW,T_END,T_SHIFT,T_CTRL,T_ALT,T_LAYER,T_FN,T_CLOSE,T_SCROLL,
+      T_KEYS=350,T_LAN,T_NEW,T_END,T_SHIFT,T_CTRL,T_ALT,T_LAYER,T_SMALL,T_CLOSE,T_LARGE,
       T_CHAR=400};
 static char workbuf[131073],*lines[136],*part[5][5],workcmd[620],selected_key[26],selected_name[1024];
 static int linecount,work_mode,work_selection,work_state;
