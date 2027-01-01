@@ -1,5 +1,7 @@
 #include "view.h"
 #include "rotation.h"
+#include "language.h"
+#include "mirror.h"
 #include <sys/mman.h>
 #include <time.h>
 #include <stdio.h>
@@ -22,6 +24,8 @@ static int test(int capture){
     lv_display_set_flush_cb(d,flush);lv_display_set_buffers(d,buf,NULL,sizeof buf,LV_DISPLAY_RENDER_MODE_FULL);
     rotation_init(d,NULL,NULL);
     update_ui();
+    for(int lang=0;lang<2;lang++){
+    language_set(lang);
     for(int angle=0;angle<360;angle+=90){
       rotation_set(angle);
       int width=lv_display_get_horizontal_resolution(d),height=lv_display_get_vertical_resolution(d);
@@ -39,14 +43,15 @@ static int test(int capture){
         }
         if(capture){
             char name[40];
-            if(angle)snprintf(name,sizeof name,"screen-%02d-%d.rgb",i,angle);
-            else snprintf(name,sizeof name,"screen-%02d.rgb",i);
+            if(angle)snprintf(name,sizeof name,"screen-%02d-%d%s.rgb",i,angle,lang?"-en":"");
+            else snprintf(name,sizeof name,"screen-%02d%s.rgb",i,lang?"-en":"");
             FILE *f=fopen(name,"wb");if(!f)return 14;
             for(int k=0;k<480*800;k++){uint32_t p=buf[k];fputc(p>>16,f);fputc(p>>8,f);fputc(p,f);}
             if(fclose(f))return 15;
         }
     }
-      printf("LVGL 9.0.0 / %d live screen layouts at %d degrees OK\n",COUNT,angle);
+      printf("LVGL 9.0.0 / %s / %d live screen layouts at %d degrees OK\n",lang?"en":"zh",COUNT,angle);
+    }
     }
     return 0;
 }
@@ -54,6 +59,7 @@ static uint8_t *fb;
 static size_t stride;
 static int bytes;
 static void panel_flush(lv_display_t *d,const lv_area_t *a,uint8_t *pixels){
+    mirror_flush(d,a,pixels,bytes);
     rotation_blit(fb,stride,a,pixels,bytes,rotation_angle());
     lv_display_flush_ready(d);
 }
@@ -83,13 +89,17 @@ int main(int argc,char **argv){
     lv_indev_set_display(dev,display);
     rotation_init(display,dev,"/var/lib/tspi-panel");
     lv_display_trigger_activity(display);
-    update_ui();uint32_t last=ms();
+    if(!mirror_init(display,"/run/tspi-panel/screen.sock"))perror("panel mirror");
+    ui_start(LANGUAGE_PATH);
+    lv_refr_now(display);
+    uint32_t last=ms();
     for(;;){
         lv_timer_handler();
         bool released=lv_indev_get_state(dev)==LV_INDEV_STATE_RELEASED;
         if(ui_due(ms()-last,released)){
-            update_ui();last=ms();
+            update_ui();lv_refr_now(display);last=ms();
         }
+        mirror_poll(display,released);
         usleep(8000);
     }
 }

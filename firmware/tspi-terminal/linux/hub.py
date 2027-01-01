@@ -75,7 +75,8 @@ def modem():
 def stats():
     mem={k:int(v) for k,v in re.findall(r'^(MemTotal|MemAvailable):\s*(\d+)',read('/proc/meminfo'),re.M)}
     disk=shutil.disk_usage('/')
-    return dict(clock=time.strftime('%H:%M'),date=time.strftime('%Y-%m-%d'),
+    return dict(language='en' if read('/run/tspi-panel/language')=='en' else 'zh',
+                clock=time.strftime('%H:%M'),date=time.strftime('%Y-%m-%d'),
                 synced=Path('/run/systemd/timesync/synchronized').exists(),uptime=int(float(read('/proc/uptime','0').split()[0])),
                 ram=mem.get('MemTotal',0)*1024,avail=mem.get('MemAvailable',0)*1024,
                 load=os.getloadavg()[0],root_free=disk.free,root_total=disk.total,

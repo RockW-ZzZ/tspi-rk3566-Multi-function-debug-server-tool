@@ -1,1 +1,1 @@
-{"version":1,"requires":{"cockpit":"215"},"menu":{"index":{"label":"调试工作台","order":4}}}
+{"version":1,"requires":{"cockpit":"215"},"menu":{"index":{"label":"调试工作台 / Workbench","order":4}}}

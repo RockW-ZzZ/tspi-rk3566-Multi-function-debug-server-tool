@@ -1,4 +1,5 @@
 #include "view.h"
+#include "language.h"
 #include "rotation.h"
 #include "resources.h"
 #include <stdio.h>
@@ -25,7 +26,7 @@ LV_FONT_DECLARE(font_36)
 #define MUTE 0x1C3046
 #define RED 0xFFA282
 #define col(v) lv_color_hex(v)
-static const char * const titles[]={"调试工作台","串口助手","网络测试","系统更新","远程终端","服务器","工业协议","文件管理","系统设置","TF 数据盘","EC20 蜂窝网络","确认拨号","OTG 虚拟网卡","关闭 OTG","格式化 TF 卡","系统日志","确认系统更新","网络共享","HEX 发送","屏幕旋转","系统资源"};
+static const char * const titles[]={"调试工作台","串口助手","网络测试","系统更新","远程终端","服务器","工业协议","文件管理","系统设置","TF 数据盘","EC20 蜂窝网络","确认拨号","OTG 虚拟网卡","关闭 OTG","格式化 TF 卡","系统日志","确认系统更新","网络共享","HEX 发送","屏幕旋转","系统资源","语言"};
 static const char digits[]="0123456789ABCDEF";
 static char tx_hex[33],tx_dev[32];
 static int tx_size;
@@ -45,7 +46,21 @@ static const lv_image_dsc_t * const icons[]={NULL,&ico_uart,&ico_net,&ico_flash,
 
 hit_t hit[24];int hits;
 static int page=HOME, pending=-1, return_page=HOME;
+static bool choosing_boot;
+static const char *lang_file;
+static int shown_countdown;
+static uint32_t boot_since;
+static int boot_left(void){
+    uint32_t ms=lv_tick_elaps(boot_since);
+    return ms>=10000?0:10-(int)(ms/1000);
+}
+static void scroll_tick(void);
 bool ui_due(uint32_t elapsed,bool released){
+    scroll_tick();
+    if(page==LANGUAGE && choosing_boot){
+        int left=boot_left();
+        return ui_pending() || !left || (released && left!=shown_countdown);
+    }
     if(ui_pending() || ui_preview_due(released))return true;
     if(!released)return false;
     if(page==HOME && lv_display_get_inactive_time(lv_display_get_default())>=60000){
@@ -57,7 +72,7 @@ bool ui_due(uint32_t elapsed,bool released){
 enum {PING_GW=100,CONNECT,DISCONNECT,OPEN,CLOSE,LOGGER,NEXT_PORT,NEXT_RATE,
       USB_OFF,USB_RNDIS,USB_NCM,MOUNT_CARD,FORMAT_CARD,VERIFY,APPLY,
       LOG_KERNEL,LOG_SERIAL,LOG_PAUSE,LOG_OLDER,LOG_NEWER,
-      HEX_CLEAR,HEX_BACK,HEX_WRITE,KEEP_ANGLE,UNDO_ANGLE,ANGLE_0,ANGLE_90,ANGLE_180,ANGLE_270,HEX_KEY=200};
+      HEX_CLEAR,HEX_BACK,HEX_WRITE,KEEP_ANGLE,UNDO_ANGLE,ANGLE_0,ANGLE_90,ANGLE_180,ANGLE_270,SET_ZH,SET_EN,HEX_KEY=200};
 enum {USB_STATE=32,USB_IP,PC_IP,USB_MODE,USB_ENABLED,SD_STATE,SD_DEV,SD_FS,SD_MB,
       SD_CID,SD_TOKEN,SD_MOUNT,SD_FORMAT,DATE_STR,SYNCED,VERSION,HASH,PORT_NAMES,FIELDS};
 static char port_names[16][32];
@@ -99,7 +114,8 @@ static void refresh(void){
     logon=atoi(v[21]);has=atoi(v[11]);online=atoi(v[12]);
     card=!strcmp(v[6],"mounted")?1:!strcmp(v[6],"readonly")?2:0;
 }
-static lv_obj_t *root;
+static lv_obj_t *root,*private_box;
+static lv_area_t private_area;
 static void clicked(lv_event_t *e){pending=(int)(intptr_t)lv_event_get_user_data(e);}
 
 static lv_obj_t *box(lv_obj_t *parent,int x,int y,int w,int h,int c,int edge,int radius,int next){
@@ -120,14 +136,68 @@ static void img(lv_obj_t *o,const lv_image_dsc_t *d,int x,int y){
     lv_obj_t *i=lv_image_create(o);lv_image_set_src(i,d);
     lv_obj_remove_flag(i,LV_OBJ_FLAG_CLICKABLE);lv_obj_set_pos(i,x,y);
 }
-static void text(lv_obj_t *o,const char *s,int sz,int color,int x,int cy,int align){
+/* All labels use a bounded viewport. Keep phase across periodic page rebuilds. */
+typedef struct {lv_obj_t *label;uint32_t start,key;int travel,position;} ticker_t;
+static ticker_t tickers[40];
+static int ticker_count;
+static uint32_t last_scroll;
+static int ticker_offset(int travel,uint32_t elapsed){
+    uint32_t run=(uint32_t)travel*25; /* 40 pixels/s with pauses at both ends */
+    uint32_t t=elapsed%(2*run+1800);
+    if(t<900)return 0;
+    t-=900;
+    if(t<run)return t/25;
+    t-=run;
+    if(t<900)return travel;
+    return travel-(int)((t-900)/25);
+}
+static void scroll_tick(void){
+    if(!ticker_count || lv_tick_elaps(last_scroll)<32)return;
+    last_scroll=lv_tick_get();
+    for(int i=0;i<ticker_count;i++){
+        ticker_t *t=&tickers[i];
+        int offset=ticker_offset(t->travel,lv_tick_elaps(t->start));
+        if(offset!=t->position){t->position=offset;lv_obj_set_x(t->label,-offset);}
+    }
+}
+static int text_width(const char *s,const lv_font_t *font){
+    return lv_text_get_width(s,(uint32_t)strlen(s),font,0);
+}
+static void span(lv_obj_t *o,const char *s,int sz,int color,int left,int right,int cy,int align){
     const lv_font_t *f=sz==36?&font_36:sz==29?&font_29:sz==24?&font_24:&font_20;
+    if(o!=private_box)s=tr(s);
+    int limit=right-left,w=text_width(s,f),x=left,y=cy-f->line_height/2;
+    if(limit<=0)return;
+    bool scroll=w>limit;
+    if(scroll){
+        lv_obj_t *clip=box(o,left,y,limit,f->line_height,BG,0,0,-1);
+        lv_obj_set_style_bg_opa(clip,LV_OPA_TRANSP,0);
+        o=clip;x=y=0;
+    }else x+=align==2?limit-w:align==1?(limit-w)/2:0;
     lv_obj_t *l=lv_label_create(o);lv_obj_remove_style_all(l);
     lv_obj_set_size(l,LV_SIZE_CONTENT,LV_SIZE_CONTENT);
     lv_obj_set_style_text_font(l,f,0);lv_obj_set_style_text_color(l,col(color),0);
     lv_label_set_text(l,s);lv_obj_remove_flag(l,LV_OBJ_FLAG_CLICKABLE);
-    int w=lv_text_get_width(s,(uint32_t)strlen(s),f,0);
-    lv_obj_set_pos(l,x-(align==2?w:align==1?w/2:0),cy-f->line_height/2);
+    if(scroll && ticker_count<(int)(sizeof tickers/sizeof tickers[0])){
+        ticker_t *t=&tickers[ticker_count++];
+        uint32_t key=(page+1)*1000003U+cy*1024+left;
+        for(const unsigned char *p=(const unsigned char*)s;*p;p++)key=key*33U+*p;
+        if(key!=t->key || t->travel!=w-limit)t->start=lv_tick_get();
+        t->label=l;t->key=key;t->travel=w-limit;
+        t->position=ticker_offset(t->travel,lv_tick_elaps(t->start));
+        x=-t->position;
+    }
+    lv_obj_set_pos(l,x,y);
+}
+static void text(lv_obj_t *o,const char *s,int sz,int color,int x,int cy,int align){
+    int width=o==root?(wide?800:480):lv_obj_get_style_width(o,LV_PART_MAIN);
+    int gap=o==root?14:6;
+    int left=align==0?x:gap,right=align==2?x:width-gap;
+    if(align==1){
+        int half=LV_MIN(x-left,right-x);
+        left=x-half;right=x+half;
+    }
+    span(o,s,sz,color,left,right,cy,align);
 }
 #define L(o,s,z,c,x,y) text(o,s,z,c,x,y,0)
 #define C(o,s,z,c,x,y) text(o,s,z,c,x,y,1)
@@ -137,7 +207,7 @@ static void tag(lv_obj_t *p,int x,int y,int w,int h,const char *s,int color,int 
 }
 static void title(const char *s,int back){
     lv_obj_t *b=box(root,12,wide?8:49,76,74,PANEL,EDGE,17,back);img(b,&ico_back,18,18);
-    L(root,s,wide?29:36,WHITE,106,wide?44:85);
+    span(root,s,wide?29:36,WHITE,106,wide?325:464,wide?44:85,0);
 }
 static void button(int x,int y,int w,int h,const char *s,int to,int primary){
     lv_obj_t *b=box(root,x,y,w,h,primary?GREEN:PANEL,primary?0:EDGE,18,to);
@@ -159,12 +229,9 @@ static void row(int y,const char *s,const char *value,int color,int to){
     }
     lv_obj_t *b=box(root,x,y,w,h,PANEL,EDGE,16,to);
     int end=w-(to<0?22:56);
-    L(b,s,24,WHITE,18,h/2-1);
-    int limit=end-32-lv_text_get_width(s,strlen(s),&font_24,0);
-    if(lv_text_get_width(value,strlen(value),&font_20,0)>limit){
-        lv_obj_t *clip=box(b,end-limit,4,limit,h-10,PANEL,0,0,-1);
-        R(clip,value,20,color,limit,h/2-5);
-    }else R(b,value,20,color,end,h/2-1);
+    int split=LV_MIN(end/2,18+text_width(tr(s),&font_24));
+    span(b,s,24,WHITE,18,split,h/2-1,0);
+    span(b,value,20,color,split+12,end,h/2-1,2);
     if(to>=0)img(b,&ico_next,w-45,h/2-14);
 }
 static void status(void){
@@ -206,7 +273,8 @@ static void tiles(void){
         int cx=wide?59:w/2-1,cy=44;
         if(id==RESOURCES)chart_icon(tile,cx,cy);
         else img(tile,icons[id],cx-46,cy-29);
-        C(tile,titles[id],compact&&!wide?24:29,WHITE,wide?176:cx,wide?44:101);
+        span(tile,titles[id],(wide&&english())||(compact&&!wide)?24:29,WHITE,
+             wide?108:5,w-7,wide?44:101,1);
     }
 }
 static void gauge(int x,int y,int w,int h,const char *label,int value,const char *note,int color){
@@ -241,8 +309,8 @@ static void usage_bar(lv_obj_t *p,int y,int w,const char *label,uint64_t used,
         if(ram)snprintf(value,sizeof value,"%u / %u MiB",(unsigned)(used>>20),(unsigned)(total>>20));
         else snprintf(value,sizeof value,"%.2f / %.2f GiB",used/1073741824.0,total/1073741824.0);
     }else if(!ram && !strcmp(label,"TF 卡"))strcpy(value,"未挂载");
-    L(p,label,20,WHITE,16,y);
-    R(p,value,20,DIM,w-90,y);
+    span(p,label,20,WHITE,16,96,y,0);
+    span(p,value,20,DIM,102,w-90,y,2);
     R(p,percent,20,total?color:DIM,w-18,y);
     box(p,16,y+21,w-34,9,EDGE,0,5,-1);
     int fill=(int)((w-34)*pc/100);
@@ -266,7 +334,7 @@ static void dashboard(void){
     int width=wide?800:480,height=wide?480:800;
     char s[64]="--";
     L(root,"系统资源",29,WHITE,wide?14:18,34);
-    tag(root,150,17,72,34,"实时",GREEN,TEAL);
+    tag(root,english()?183:150,17,72,34,"实时",GREEN,TEAL);
     R(root,*v[0]?v[0]:"--:--",29,WHITE,width-18,34);
     if(m.cpu_temp>=0)snprintf(s,sizeof s,"%d ℃",m.cpu_temp);
     gauge(wide?12:14,wide?68:72,wide?188:220,wide?196:214,"CPU",m.cpu,s,BLUE);
@@ -298,21 +366,21 @@ static void dashboard(void){
     lv_obj_add_event_cb(wake,wake_panel,LV_EVENT_PRESSED,(void*)(intptr_t)return_page);
 }
 static void home(void){
-    L(root,titles[0],36,WHITE,18,wide?44:86);
+    span(root,titles[0],english()?29:36,WHITE,18,wide?316:231,wide?44:86,0);
     int on=atoi(v[USB_ENABLED]);
     lv_obj_t *u=box(root,wide?12:243,wide?392:51,wide?308:225,wide?76:73,on?TEAL:PANEL,on?0x185550:EDGE,16,OTG);
     L(u,"OTG",20,on?GREEN:DIM,15,20);
-    R(u,usb_state(),20,*v[PC_IP]?GREEN:DIM,wide?289:207,20);
+    span(u,usb_state(),20,*v[PC_IP]?GREEN:DIM,72,wide?289:207,20,2);
     L(u,*v[USB_IP]?v[USB_IP]:"USB Ethernet",20,WHITE,15,50);
     img(u,&ico_next,wide?268:186,36);
     tiles();
     lv_obj_t *b=box(root,wide?332:12,wide?392:715,456,wide?76:75,card==1?TEAL:0x30251E,card==1?0x104144:0x65402F,16,STORAGE);
-    img(b,&ico_sd,15,17);L(b,"TF 数据盘",24,WHITE,59,36);
+    img(b,&ico_sd,15,17);span(b,"TF 数据盘",24,WHITE,59,166,36,0);
     char size[28];snprintf(size,sizeof size,"%.1f GiB",atoi(v[9])/1024.0);
-    C(b,card?size:"--",24,WHITE,250,36);
+    span(b,card?size:"--",24,WHITE,168,302,36,1);
     int color=card==1?GREEN:AMBER;
-    box(b,332,30,12,12,color,0,6,-1);
-    R(b,card==1?"已挂载":card==2?"只读":"未挂载",24,color,435,36);
+    box(b,english()?305:332,30,12,12,color,0,6,-1);
+    span(b,card==1?"已挂载":card==2?"只读":"未挂载",english()?20:24,color,english()?321:348,443,36,2);
 }
 static void logs(void){
     if(!paused){
@@ -356,7 +424,7 @@ static void logs(void){
         C(root,paused?"已暂停":"实时",24,paused?AMBER:GREEN,99,309);
         C(root,pos,20,DIM,99,349);
     }else{
-        char label[80];snprintf(label,sizeof label,"%s    %s",paused?"已暂停":"实时",pos);
+        char label[80];snprintf(label,sizeof label,"%s    %s",tr(paused?"已暂停":"实时"),pos);
         C(root,label,20,paused?AMBER:DIM,240,660);
     }
     footer(0,3,"上一页",log_count-log_offset>count?LOG_OLDER:-1,0);
@@ -371,7 +439,7 @@ static void hex_page(void){
     const char *name=v[17];
     for(int i=0;i<ndev;i++)if(!strcmp(name,devs[i]))name=port_names[i];
     lv_obj_t *q=box(root,wide?12:14,wide?94:133,wide?382:452,wide?159:136,0x0B1724,EDGE,16,-1);
-    L(q,*name?name:"串口未打开",20,*name?GREEN:AMBER,16,25);
+    span(q,*name?name:"串口未打开",20,*name?GREEN:AMBER,16,wide?243:307,25,0);
     snprintf(s,sizeof s,"%d / 16 B",tx_size/2);R(q,s,20,DIM,wide?363:434,25);
     if(!tx_size)L(q,"输入十六进制数据",24,DIM,16,83);
     for(int line=0;line<2;line++){
@@ -414,13 +482,13 @@ static void rotation_page(void){
         box(p,px[i]-3,py[i]-3,6,6,color,0,3,-1);
         snprintf(label,sizeof label,"%d°",i*90);
         L(b,label,29,color,94,h/2-1);
-        L(b,i%2?"横屏":"竖屏",24,color,wide?194:207,h/2-1);
+        span(b,i%2?"横屏":"竖屏",english()?20:24,color,wide?177:207,w-105,h/2-1,0);
         if(active)R(b,trying?"预览":"当前",20,GREEN,w-22,h/2-1);
         else if(!trying)img(b,&ico_next,w-45,h/2-14);
     }
     if(trying){
         shown_seconds=seconds_left();
-        snprintf(label,sizeof label,"%d 秒后恢复 %d°",shown_seconds,preview);
+        snprintf(label,sizeof label,tr("%d 秒后恢复 %d°"),shown_seconds,preview);
         C(root,label,24,AMBER,wide?400:240,wide?351:624);
         footer(0,2,"取消",UNDO_ANGLE,0);
         footer(1,2,"保留方向",KEEP_ANGLE,1);
@@ -449,7 +517,7 @@ static void detail(void){
         row(234,"波特率",a,WHITE,opened?-1:NEXT_RATE);
         lv_obj_t *q=box(root,wide?406:14,wide?94:333,wide?382:452,wide?260:215,0x0B1724,EDGE,18,-1);
         snprintf(b,sizeof b,"RX %d B    TX %d B",atoi(v[19]),atoi(v[20]));L(q,b,20,BLUE,17,29);
-        for(int i=0;i<5;i++){snprintf(c,26,"%.24s",v[i+27]);L(q,c,20,WHITE,18,(wide?78:64)+(wide?37:31)*i);}
+        for(int i=0;i<5;i++)L(q,v[i+27],20,WHITE,18,(wide?78:64)+(wide?37:31)*i);
         button(wide?12:14,wide?274:559,wide?185:220,wide?80:88,"HEX 发送",HEX_SEND,opened);
         button(wide?209:246,wide?274:559,wide?185:220,wide?80:88,"日志监控",LOG_SERIAL,0);
         footer(0,2,logon?"停止记录":"记录到 TF",opened&&(logon||atoi(v[10]))?LOGGER:-1,0);
@@ -513,7 +581,7 @@ static void detail(void){
           "一键挂载后，开机自动挂载";
         if(logon)message="格式化前请先停止记录";
         if(*hint||*v[23])message=*hint?hint:v[23];
-        C(root,strlen(message)>58?"请在网页查看详情":message,20,*hint||*v[23]?AMBER:DIM,wide?400:240,wide?286:548);
+        C(root,message,20,*hint||*v[23]?AMBER:DIM,wide?400:240,wide?286:548);
         int mount=atoi(v[SD_MOUNT])&&!busy&&!card;
         button(wide?12:14,wide?309:585,wide?382:220,wide?74:88,card?"已挂载":"一键挂载",mount?MOUNT_CARD:-1,mount);
         lv_obj_t *f=box(root,wide?406:246,wide?309:585,wide?382:220,wide?74:88,PANEL,can_format?RED:EDGE,18,can_format?ERASE:-1);
@@ -536,7 +604,8 @@ static void detail(void){
         row(346,"用户名","nas",WHITE,-1);
         lv_obj_t *q=box(root,wide?406:14,wide?94:448,wide?382:452,125,TEAL,0x185550,16,-1);
         L(q,"共享密码",20,DIM,18,27);
-        C(q,*secret?secret:"等待共享服务",24,GREEN,wide?190:225,77);
+        private_box=q;
+        C(q,*secret?secret:tr("等待共享服务"),24,GREEN,wide?190:225,77);
         explicit_bzero(secret,sizeof secret);
         C(root,card?"在 Windows 文件管理器输入路径":"请先挂载 TF 卡",20,card?WHITE:AMBER,wide?597:240,wide?266:609);
         C(root,"45 秒后自动返回",20,DIM,wide?597:240,wide?311:654);
@@ -567,10 +636,13 @@ static void detail(void){
         row(448,"系统盘可用",b,WHITE,-1);
         row(550,"数据盘",state,card==1?GREEN:AMBER,STORAGE);
         if(page==SETTINGS){
-            snprintf(c,sizeof c,"%d°  %s",rotation_angle(),wide?"横屏":"竖屏");
+            snprintf(c,sizeof c,"%d°  %s",rotation_angle(),tr(wide?"横屏":"竖屏"));
             row(581,"屏幕旋转",c,BLUE,ROTATION);
         }
-        footer(0,2,"网页终端",SSH,0);footer(1,2,"系统日志",LOGS,1);break;
+        if(page==SETTINGS){
+            footer(0,3,"网页终端",SSH,0);footer(1,3,"语言",LANGUAGE,0);footer(2,3,"系统日志",LOGS,1);
+        }else{footer(0,2,"网页终端",SSH,0);footer(1,2,"系统日志",LOGS,1);}
+        break;
     case LOGS:logs();break;
     case FLASH:case UPDATE:{
         int ready=card&&!busy&&!logon&&strlen(v[HASH])==64;
@@ -592,7 +664,7 @@ static void detail(void){
             footer(0,1,"取消",FLASH,1);
             button(wide?406:14,wide?306:589,wide?382:452,wide?76:88,"确认重启更新",ready&&!strcmp(confirmed,v[HASH])?APPLY:-1,0);
         }
-        if(page==FLASH)C(root,*hint?hint:strlen(v[23])<55?v[23]:"请在网页查看详情",20,AMBER,wide?400:240,wide?352:636);break;}
+        if(page==FLASH)C(root,*hint?hint:v[23],20,AMBER,wide?400:240,wide?352:636);break;}
     case SSH:case PROTOCOL:
         C(root,page==SSH?"局域网网页终端":"Modbus RTU",29,WHITE,wide?400:240,wide?141:242);
         C(root,page==SSH?"使用电脑浏览器访问":"请在网页串口页发送十六进制帧",20,AMBER,wide?400:240,wide?199:314);
@@ -604,28 +676,104 @@ static void detail(void){
     if(page==UART||page==CELL||page==CONFIRM||page==NET||page==OTG){
         const char *msg=*hint?hint:v[23];
         if(page==OTG&&!*hint&&strncmp(msg,"OTG",3)&&strcmp(v[5],"otg"))msg="";
-        if(strlen(msg)>54)msg="请在网页查看详情";
         if(page==UART&&!*msg)msg=logon?"日志写入中":atoi(v[10])?"日志已停止":"数据盘不可写";
         C(root,available?msg:"后台未连接",20,AMBER,wide?400:240,wide?373:page==NET?665:page==UART?670:652);
     }
 }
+static void language_page(void){
+    int center=wide?400:240,top=wide?41:104;
+    if(!choosing_boot){
+        lv_obj_t *b=box(root,14,wide?13:20,76,74,PANEL,EDGE,17,SETTINGS);
+        img(b,&ico_back,18,18);
+    }
+    C(root,"TAISHAN PI   /   RK3566",20,GREEN,center,top);
+    C(root,"选择语言   /   Language",36,WHITE,center,top+63);
+    for(int i=0;i<2;i++){
+        int w=wide?332:412,h=wide?146:144;
+        int x=wide?56+i*356:34, y=wide?178:270+i*166;
+        bool selected=english()==i;
+        lv_obj_t *b=box(root,x,y,w,h,selected?TEAL:PANEL,selected?GREEN:EDGE,22,i?SET_EN:SET_ZH);
+        tag(b,22,22,62,34,i?"EN":"ZH",i?BLUE:GREEN,BG);
+        L(b,i?"English":"简体中文",36,WHITE,24,97);
+        img(b,&ico_next,w-56,60);
+    }
+    if(choosing_boot){
+        shown_countdown=boot_left();
+        int y=wide?375:663, width=wide?490:392;
+        char line[96];
+        snprintf(line,sizeof line,"%d 秒后进入中文   /   Chinese in %d s",shown_countdown,shown_countdown);
+        C(root,line,20,DIM,center,y);
+        box(root,center-width/2,y+37,width,6,EDGE,0,3,-1);
+        if(shown_countdown)box(root,center-width/2,y+37,width*shown_countdown/10,6,GREEN,0,3,-1);
+    }
+}
+void ui_start(const char *path){
+    lang_file=path;
+    choosing_boot=!language_load(path);
+    if(choosing_boot){
+        boot_since=lv_tick_get();
+        draw_page(LANGUAGE);
+    }else update_ui();
+}
+
+/* Opaque layout revision. Polling and moving labels never invalidate a tap. */
+static uint64_t revision;
+static int old_page=-1,old_angle=-1,old_hits;
+static hit_t old_layout[24];
+static void track_layout(void){
+    bool changed=old_page!=page || old_angle!=rotation_angle() || old_hits!=hits;
+    for(int i=0;i<hits;i++){
+        hit_t a=hit[i],b=old_layout[i];
+        if(a.x!=b.x||a.y!=b.y||a.w!=b.w||a.h!=b.h||a.next!=b.next)changed=true;
+        old_layout[i]=a;
+    }
+    if(!revision)revision=((uint64_t)lv_tick_get()<<24) | ((unsigned)getpid()&0xffffff);
+    if(changed)revision++;
+    old_page=page;old_angle=rotation_angle();old_hits=hits;
+}
+uint64_t ui_token(void){return revision;}
+bool ui_mask(int x,int y){
+    return private_box && x>=private_area.x1 && x<=private_area.x2 && y>=private_area.y1 && y<=private_area.y2;
+}
 void draw_page(int id){
+    if(page!=id)memset(tickers,0,sizeof tickers);
+    ticker_count=0;private_box=NULL;
     page=id;pending=-1;hits=row_index=0;
     wide=lv_display_get_horizontal_resolution(lv_display_get_default())==800;
     root=lv_screen_active();lv_obj_clean(root);
     lv_obj_remove_style_all(root);lv_obj_remove_flag(root,LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_style_bg_color(root,col(BG),0);
     lv_obj_set_style_bg_opa(root,255,0);
-    if(id==RESOURCES)dashboard();
+    if(id==LANGUAGE)language_page();
+    else if(id==RESOURCES)dashboard();
     else {
         status();
         if(id==HOME)home();else detail();
     }
     lv_obj_update_layout(root);
+    if(private_box){
+        lv_obj_get_coords(private_box,&private_area);
+        private_area.y1+=44; /* Leave only the heading in the remote view. */
+    }
+    track_layout();
 }
 void update_ui(void){
     int next=pending>=0?pending:page;
     command[0]=hint[0]=0;
+    if(page==LANGUAGE){
+        if(choosing_boot && !boot_left()){
+            next=SET_ZH;
+            for(lv_indev_t *d=lv_indev_get_next(NULL);d;d=lv_indev_get_next(d))
+                if(lv_indev_get_state(d)==LV_INDEV_STATE_PRESSED)lv_indev_wait_release(d);
+        }
+        if(next==SET_ZH || next==SET_EN){
+            language_set(next==SET_EN);
+            if(!language_save(lang_file))fputs("Cannot save session language\n",stderr);
+            next=choosing_boot?HOME:SETTINGS;
+            choosing_boot=false;
+        }
+    }
+    if(next==LANGUAGE){draw_page(LANGUAGE);return;}
     if(preview>=0){
         if(!seconds_left())next=UNDO_ANGLE;
         if(next==KEEP_ANGLE || next==UNDO_ANGLE){
