@@ -22,6 +22,23 @@
 
 修改界面字段时同步维护 `hub.panel`、`view.c` 和 `tests/test.py` 的字段数量与顺序。新增汉字后用 `tools/fonts.py`、Noto Sans SC 可变字体、fontTools 和 lv_font_conv 重新生成字形，再执行[构建与测试](BUILD.md)。修改芯片识别时核对真实 VID/PID、产品名及驱动，保留原设备路径和蜂窝串口排除规则。
 
+## 中英文及网页屏幕
+
+面板和网页共用 `web/en.json`。新增文字同步维护中文原文、英文译文和字库，修改词表后重新编译触屏。普通文字走 `text()`，同一行有多个元素时用 `span()` 指定左右边界。滚动按像素宽度决定，首尾各停留约 0.9 秒。切换语言时无需重启服务。
+
+`tspi-panel.service` 在 `/run/tspi-panel` 创建权限为 0750 的运行目录。语言文件仅在本次开机有效，服务重启时保留。屏幕画面在物理旋转前从 LVGL 逻辑画面获取，遮挡共享密码区域后，经本地 `screen.sock` 交给 `tspi-ctl screen`。浏览器用已登录的 Cockpit 会话按需取帧，点击事件携带画面对应的布局编号。页面、触摸目标或角度发生变化时拒绝旧点击。没有增加网络监听端口。
+
+从旧版升级到此版本时备份并逐项比对以下 10 个文件，保持已有的系统所有者和权限。触屏、后台及 CLI 为可执行文件。先停串口记录并确认没有进行中的设备任务，安装后执行 `sudo systemctl daemon-reload` 和 `sudo systemctl restart tspi-core tspi-panel`。重新登录 Cockpit，核对网页四个页签与语言。需要回退时恢复该组文件并移除仅本次新增的文件。
+
+| 源码或产物 | 实板位置 |
+| --- | --- |
+| ARM64 `tspi_ui`、`linux/tspi-ctl` | `/usr/local/bin/tspi-ui`、`/usr/local/bin/tspi-ctl` |
+| `linux/hub.py` | `/usr/local/libexec/tspi/hub.py` |
+| `units/tspi-panel.service` | `/etc/systemd/system/tspi-panel.service` |
+| `web/` 的 `app.js`、`index.html`、`style.css`、`screen.js`、`en.json`、`manifest.json` | `/usr/share/cockpit/tspi/` |
+
+遇到无法连接时检查面板是否运行、当前登录账号是否属于 `tspi` 组，以及 `/run/tspi-panel/screen.sock` 的属主和权限。不要给网页进程直接访问帧缓冲、输入设备或共享密码文件的权限。
+
 ## 触屏单独更新与恢复
 
 已有 R1.2 的板子可以只更新面板。将 ARM64 构建得到的 `tspi_ui` 和同一版本的 `units/tspi-panel.service` 放到板端同一临时目录。先核对目标机、程序架构和摘要，在该目录执行以下命令。更新只短暂重启触屏，保留原有 SSH 和设备后台。

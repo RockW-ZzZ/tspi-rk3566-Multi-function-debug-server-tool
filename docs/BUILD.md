@@ -11,12 +11,13 @@ set -euo pipefail
 export P=$PWD X=$PWD/firmware/tspi-terminal
 python3 -B "$X/tests/test.py" -v
 node --check "$X/web/app.js"
+node --check "$X/web/screen.js"
 cmake -S "$X" -B "$X/build/host" -DCMAKE_BUILD_TYPE=Release
 cmake --build "$X/build/host" -j4
 ctest --test-dir "$X/build/host" --output-on-failure
 ```
 
-主机上的四个 CTest 用例覆盖页面布局、HEX 键盘、旋转与屏保交互、资源采样。旋转测试通过本地事件文件模拟触摸，无需访问实际设备。用 `tspi_ui --render` 在当前目录输出四个方向的 21 页 RGB888 帧，建议先切换到空临时目录，预留约 100 MB。文件名无角度后缀时为 0°，90° 和 270° 按 800 × 480 读取，其余按 480 × 800 读取。截图为转正后的逻辑画面，实际帧缓冲始终为 480 × 800。不要提交包含现场凭据、网络标识和日志的截图。
+构建时通过 `tools/compile_language.py` 把 `web/en.json` 编译为 `english.inc`，网页读取同一份词表。主机上的六个 CTest 用例覆盖页面布局、双语文案、HEX 键盘、旋转与屏保、语言选择与屏幕镜像、资源采样。旋转测试通过本地事件文件模拟触摸，无需访问实际设备。用 `tspi_ui --render` 在当前目录输出两种语言、四个方向的 22 页 RGB888 帧，共 176 张，建议先切换到空临时目录，预留至少 200 MiB。英文版文件名以 `-en.rgb` 结尾。文件名无角度后缀时为 0°，90° 和 270° 按 800 × 480 读取，其余按 480 × 800 读取。截图为转正后的逻辑画面，实际帧缓冲始终为 480 × 800。不要提交包含现场凭据、网络标识和日志的截图。
 
 只更新已安装 R1.2 的触屏程序时，可参考[面板维护](MAINTENANCE.md)，无需重装系统。原归档镜像及其签名清单保持不变。
 

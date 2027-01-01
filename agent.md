@@ -21,8 +21,9 @@
 | 本地对象 | 用途 |
 | --- | --- |
 | `release/R1.2/` 和 `output/R1.2/` | 原 R1.2 归档和还原目录，整包摘要以 `e308473d` 开头，未含旋转和屏保 |
-| `output/R1.2-UI-8bd0f10/` | 新候选整包，摘要以 `e8f213ac` 开头。已模拟验证，尚未整机刷入 |
-| 测试板 | 上次通过 SSH 单独更新了面板程序和服务文件。下次连接时重新核对，不能凭版本号推断整包来源 |
+| `output/R1.2-UI-8bd0f10/` | 旋转与屏保候选整包，摘要以 `e8f213ac` 开头。已模拟验证，尚未整机刷入 |
+| `output/R1.2-UI-e96c93f/` | 双语、资源屏保、旋转和网页屏幕候选整包，摘要以 `4ccbbf0d` 开头。尚未整机刷入 |
+| 测试板 | 上次通过 SSH 更新了面板、服务文件、后台程序、CLI 和网页。下次连接时重新核对，不能凭版本号推断整包来源 |
 
 上述目录被 Git 忽略，新克隆没有固件。摘要前缀仅帮助识别，正式校验使用完整 SHA-256 和配套的签名清单。
 
@@ -36,6 +37,8 @@
 | 屏幕和触控 | `linux/tspi-panel` 寻找帧缓冲和输入设备，`src/main.c` 驱动刷新，`src/rotation.c` 旋转像素与坐标 | `units/tspi-panel.service`、`tests/rotation.c`，同时验证 16 位和 32 位帧缓冲、行跨度、局部刷新 |
 | 资源屏保 | `src/resources.c` 采样，`src/view.c` 负责空闲计时、显示和唤醒 | `tests/resources.c` 和 `tests/rotation.c`，检查 GPU 节点缺失、网卡热插拔、计数器重置、TF 缺卡 |
 | 串口、HEX 和日志 | `linux/hub.py` 管理端口、芯片名、收发与日志，`src/view.c` 处理键盘 | `web/app.js`、`tests/keypad.c`、`tests/test.py`，保持设备路径和显示名称分离，避免占用蜂窝模块串口 |
+| 双语与滚动 | `web/en.json`、`tools/compile_language.py`、`src/language.c`、`src/view.c` 的 `span()` | `tests/language.py` 校验中英文覆盖，`tests/display.c` 检查倒计时、滚动及输入 |
+| 网页屏幕 | `src/mirror.c`、`linux/tspi-ctl screen`、`web/screen.js` | 验证缩放、旋转、过期点击、暂停、断连、屏保唤醒和密码遮挡。仅经 Cockpit 登录会话和本地套接字访问 |
 | 网页与后台 | `web/`、`linux/tspi-ctl`、`linux/hub.py`、`units/tspi-core.service` | 网页通过 Cockpit 已认证会话调用 CLI。面板退出后后台仍须可用 |
 | OTG、联网和校时 | `linux/otg.py`、`usbnet.py`、`05-tspi-otg.*`、`tspi-cell`、`80-tspi-time.conf` | RNDIS/NCM、DHCP、SSH、联网时间同步及断网恢复。EC20 默认不拨号 |
 | TF 卡、共享与更新 | `linux/disk.py`、`share.py`、`control.py`、`upgrade.py`、`recovery-*` | `units/`、`install.sh`、`recovery-overlay.sh`、`pack.sh`。后端、菜单、签名校验及 recovery 读取位置应一致 |
@@ -43,6 +46,7 @@
 ## 修改时保留的行为
 
 - **界面**　物理屏幕为 480 × 800。0° 和 180° 用竖屏，90° 和 270° 用 800 × 480 横屏。触摸目标至少 72 × 72 像素，不能重叠或越界。切换后预览 15 秒，确认才写入 `/var/lib/tspi-panel/rotation`。取消、超时或写入失败应恢复原方向。
+- **语言**　开机 10 秒未选进入中文，设置页手动切换不超时。语言写入 `/run/tspi-panel/language`，确认的方向单独保存在持久目录。新增文案同步英文词表和字库，数字、原始数据与命令保留原文。为相邻控件分配明确的文字宽度，长文本滚动不应被周期刷新反复重置。
 - **屏保**　首页的系统资源位于系统设置左侧。仅首页无操作 60 秒自动进入，资源页约每秒更新一次。首次触摸任意位置只返回上一页，吞掉本次按压直到松手。CPU 和网速基于相邻采样差值。GPU 读数缺失时显示 `--`，真实的 0% 仍要显示。
 - **通信**　面板和 CLI 连接 `/run/tspi/core.sock`。普通请求用单行 JSON 数组，`panel` 响应按行定位，当前为 50 个字段。修改字段时同步更新 `linux/hub.py` 的 `panel()`、`src/view.c` 的索引与 `FIELDS`、`tests/test.py` 的 `test_panel`。涉及公共状态时核对网页。特权操作走 `control.py` 的固定指令，保持参数校验。
 - **串口**　屏幕默认 HEX，接受 0–9 和 A–F，每次 1–16 字节。空输入、奇数位、关闭或更换端口后禁止错误发送。内核消息和外接 USB-UART 采集的 DEBUG 输出要明确区分。
@@ -59,14 +63,15 @@ set -euo pipefail
 export P="$PWD" X="$PWD/firmware/tspi-terminal"
 python3 -B "$X/tests/test.py" -v
 node --check "$X/web/app.js"
+node --check "$X/web/screen.js"
 cmake -S "$X" -B "$X/build/host" -DCMAKE_BUILD_TYPE=Release
 cmake --build "$X/build/host" -j4
 ctest --test-dir "$X/build/host" --output-on-failure
 ```
 
-- 当前基线为 13 个 Python 测试和 4 个 CTest 用例。新增功能同时增加正常、异常和返回路径的测试。依赖缺失或跳过的测试要单列。
+- 当前基线为 13 个 Python 测试和 6 个 CTest 用例。新增功能同时增加正常、异常和返回路径的测试。依赖缺失或跳过的测试要单列。
 - 改动文字时检查 `tools/fonts.py` 的字符收集范围。使用 Noto Sans SC 可变字体、fontTools 和 lv_font_conv 重新生成 `src/font_*.c`。图标由 `tools/icons.cjs` 生成，在 `firmware/tspi-terminal` 运行。不要直接手改生成的字模或像素数组。
-- 改 UI 后在空临时目录渲染。当前 21 页 × 4 方向共 84 个 RGB888 文件，约 97 MB。无角度后缀为 0°，另外三个方向有角度后缀。至少查看受影响页面的横竖屏、长文本、断网、无卡及禁用状态。触摸区域测试不能发现所有文字截断。
+- 改 UI 后在空临时目录渲染。当前 22 页 × 4 方向 × 2 种语言共 176 个 RGB888 文件，约 194 MiB，英文文件名追加 `-en`。无角度后缀为 0°，另外三个方向有角度后缀。至少查看受影响页面的横竖屏、长文本、断网、无卡及禁用状态。触摸区域测试不能发现所有文字截断。
 
 ```bash
 mkdir -p "$P/temp"
@@ -78,7 +83,7 @@ find "$frames" -maxdepth 1 -name 'screen-*.rgb' | wc -l
 ### 实板和整包
 
 1. 设备操作以用户授权的目标和范围为准。只改文档无需接板。只打包时不要刷机、重启实板或写 TF 卡。涉及格式化、写入 eMMC、断开唯一管理链路等操作时，先核实目标介质、授权和恢复方式。
-2. 实板检查可从 `cat /etc/tspi-release`、`systemctl is-active tspi-core tspi-panel` 和 `findmnt /data` 开始。默认 OTG 板端为 `192.168.7.2`，电脑端为 `192.168.7.1`。现场地址以实际租约为准。单独更新面板时按[维护说明](docs/MAINTENANCE.md)备份并成对更新 `tspi-ui` 和 `tspi-panel.service`，保留回退路径。
+2. 实板检查可从 `cat /etc/tspi-release`、`systemctl is-active tspi-core tspi-panel` 和 `findmnt /data` 开始。默认 OTG 板端为 `192.168.7.2`，电脑端为 `192.168.7.1`。现场地址以实际租约为准。更新网页屏幕功能需要同步 10 个文件，清单见维护说明。单独更新面板时按[维护说明](docs/MAINTENANCE.md)备份并成对更新 `tspi-ui` 和 `tspi-panel.service`，保留回退路径。
 3. 完整构建按[构建说明](docs/BUILD.md)设置 `TSPI_RESOURCES`、`W`、`SDK` 和 `TSPI_SIGNING_KEY`。在独立工作区按顺序运行 `board.sh`、`prepare.sh`、`compile.sh`、`install.sh`、隔离的 `tests/check.sh` 和 `pack.sh`。首次执行 `board.sh` 会清理内核和 U-Boot，务必使用 SDK 副本。禁止把现场设备的根文件系统作为发布模板。
 4. 核对打包清单和 `transfer.sha256`，运行 `python3 -B "$X/linux/upgrade.py" verify "$W/dist-r1.2"`。解包比对镜像内的程序、服务及分区，检查触屏服务自启。模拟 recovery 用普通临时文件做写入目标。传回本地后再次校验整包及签名清单。
 5. 新候选包按版本和提交分目录存入被忽略的 `output/`。不要覆盖原归档。`tools/recover.py` 对应原 R1.2 的 11 个分卷。更新归档时同步维护还原参数和说明，并在空目录做还原比对。实板及 Windows OTG 直连验证后，按用户指示处理归档和发布。
