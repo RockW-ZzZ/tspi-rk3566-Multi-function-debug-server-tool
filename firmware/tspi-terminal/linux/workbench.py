@@ -4,6 +4,19 @@ import os,sys,re,socket,struct,threading,time,fcntl,termios,pty,select,signal,pw
 import pyte
 from workfiles import Browser,clean,code
 
+def resize_grid(screen,w,h):
+    # pyte clips from the top on shrink. Consume blank rows below the prompt first.
+    if h<screen.lines:
+        start=max(0,screen.cursor.y+1-h)
+        old=screen.cursor.y
+        visible=[screen.buffer[i] for i in range(start,start+h)]
+        screen.resize(lines=h)
+        screen.buffer.clear()
+        screen.buffer.update(enumerate(visible))
+        screen.cursor.y=old-start
+    screen.resize(lines=h,columns=w)
+    screen.cursor.x=min(screen.cursor.x,w-1)
+
 class Console:
     def __init__(self):
         self.fd=-1
@@ -61,7 +74,7 @@ class Console:
             if self.fd<0:return 'ok\n0\n0\n0\n-1'
             if self.fd>=0:
                 if (s.columns,s.lines)!=(w,h):
-                    s.resize(lines=h,columns=w)
+                    resize_grid(s,w,h)
                     fcntl.ioctl(self.fd,termios.TIOCSWINSZ,struct.pack('HHHH',h,w,0,0))
                     self.sequence+=1
                 if data not in ('-','new','end'):

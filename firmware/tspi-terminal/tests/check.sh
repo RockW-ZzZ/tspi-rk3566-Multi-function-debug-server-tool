@@ -23,6 +23,22 @@ pid=$!
 trap 'kill "$pid" 2>/dev/null || :; wait "$pid" || :' EXIT
 for i in {1..40};do [ -S root/run/tspi/core.sock ] && break;sleep .2;done
 ctl(){ chroot --userspec=nas --groups=999 root /usr/local/bin/tspi-ctl "$@"; }
+chroot --userspec=tspi:tspi root /usr/bin/python3 -B - <<'PY'
+import sys,pyte
+sys.path.insert(0,'/usr/local/libexec/tspi')
+from workbench import resize_grid
+s=pyte.Screen(80,20)
+stream=pyte.Stream(s)
+stream.feed('first\r\nsecond\r\n$ ')
+resize_grid(s,54,6)
+assert s.cursor.y==2 and s.display[0].startswith('first')
+stream.feed('a\r\nb\r\nc\r\nd\r\ne')
+resize_grid(s,54,5)
+assert s.cursor.y==4 and s.display[4].startswith('e')
+resize_grid(s,90,19)
+assert s.display[4].startswith('e')
+print('Terminal resizing OK')
+PY
 ctl status >logs/server-before.json
 chroot --userspec=tspi:tspi root /bin/sh -c 'cd /tmp && /usr/local/bin/tspi-ui --render'
 mkdir -p frames
