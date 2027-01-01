@@ -55,6 +55,7 @@
 | 网页屏幕 | `src/mirror.c`、`linux/tspi-ctl screen`、`web/screen.js` | 验证缩放、旋转、过期点击、暂停、断连、屏保唤醒和密码遮挡。仅经 Cockpit 登录会话和本地套接字访问 |
 | 网页与后台 | `web/`、`linux/tspi-ctl`、`linux/hub.py`、`units/tspi-core.service` | 网页通过 Cockpit 已认证会话调用 CLI。面板退出后后台仍须可用 |
 | OTG、联网和校时 | `linux/otg.py`、`usbnet.py`、`05-tspi-otg.*`、`tspi-cell`、`80-tspi-time.conf` | RNDIS/NCM、DHCP、SSH、联网时间同步及断网恢复。EC20 默认不拨号 |
+| USB 存储 | `linux/90-tspi-usb.rules`、`units/tspi-usb@.service`、`linux/usbdrive.py`、`linux/workfiles.py`、`src/work.inc` | 仅匹配 USB 块设备。保留挂载身份复核、旧句柄失效、只读提示和卸载确认。USB 分区与 eMMC、TF 卡和网络共享文件夹同栏，按卷标、设备型号、分区名依次取名，容量独立一行。检查长卷标滚动、竖屏横滑、横屏竖滑及 Web 滚轮。同步 `install.sh`、`pack.sh` 和测试 |
 | TF 卡、共享与更新 | `linux/disk.py`、`share.py`、`control.py`、`backup.py`、`upgrade.py`、`recovery-*` | `units/`、`install.sh`、`recovery-overlay.sh`、`pack.sh`。后端、菜单、签名校验及 recovery 读取位置应一致 |
 
 ## 修改时保留的行为
@@ -96,7 +97,7 @@ cmake --build "$X/build/host" -j4
 ctest --test-dir "$X/build/host" --output-on-failure
 ```
 
-- 当前基线为 35 个 Python 测试和 6 个 CTest 用例。新增功能同时增加正常、异常和返回路径的测试。依赖缺失或跳过的测试要单列。
+- 当前基线为 39 个 Python 测试和 6 个 CTest 用例。新增功能同时增加正常、异常和返回路径的测试。依赖缺失或跳过的测试要单列。
 - 改动文字时检查 `tools/fonts.py` 的字符收集范围。使用 Noto Sans SC 可变字体、fontTools 和 lv_font_conv 重新生成 `src/font_*.c`。图标由 `tools/icons.cjs` 生成，在 `firmware/tspi-terminal` 运行。不要直接手改生成的字模或像素数组。
 - 改 UI 后在空临时目录渲染。当前 33 页 × 4 方向 × 2 种语言 × 3 种配色共 792 个 RGB888 文件，约 870 MiB，英文文件名追加 `-en`，米白和粉色再追加 `-ivory` 或 `-pink`。无角度后缀为 0°，另外三个方向有角度后缀。至少查看受影响页面的横竖屏、长文本、断网、无卡及禁用状态。触摸区域测试不能发现所有文字截断。
 

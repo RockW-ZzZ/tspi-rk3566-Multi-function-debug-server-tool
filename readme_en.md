@@ -25,11 +25,13 @@ Browse by [touchscreen menu](#touchscreen-menu) or [Web tab](#web-features).
 | 4 · Terminal | Local Bash with USB and on-screen keyboards. Choose 14, 17, 20 or 24 px. Ending a session clears its output. The LAN button shows SSH and browser access details. | Soft keyboard, resizing and exit tested. A physical keyboard is pending. |
 | 5 · Docker | Inspect containers, read logs, start, stop or restart them. The Web console gives administrators access to the local Engine API. | Verified on the board and in Edge. |
 | 6 · Protocols | Guidance for sending Modbus RTU frames manually through Serial. | Automatic polling and decoding are pending. |
-| 7 · Files | Use large eMMC and TF card buttons or open Shared folder. Copy and paste across volumes, confirm deletions and see permission errors. Existing names cannot be overwritten. | Tested on both volumes. |
+| 7 · Files | USB flash drives and external disks mount automatically when supported. Select eMMC, TF, a USB partition or Shared folder in the same strip. Each USB button shows a scrolling name and fixed capacity. Copy, paste, confirm deletion and eject partitions. | FAT32 flash drive tested on hardware. External hard disk testing is pending. |
 | 8 · Resources | CPU and GPU utilization, SoC and GPU temperatures refreshed every second to one decimal place, GPU frequency, memory, eMMC, TF, live network rates and uptime. Opens after 60 idle seconds on Home. Touch anywhere to return. | Idle entry tested on hardware. Return gesture tested in simulation. |
 | 9 · Settings | Local time with seconds, automatic and manual time sync, three themes, four orientations, language, TF mounting and formatting, system logs, firmware updates, manual backups and restore. | Theme persistence, sync, an earlier R1.2 TF installation and a system backup were tested. A full restore is pending. |
 
 Choose English within ten seconds at boot or use Settings → Language. The default is Chinese. Long labels scroll automatically. Menu cards keep their size and scroll vertically when needed. The Home OTG and TF cards open adapter details and the card directory.
+
+**USB storage.** Plug the drive into a USB host port. In Files, swipe the top strip horizontally in portrait or the left column vertically in landscape. Tap a volume to browse it. At its root, tap Eject and confirm. Unmount each partition before unplugging the drive. FAT, exFAT and ext4 use available write permissions. NTFS is read-only. The Windows share and system updates still use the TF card.
 
 ### Web features
 
@@ -80,7 +82,8 @@ Boot language selection → Workbench
 ├── Docker → containers / logs / actions
 ├── Protocols → manual Modbus RTU
 ├── Files
-│   ├── eMMC / TF card → browse / copy / paste / delete
+│   ├── eMMC / TF card / USB volume → browse / copy / paste / delete
+│   ├── USB volume root → Eject → confirm
 │   └── Shared folder → view credentials and return to the same directory
 ├── Resources → tap to return
 └── Settings
@@ -103,7 +106,9 @@ flowchart TB
     hub --> ports["Serial / ISP / logs / EC20 / networking tests"]
     ui --> work["tspi-work · nas"]
     work --> console["Bash / PTY / pyte"]
-    work --> files["eMMC and TF"]
+    work --> files["eMMC, TF and USB storage"]
+    udev["USB hotplug"] --> usb["tspi-usb@ per volume"]
+    usb --> files
     ui --> network["tspi-network.socket"]
     web -->|administrator| network
     network --> wifi["NetworkManager"]

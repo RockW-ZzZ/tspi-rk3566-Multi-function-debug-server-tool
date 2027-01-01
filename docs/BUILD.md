@@ -41,6 +41,7 @@ ctest --test-dir "$X/build/host" --output-on-failure
 
 - `terminal.config` 内建 `CONFIG_TUN=y`。重建 boot 后核对 FIT 的设备树、资源和内核，`pack.sh` 检查 TUN、RNDIS 和 NCM。单独安装用户态程序无法给旧内核增加 TUN。
 - `tailscale-deps.sh` 从[官方 Jammy 仓库](https://pkgs.tailscale.com/stable/#ubuntu-jammy)安装 ARM64 1.106.6，校验固定 SHA-256。更新依赖时先用官方签名密钥验证 InRelease 和 Packages 索引，再核对包摘要。模板禁止携带 `tailscaled.state`，服务默认禁用。
+- USB 存储依赖 `CONFIG_USB_STORAGE`、`CONFIG_USB_UAS`、`CONFIG_BLK_DEV_SD`、对应文件系统驱动和系统自带的 udev、blkid、mount。`install.sh` 安装 `linux/90-tspi-usb.rules`、`units/tspi-usb@.service` 和 `linux/usbdrive.py`，热插拔按分区启动实例。`pack.sh` 从 rootfs 回读核对上述文件。
 - `install.sh` 安装网络本地套接字和管理程序。`tests/check.sh` 检查 python3-dbus、curl、ping、resolvectl、iperf3、Tailscale 及 systemd 单元。无线依赖 NetworkManager。测速域名固定在 `linux/netcheck.py`，需与两端菜单及测试同步。
 
 ## 完整镜像

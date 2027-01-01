@@ -29,9 +29,11 @@
 | 4 · 终端 | 本地 Bash、USB 键盘、屏幕键盘、14 / 17 / 20 / 24 四档字号、结束会话清屏。右下角「局域网」显示 SSH 与网页地址 | 实板验证屏幕键盘、字号和清屏。USB 实物键盘待测 |
 | 5 · Docker | 触屏查看容器状态、日志、启停和重启。网页管理员可直接调用本机 Docker Engine API | 实板测试容器生命周期，Edge 测试管理员接口 |
 | 6 · 工业协议 | 提供通过串口发送 Modbus RTU 帧的提示 | 尚无自动轮询或协议解析 |
-| 7 · 文件管理 | 用独立大按键切换 eMMC 和 TF 卡，打开网络共享文件夹。支持跨盘复制粘贴、删除确认、重名保护和权限提醒 | 实测跨盘复制、删除及权限提醒 |
+| 7 · 文件管理 | 插入 U 盘或 USB 移动硬盘后自动尝试挂载。eMMC、TF、USB 分区和网络共享文件夹同栏，显示盘名和容量，长名称自动滚动。支持跨盘复制粘贴、删除确认、权限提醒和 USB 卸载 | FAT32 U 盘实测自动挂载、浏览和卸载。移动硬盘实物待测 |
 | 8 · 系统资源 | CPU 与 GPU 占用率、SoC 与 GPU 实时温度（每秒刷新，显示至 0.1 ℃）、GPU 频率、内存、eMMC、TF、实时网速和开机时长。首页无操作 60 秒进入，触摸返回 | 实测闲置进入，模拟触摸返回 |
 | 9 · 系统设置 | 本地时间到秒，自动与手动校时，深色、米白和粉色，四向旋转，语言切换，TF 挂载和格式化，系统日志，固件更新，手动备份和恢复 | 实测切换配色与启动恢复、校时、早期 R1.2 TF 写入及系统备份。未执行真实回退 |
+
+**外接存储**　把 U 盘或移动硬盘接到 USB HOST。打开「文件管理」，竖屏左右滑动顶部按钮栏，横屏上下滑动左栏。点击盘名直接浏览，在分区根目录点「卸载」并确认。多分区盘请逐个卸载后再拔出。Windows 共享与系统更新仍使用 TF 卡。详见[文件管理](docs/USAGE.md#文件管理)。
 
 **网络测试方法**　「网络 → Ping / 延迟」可切换网关、谷歌、百度、阿里云和 GitHub。点「输入 IP / 域名」弹出键盘。每次发 5 包，显示最小、平均、最大延迟、波动与丢包。测试优先选用有线接口，未接网线时使用已连接的 Wi-Fi。点「网络测速 → 测速服务器」切换 Cloudflare、上海电信、昆山杜克大学、南京航空航天大学。局域网可指定同网段 iperf3 服务器。
 
@@ -94,7 +96,8 @@
 ├── Docker（容器切换、状态、日志、启动、停止、重启）
 ├── 工业协议（Modbus RTU 手工发帧提示）
 ├── 文件管理
-│   ├── eMMC / TF 卡 → 浏览、复制、粘贴和确认删除
+│   ├── eMMC / TF 卡 / USB 分区 → 浏览、复制、粘贴和确认删除
+│   ├── USB 分区根目录 → 卸载 → 确认
 │   └── 网络共享文件夹 → 查看凭据后返回原目录
 ├── 系统资源（也可由首页闲置 60 秒进入，触摸任意位置返回）
 ├── 系统设置
@@ -131,7 +134,9 @@ flowchart TB
     core --> tests["netcheck.py · Ping / curl / iperf3"]
     ui --> work["tspi-work · nas 用户"]
     work --> tty["PTY / Bash / pyte"]
-    work --> fs["eMMC 和 TF 文件管理"]
+    work --> fs["eMMC、TF 和 USB 文件管理"]
+    udev["USB 存储热插拔"] --> usb["tspi-usb@ · 每个分区独立挂载"]
+    usb --> fs
     work -->|容器操作| ctl["tspi-control · 按需启动"]
     core --> ctl
     core --> ports["USB 串口、烧录、日志、EC20"]
@@ -154,7 +159,7 @@ flowchart TB
 | --- | --- | --- |
 | 触屏 | `tspi-panel` 使用 `tspi` 账号访问帧缓冲和输入设备，负责旋转、双语、屏保和网页镜像 | `src/view.c`、`work.inc`、`console.inc`、`mirror.c` |
 | 调试后台 | `tspi-core` 管理串口、外接芯片烧录、设备状态和日志 | `linux/hub.py`、`isp.py`、`tspi-ctl` |
-| 文件与终端 | `tspi-work.socket` 按需启动普通用户服务，用 Linux 权限控制文件读写。终端运行交互式 Bash | `linux/workbench.py`、`workfiles.py` |
+| 文件与终端 | `tspi-work.socket` 按需启动普通用户服务，用 Linux 权限控制文件读写。终端运行交互式 Bash | `linux/workbench.py`、`workfiles.py`、`usbdrive.py` |
 | 系统操作 | `tspi-control.socket` 按请求启动特权服务。校验参数后处理挂载、校时、容器、固件等操作 | `linux/control.py`、`disk.py`、`backup.py`、`upgrade.py` |
 | Web 工作台 | Cockpit 负责登录、管理员认证和网页终端。自定义工作台提供七个页签 | `web/index.html`、`app.js`、`network.js`、`screen.js`、`engine.js` |
 | 容器 | Docker Engine、containerd、runc，开机启动。触屏控制现有容器，网页提供管理员 API | `desktop-deps.sh`、`linux/engine.py` |

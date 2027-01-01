@@ -26,6 +26,8 @@
 
 - 板端 `tspi-work.socket` 通过 `/run/tspi-work.sock` 按需启动 `tspi-work.service`。服务以 `nas` 运行，核对对端身份，只接收本地面板用户 `tspi` 的请求。排查时看 `systemctl status tspi-work.socket`、`journalctl -b -u tspi-work`。重启此服务会中断终端和复制任务。
 - `src/console.inc` 仅在终端前台读 USB 键盘，退出时释放设备。字号存在 `/var/lib/tspi-panel/terminal-size`。修改字体或窗口后检查 PTY 的 `stty size`、软键盘避让、Ctrl+C、会话结束和重建。清屏不清理 Bash 的历史文件。
+- USB 存储由 `90-tspi-usb.rules` 触发 `tspi-usb@.service`，绑定对应的 systemd 设备单元。`linux/usbdrive.py` 核对 USB 总线、设备号和内核磁盘序列号，跳过已有挂载和堆叠设备。挂载点为 `/run/tspi-usb/<设备名>-<DISKSEQ>`。卷标只用于显示。浏览时核对挂载 ID，重新插入后旧句柄自动失效。
+- 排查时先执行 `lsblk -o NAME,TRAN,SIZE,FSTYPE,MOUNTPOINTS`，再按实际分区查看 `journalctl -b -u tspi-usb@sda1.service`。更新规则和单元后执行 `sudo systemctl daemon-reload` 与 `sudo udevadm control --reload-rules`。新规则在下次插入时生效。手动卸载使用正常 `umount`，设备忙时不强制卸载。
 - `linux/workfiles.py` 按目录句柄浏览，复制和删除依赖已列出的条目标识。拒绝符号链接跳转、同名覆盖与跨挂载点递归。目录确认时计算内容元数据摘要，执行前再核对。大目录删除并非原子操作，先备份重要文件，勿在共享端同时改写。
 - `linux/engine.py` 有两个调用入口。触屏由 `control.py` 校验容器 ID 和操作名。网页由 `web/engine.js` 通过 Cockpit 管理员会话直接向本机 Docker Engine API 发起请求。不可把套接字权限授给匿名用户。可用 `sudo docker info`、`systemctl status docker containerd` 排查。浏览器提示 Not permitted 时检查 Cockpit 是否已切到管理员权限。
 - 系统包含 Ubuntu 的 docker.io、containerd、runc、python3-pyte。当前内核未启用 NF_TABLES，构建和这次实板部署均使用 legacy 版 iptables 及 ip6tables。升级内核后应重新核验容器网络、转发和服务绑定。
