@@ -1,148 +1,221 @@
 # 泰山派 RK3566 多功能调试工具
 
+简体中文 · [English](readme_en.md)
+
 > [!WARNING]
 > **目前所有版本均为 UI 测试版本，不具备完整功能。** 包括 R1.1、R1.2 及当前主分支。部分页面用于验证交互，部分操作仅通过模拟测试。请勿将测试版用于生产或依赖它保存唯一一份数据。
 
 **本项目完全使用 GPT 模型维护。** 代码、测试和文档的维护流程见 [AI 维护指南](agent.md)。本项目的原创内容采用 [MITNC-1.0](#项目许可)。
 
-用立创泰山派 1M、3.1 英寸 MIPI 触屏和 4G-USB HUB 扩展板搭建便携调试终端。可以在板上查看串口和系统日志，用一根 Type-C 数据线连接 Windows，也可以从电脑管理 TF 卡中的调试文件。
+用立创泰山派 1M、3.1 英寸 MIPI 触屏和 4G-USB HUB 扩展板搭建便携调试终端。板端提供串口调试、烧录、本地终端、文件管理和 Docker。电脑通过 OTG 或局域网连接，可查看并操作实际屏幕，也可在浏览器中管理容器。
 
 **当前开发基线**　R1.2 · Ubuntu Server 22.04.5 ARM64 · Linux 6.1.141 · LVGL 9.0.0
 
 **验证硬件**　RK3566 · 2 GB 内存 · 16 GB eMMC · 256 GB exFAT TF 卡 · 480 × 800 触屏
 
-[功能清单](#功能清单) · [UI 页面结构](#ui-页面结构) · [上手使用](#上手使用) · [外壳渲染图](#外壳渲染图) · [物料清单](BOM.md) · [仓库目录结构](#仓库目录结构) · [验证记录](docs/VALIDATION.md)
-
-## UI 渲染图
-
-<table>
-<tr><th>首页</th><th>系统资源屏保</th><th>系统设置</th><th>屏幕旋转</th></tr>
-<tr>
-<td><img src="docs/images/home.png" width="210" alt="竖屏首页，系统资源位于系统设置左侧"></td>
-<td><img src="docs/images/resources.png" width="210" alt="CPU、GPU、内存、系统盘、TF 卡、实时网速和开机时长"></td>
-<td><img src="docs/images/time.png" width="210" alt="系统设置中的校时、磁盘和屏幕旋转"></td>
-<td><img src="docs/images/rotation.png" width="210" alt="四种屏幕方向"></td>
-</tr>
-</table>
-
-<table>
-<tr><th>横屏首页</th><th>横屏资源监控</th></tr>
-<tr>
-<td><img src="docs/images/home-landscape.png" width="430" alt="800 × 480 横屏九宫格首页"></td>
-<td><img src="docs/images/resources-landscape.png" width="430" alt="横屏双栏资源页"></td>
-</tr>
-</table>
-
-<table>
-<tr><th>OTG 直连</th><th>HEX 发送</th><th>系统日志</th><th>TF 数据盘</th></tr>
-<tr>
-<td><img src="docs/images/otg.png" width="210" alt="OTG 网卡与 SSH 地址"></td>
-<td><img src="docs/images/hex.png" width="210" alt="十六进制触屏键盘"></td>
-<td><img src="docs/images/logs.png" width="210" alt="内核日志和 DEBUG 串口切换"></td>
-<td><img src="docs/images/storage.png" width="210" alt="TF 卡挂载与共享入口"></td>
-</tr>
-</table>
-
-横屏首页和资源页取自实板，横屏图已转正。其他页面由同一套 LVGL 界面渲染，日志使用模拟环境数据。网络地址、资源占用和可用操作随设备状态变化。
-
-<table>
-<tr><th>串口烧录</th><th>固件更新</th><th>手动备份</th><th>恢复固件</th></tr>
-<tr>
-<td><img src="docs/images/isp.png" width="210" alt="选择 ESP32-S3、CH584M 或 CH585 和串口"></td>
-<td><img src="docs/images/update.png" width="210" alt="从 img-update 目录校验整包"></td>
-<td><img src="docs/images/manual-backup.png" width="210" alt="仅系统和含用户数据两种手动备份"></td>
-<td><img src="docs/images/restore.png" width="210" alt="从本机 TF 备份恢复"></td>
-</tr>
-</table>
-
-首页的「串口烧录」用于外接芯片。升级泰山派请打开「系统设置」，向上滑到「固件更新」。卡片保持现有尺寸，超出一屏的菜单可上下滑动，网页镜像可用滚轮。
-
-### 开机语言与网页操作
-
-<table>
-<tr><th>实板语言选择</th><th>Windows Edge 中的实时屏幕</th></tr>
-<tr>
-<td><img src="docs/images/language.png" width="430" alt="开机时显示简体中文和 English 两个选项，倒计时 10 秒"></td>
-<td><a href="docs/images/screen-en.png"><img src="docs/images/screen-en.png" width="430" alt="英文网页工作台通过 Cockpit 查看和点击泰山派实板画面"></a></td>
-</tr>
-</table>
-
-每次开机可选「简体中文」或「English」，**10 秒未选自动进入中文**。也可在「系统设置 → 语言」随时切换。超出可用宽度的文字会在原位置往返滚动。
-
-登录网页工作台，打开「屏幕 / Screen」即可查看并点击实板画面。画面会随设备旋转，点击会操作真实设备。Samba 密码只在本机显示。[操作说明](docs/USAGE.md) · [中文网页实测图](docs/images/screen-zh.png)
+[固件账号与密码](#固件账号与密码) · [Web 管理](#web-管理) · [系统软件组成结构](#系统软件组成结构) · [功能清单](#功能清单) · [UI 页面结构](#ui-页面结构) · [上手使用](#上手使用) · [外壳渲染图](#外壳渲染图) · [物料清单](BOM.md) · [仓库目录结构](#仓库目录结构) · [验证记录](docs/VALIDATION.md)
 
 ## 功能清单
 
-下表列出当前代码提供的操作及验证范围。**已实测**仅表示对应操作在列出的硬件上通过，不代表整项功能已经验收。详见[功能说明](docs/FEATURES.md)和[实板记录](docs/VALIDATION.md)。
+以下九组与[首页](#ui-渲染图)顺序一致。所有版本均为 UI 测试版，具体条件见[功能说明](docs/FEATURES.md)和[验证记录](docs/VALIDATION.md)。
 
-| 功能 | 当前可以做什么 | 验证范围及限制 |
+| 首页菜单 | 功能与入口 | 验证范围 |
 | --- | --- | --- |
-| 中英文界面 | 开机选择语言，设置中随时切换。触屏与工作台共用词条，长文本按像素宽度滚动 | 两种语言各测 26 页 × 4 个方向，倒计时和滚动通过自动化测试 |
-| 网页屏幕 | 通过 Cockpit 查看、点击、暂停和恢复实板画面，按缩放比例映射坐标 | Windows Edge 经 OTG 实测，屏幕页需触屏服务运行。停止预览不影响设备 |
-| 屏幕旋转 | 选择 0°、90°、180°、270°，切换布局和触摸坐标。预览 15 秒，确认后记住方向 | 实板显示与模拟触摸已测，四向手指操作待复核 |
-| 系统资源屏保 | CPU 和 GPU 使用率、芯片温度、GPU 频率、内存、系统盘、TF 卡、上下行网速和开机时长 | 实板已测首页闲置 60 秒进入。触摸返回通过模拟输入测试 |
-| 串口助手 | 识别端口及芯片，选择波特率，按 8N1 收发，显示 RX/TX 计数，记录到 TF 卡 | 伪终端已测，CH343、FT232 等实物识别及收发待测 |
-| HEX 键盘 | 触屏输入 0–9、A–F，支持清空、退格，单次发送 1–16 字节。网页可切换文本和 HEX | 键盘与端口绑定已测，奇数位不能发送 |
-| 系统日志 | 查看内核消息或已打开串口的数据，暂停、翻页、继续 | 内核日志已实测。原始 DEBUG 输出需要外接 USB-UART，不能追溯接入前的字节 |
-| OTG 虚拟网卡 | RNDIS / NCM、DHCP、板端和电脑地址、手动关闭、开机恢复 | Windows 两种模式及 SSH 已实测，关闭会断开本链路 |
-| 网络测试与校时 | 查看有线地址、速率和网关，测有线网关延迟。用命令行配置 Wi-Fi，联网自动校时，也可在系统设置或网页手动校时。当地时间显示到秒，OTG 登录时同步电脑时区 | 实测 Wi-Fi 重连、自动校时及触屏和网页手动校时。有线网口出现初始化超时，待排查 |
-| EC20 蜂窝网络 | 模块和信号检测、确认拨号、断开、网页流量计数 | 默认不拨号。需模块、SIM 和 APN，实物待测 |
-| TF 数据盘 | 单卷 exFAT、FAT 或 ext4 一键挂载，绑定后开机挂载，可确认格式化为 exFAT | 实卡挂载及重启已测。格式化只在模拟卡测试，会清空目标卷 |
-| 网络共享 | 在屏幕查看独立 Samba 密码和访问路径，Windows 读写已挂载的 TF 卡 | 实板 SMB 读写已测。密码页 45 秒后自动离开 |
-| 串口烧录 | ESP32-S3、CH584M、CH585 单独选型，经 USB 串口检查目标并写入、校验 | 已通过模拟测试，三种目标板均待实刷 |
-| 固件更新 | 从 TF 卡根目录 `img-update` 校验签名整包，进入 recovery 更新泰山派 | 已实测写入和读回，会覆盖系统盘。具体版本见[验证记录](docs/VALIDATION.md) |
-| 手动备份与恢复 | 可选「仅系统」或「含用户数据」，空间不足时弹窗终止。本机校验后可恢复 | **无自动备份，文件不加密**。仅系统备份与校验已实测，回退写入仅模拟验证 |
-| 远程终端与服务器 | SSH、Cockpit 网页终端、服务和日志入口，查看运行时间与磁盘，启停触屏服务和切换自启 | SSH 与 Cockpit 连通性已测，完整网页登录及管理流程待测 |
-| 文件管理 | 触屏管理 TF 数据盘，网页只读预览指定目录，文件传输走 SMB | 网页每个目录最多列出 50 个常规文件 |
-| 工业协议 | 提供 Modbus RTU 操作提示，可用网页串口发送手工构造的完整帧 | 尚无自动组帧、CRC 计算和协议解析 |
+| 1 · 串口助手 | 以 `usb0 CH343` 等名称选择端口，切换波特率，收发 HEX，写入 TF 日志。屏幕键盘提供 0–9、A–F、退格和清空 | 虚拟串口和键盘测试通过。多种实物转换器待测 |
+| 2 · 网络 | 以太网、Wi-Fi 扫描与连接、OTG、EC20、网络共享文件夹（Samba）、Tailscale、Ping / 延迟、公网及局域网测速 | Wi-Fi、Windows OTG 直连及四个公网节点已实测。网口初始化异常、EC20 拨号和跨网通信待验证 |
+| 3 · 串口烧录 | 选择 ESP32-S3、CH584M 或 CH585，读取 TF 上的镜像后确认烧录。后两者共用协议，分别选型 | 协议模拟通过，实物写入待测 |
+| 4 · 终端 | 本地 Bash、USB 键盘、屏幕键盘、14 / 17 / 20 / 24 四档字号、结束会话清屏。右下角「局域网」显示 SSH 与网页地址 | 实板验证屏幕键盘、字号和清屏。USB 实物键盘待测 |
+| 5 · Docker | 触屏查看容器状态、日志、启停和重启。网页管理员可直接调用本机 Docker Engine API | 实板测试容器生命周期，Edge 测试管理员接口 |
+| 6 · 工业协议 | 提供通过串口发送 Modbus RTU 帧的提示 | 尚无自动轮询或协议解析 |
+| 7 · 文件管理 | 用独立大按键切换 eMMC 和 TF 卡，打开网络共享文件夹。支持跨盘复制粘贴、删除确认、重名保护和权限提醒 | 实测跨盘复制、删除及权限提醒 |
+| 8 · 系统资源 | CPU、GPU、温度、频率、内存、eMMC、TF、实时上下行网速和开机时长。首页无操作 60 秒进入，触摸返回 | 实测闲置进入，模拟触摸返回 |
+| 9 · 系统设置 | 本地时间到秒，自动与手动校时，深色、米白和粉色，四向旋转，语言切换，TF 挂载和格式化，系统日志，固件更新，手动备份和恢复 | 实测切换配色与启动恢复、校时、早期 R1.2 TF 写入及系统备份。未执行真实回退 |
+
+**网络测试方法**　「网络 → Ping / 延迟」可切换网关、谷歌、百度、阿里云和 GitHub。点「输入 IP / 域名」弹出键盘。每次发 5 包，显示最小、平均、最大延迟、波动与丢包。测试优先选用有线接口，未接网线时使用已连接的 Wi-Fi。点「网络测速 → 测速服务器」切换 Cloudflare、上海电信、昆山杜克大学、南京航空航天大学。局域网可指定同网段 iperf3 服务器。
+
+**快捷入口**　开机 10 秒内选择中文或英文，超时默认中文。首页 OTG 地址卡片直达网卡设置，TF 卡片直达文件目录。菜单尺寸固定，超出一屏可上下滚动，长文本自动横向滚动。
+
+## UI 渲染图
+
+以下为 ARM64 触屏程序在离线环境渲染的首页菜单，按深色、米白和粉色排列。米白与粉色使用黑字。
+
+<table>
+<tr><th>竖屏 · 深色</th><th>竖屏 · 米白</th><th>竖屏 · 粉色</th></tr>
+<tr><td><img src="docs/images/home.png" width="245" alt="竖屏 · 深色"></td><td><img src="docs/images/home-ivory.png" width="245" alt="竖屏 · 米白"></td><td><img src="docs/images/home-pink.png" width="245" alt="竖屏 · 粉色"></td></tr>
+</table>
+
+<table>
+<tr><th>横屏 · 深色</th><th>横屏 · 米白</th><th>横屏 · 粉色</th></tr>
+<tr><td><img src="docs/images/home-landscape.png" width="312" alt="横屏 · 深色"></td><td><img src="docs/images/home-landscape-ivory.png" width="312" alt="横屏 · 米白"></td><td><img src="docs/images/home-landscape-pink.png" width="312" alt="横屏 · 粉色"></td></tr>
+</table>
 
 ## UI 页面结构
 
-触屏共有 **26 个页面**，含语言选择、首页和确认页。下图按主要入口排列，括号内标出复用入口或操作。网页工作台另列。
+触屏共有 **33 个页面**，含语言选择、首页和确认页。下图按主要入口排列，括号内标出复用入口或操作。网页工作台另列。
 
 ```text
 开机选择语言（10 秒后默认中文）
 ↓
 调试工作台（首页）
-├── OTG 虚拟网卡（首页地址卡片，网络测试也可进入）
+├── OTG 虚拟网卡（首页地址卡片，网络页也可进入）
 │   └── 关闭 OTG（确认断开）
 ├── 串口助手
 │   ├── HEX 发送
 │   └── 日志监控 → 系统日志（DEBUG 串口）
-├── 网络测试
+├── 网络
+│   ├── 以太网、地址、测试接口和网关
+│   ├── Wi-Fi 设置 → 扫描、选网、屏幕键盘输入
+│   ├── Tailscale → 登录、访问控制、关闭或退出确认
+│   ├── Ping / 延迟 → 切换目标或输入 IP / 域名
+│   ├── 网络测速 → 公网节点或局域网服务器输入
+│   ├── 网络共享文件夹 → Samba 凭据（与文件管理、TF 卡管理共用）
 │   ├── EC20 蜂窝网络 → 确认拨号
 │   └── OTG 网卡 → OTG 虚拟网卡
 ├── 串口烧录（ESP32-S3 / CH584M / CH585）→ 确认烧录
-├── 远程终端（访问地址、SSH 端口、查看网络）
-├── 服务器（运行时间、可用内存、系统盘、数据盘、网页终端、系统日志）
+├── 终端（本地 Bash）
+│   ├── USB 键盘 / 屏幕键盘 / 会话控制
+│   └── 局域网（SSH 和网页终端地址）
+├── Docker（容器切换、状态、日志、启动、停止、重启）
 ├── 工业协议（Modbus RTU 手工发帧提示）
-├── 文件管理（复用 TF 数据盘操作）
+├── 文件管理
+│   ├── eMMC / TF 卡 → 浏览、复制、粘贴和确认删除
+│   └── 网络共享文件夹 → 查看凭据后返回原目录
 ├── 系统资源（也可由首页闲置 60 秒进入，触摸任意位置返回）
 ├── 系统设置
+│   ├── 界面配色（深色 / 米白 / 粉色）
 │   ├── 联网校时（点按后立即同步）
 │   ├── 语言（复用开机选择页，无倒计时）
 │   ├── 屏幕旋转（选择方向 → 预览 → 保留或恢复）
 │   ├── 系统日志（内核消息 / DEBUG 串口）
-│   ├── 数据盘 → TF 数据盘
-│   ├── 网页终端 → 远程终端
+│   ├── TF 卡管理（一键挂载、格式化、网络共享文件夹、串口助手）
+│   ├── 终端 → 本地 Bash
 │   └── 固件更新（向上滑动）
 │       ├── 校验固件 → 确认系统更新
 │       ├── 手动备份 → 仅系统 / 含用户数据
 │       └── 恢复固件 → 校验备份 → 确认恢复
-└── TF 数据盘（首页底栏，固件更新也可进入）
-    ├── 格式化 TF 卡（确认清除）
-    ├── 网络共享（查看路径和独立密码）
-    └── 串口助手
+└── 首页底栏 TF 卡片 → 文件管理的 TF 根目录
 ```
 
-网页工作台的四个页签分别是「设备管理」「屏幕」「串口助手」「数据文件」。触屏和网页共用设备后台，停止触屏服务后仍可通过 SSH 管理。
+## 系统软件组成结构
+
+系统运行在泰山派 RK3566 的 eMMC 上。屏幕上的本地终端通过板内伪终端连接 Bash，断网也可以使用。Web 管理通过 Cockpit 登录，和触屏操作同一块板。
+
+```mermaid
+flowchart TB
+    local["3.1 英寸触屏 / USB 键盘"] --> ui["LVGL 9.0.0 · tspi-panel"]
+    pc["Windows / 局域网浏览器"] -->|HTTPS 9090| web["Cockpit 工作台"]
+    web -->|实时画面与输入| ui
+    web --> cli["tspi-ctl"]
+    ui --> core["tspi-core · hub.py"]
+    cli --> core
+    ui --> net["tspi-network.socket"]
+    web -->|管理员认证| net
+    net --> wifi["NetworkManager · Wi-Fi"]
+    net --> vpn["tailscaled · 内建 TUN"]
+    core --> tests["netcheck.py · Ping / curl / iperf3"]
+    ui --> work["tspi-work · nas 用户"]
+    work --> tty["PTY / Bash / pyte"]
+    work --> fs["eMMC 和 TF 文件管理"]
+    work -->|容器操作| ctl["tspi-control · 按需启动"]
+    core --> ctl
+    core --> ports["USB 串口、烧录、日志、EC20"]
+    ctl --> svc["OTG、挂载、校时、备份与更新"]
+    ctl --> docker["Docker Engine / containerd / runc"]
+    web -->|管理员认证| api["engine.py · Docker HTTP API"]
+    api -->|本地 Unix 套接字| docker
+    pc -->|SMB| smb["Samba · TF 共享"]
+    smb --> tf["TF 卡 /data"]
+    fs --> tf
+    svc -->|签名更新与恢复| recovery["recovery · boot / rootfs"]
+    os["Ubuntu Server 22.04.5 ARM64 · Linux 6.1.141"] --> ui
+    os --> core
+    os --> docker
+```
+
+以下源码路径相对于 [firmware/tspi-terminal](firmware/tspi-terminal/)。
+
+| 组件 | 运行位置与职责 | 主要文件 |
+| --- | --- | --- |
+| 触屏 | `tspi-panel` 使用 `tspi` 账号访问帧缓冲和输入设备，负责旋转、双语、屏保和网页镜像 | `src/view.c`、`work.inc`、`console.inc`、`mirror.c` |
+| 调试后台 | `tspi-core` 管理串口、外接芯片烧录、设备状态和日志 | `linux/hub.py`、`isp.py`、`tspi-ctl` |
+| 文件与终端 | `tspi-work.socket` 按需启动普通用户服务，用 Linux 权限控制文件读写。终端运行交互式 Bash | `linux/workbench.py`、`workfiles.py` |
+| 系统操作 | `tspi-control.socket` 按请求启动特权服务。校验参数后处理挂载、校时、容器、固件等操作 | `linux/control.py`、`disk.py`、`backup.py`、`upgrade.py` |
+| Web 工作台 | Cockpit 负责登录、管理员认证和网页终端。自定义工作台提供七个页签 | `web/index.html`、`app.js`、`network.js`、`screen.js`、`engine.js` |
+| 容器 | Docker Engine、containerd、runc，开机启动。触屏控制现有容器，网页提供管理员 API | `desktop-deps.sh`、`linux/engine.py` |
+| 网络管理 | 本机套接字管理无线配置和 Tailscale，网络测试由后台绑定物理接口执行 | `src/net.inc`、`linux/wireless.py`、`tailnet.py`、`netcheck.py` |
+| 网络与数据 | NetworkManager、systemd-networkd、ModemManager、OpenSSH、Samba 和 systemd-timesyncd | `linux/otg.py`、`tspi-cell`、`share.py`、`80-tspi-time.conf` |
+| 启动与更新 | Rockchip 启动链、Linux 内核、设备树、Ubuntu 根文件系统和独立 recovery | `board.sh`、`pack.sh`、`linux/recovery-*` |
+
+## 固件账号与密码
+
+> 下表是本项目 R1.2 基础镜像的**出厂默认值**。用户可根据实际使用情况自行修改密码。出厂密码已公开，建议首次启动时先通过 OTG 直连改密，再接入共享网络。已修改过的设备请使用实际密码。完整重装可能恢复出厂值。
+
+| 使用场景 | 用户名 | 出厂密码 | 登录说明 |
+| --- | --- | --- | --- |
+| 普通系统账号、SSH、Cockpit | `nas` | `123123` | 本地终端也以此用户运行，Cockpit 管理员认证使用此账号的系统密码 |
+| 系统管理员、SSH | `root` | `123123` | 本版允许 root 通过 SSH 登录。工作台的网页登录只允许 nas |
+| Windows 访问 TF 共享 | `nas` | 每台设备随机生成 8 位数字 | 在实板「文件管理 → 网络共享文件夹」查看，网页镜像会遮挡 |
+| Docker 管理 | 复用 Cockpit 的 `nas` | 没有独立密码 | 在 Cockpit 顶栏切换到管理员权限后使用 |
+
+**共享密码变更**　旧版设备首次启动新版 Samba 时会替换原共享密码，之后重启保持不变。请完整输入 8 位数字，包括开头的零。Windows 若仍使用旧密码，请先断开共享，清除该设备保存的凭据，再用新密码连接。
+
+**修改密码**　在 Windows 通过 `ssh nas@192.168.7.2` 登录后按需执行下面的命令。修改系统密码不会同步更改 Samba 密码。
+
+```bash
+passwd                                     # 修改 nas 的系统密码
+sudo passwd root                           # 修改 root 的系统密码
+sudo /usr/local/libexec/tspi/share.py reset  # 重新生成 Samba 密码
+```
+
+<details>
+<summary>固件中的 30 个锁定账号</summary>
+
+以下系统和服务账号均已锁定密码登录，没有可用的初始密码。锁定并不表示空密码。无需用这些账号登录。
+
+- 基础系统包括 `daemon`、`bin`、`sys`、`sync`、`games`、`man`、`lp`、`mail`、`news`、`uucp`、`proxy`、`www-data`、`backup`、`list`、`irc`、`gnats`、`nobody`。
+- 系统服务包括 `systemd-network`、`systemd-resolve`、`messagebus`、`systemd-timesync`、`_apt`、`sshd`、`_rpc`、`uuidd`、`statd`、`avahi`。
+- 工作台服务包括 `cockpit-ws`、`cockpit-wsinstance`、`tspi`。
+
+以上仅涵盖固件自带的 Linux 账号。后续自建用户、容器内账号及镜像仓库凭据由用户自行管理。
+
+</details>
+
+## Web 管理
+
+![Web 管理首页 · 中文](docs/images/web-home-zh.png)
+
+1. **连接设备**　Windows 通过 OTG 直连时打开 [https://192.168.7.2:9090/tspi](https://192.168.7.2:9090/tspi)。在同一局域网时，把地址换成板端的有线或 Wi-Fi 地址。在触屏「终端 → 局域网」查看 SSH 和网页地址。
+2. **登录**　首次访问时核对设备与 HTTPS 证书。使用上表的 `nas` 和实际系统密码登录。若进入 Cockpit 概览，在侧栏选择「调试工作台 / Workbench」。
+3. **取得管理权限**　执行 Docker 管理等操作前，点 Cockpit 顶栏的「被限制的访问」，按提示认证。看到「管理员权限」后回到「Docker」，点「连接管理接口」。完成后可在顶栏退出管理权限并注销。
+
+| 页签 | 操作 |
+| --- | --- |
+| 设备管理 | 管理系统和触屏服务，查看设备信息、调整时区、手动校时，进入网页终端 |
+| 网络 | 查看活动网卡、网关，运行 Ping 和测速，管理 OTG、EC20，跳转到 Wi-Fi 屏幕设置 |
+| Tailscale | 使用管理员权限登录、查看虚拟 IP 和在线设备数，控制入站访问、关闭服务或退出账号 |
+| 屏幕 | 实时查看板上画面。鼠标点击相当于触摸，滚轮滚动菜单。支持暂停、继续、屏保唤醒和旋转后的坐标映射 |
+| 串口助手 | 选择端口与波特率，收发文本或 HEX，查看收发计数和控制 TF 日志 |
+| 数据文件 | 预览 TF 工作目录、查看共享路径、校验系统固件。跨盘复制、删除可到「屏幕 → 文件管理」操作 |
+| Docker | 查看容器、镜像、网络、卷及详情，读取日志、启停和重启容器、删除资源。提供拉取镜像、创建容器、网络和卷的请求模板 |
+
+### 异地访问
+
+先更换出厂密码，再从「网络 → Tailscale」扫码，或在网页 Tailscale 页使用管理员权限打开官方授权链接。首次连接阻止入站，确认网络中的访问规则后按需开启。出厂不绑定账号，不发布子网或出口路由。「关闭 Tailscale」停止服务并取消自启，保留登录。内核保留 TUN 支持，关闭后不再有 `tailscale0`。操作详见[使用说明](docs/USAGE.md)。
+
+### Docker 管理员接口
+
+网页通过 Cockpit 管理员会话，在板端经 `/run/docker.sock` 直接调用 Docker Engine API。**能使用这个管理接口的用户可以控制整台主机。** 请限制管理网络的访问范围。固件没有把 Docker 的 TCP 管理端口开放给局域网。
+
+在页面下方选择请求方法并填写本机 API 路径。例如选 `GET`，填 `/version`，请求内容留空，点击「执行请求」可查看版本。用 `GET` 请求 `/containers/json?all=1` 可列出全部容器。修改请求会显示确认框，确认前核对对象和内容。
+
+接口支持普通 HTTP 请求和 JSON 请求体，单次响应上限 8 MiB。二进制上传、持续日志流和交互式 `exec` 请使用 Cockpit 网页终端中的 Docker CLI。详见 [Docker Engine API](https://docs.docker.com/reference/api/engine/) 和 [Docker 守护进程访问说明](https://docs.docker.com/engine/security/protect-access/)。
 
 ## 上手使用
 
-1. **先看系统版本。** 本仓库提供源码、文档和外壳加工资料。固件、签名清单和分卷仅本地归档，未发布 GitHub Release。最新本地整包为 `49f1666`，包含手动校时、串口烧录、手动备份与恢复和滚动菜单。早期整包的版本号也为 R1.2，须按[验证记录](docs/VALIDATION.md)区分，勿混用签名清单。
+1. **确认系统包。** R1.2 当前为 UI 测试版。整包与签名文件仅在本地验证，未发布 Release。请按[验证记录](docs/VALIDATION.md)核对源码提交和整包摘要。
 2. **Windows 直连。** 用数据线连接 OTG 口，电脑网卡保持自动获取 IPv4。首页点 OTG，确认板端 `192.168.7.2`、电脑 `192.168.7.1`。PowerShell 执行 `ssh nas@192.168.7.2`，或打开[网页工作台](https://192.168.7.2:9090/tspi)。首次连接核对身份并修改初始口令。
 3. **调整屏幕。** 在「系统设置 → 屏幕旋转」选择方向，点「保留方向」。点「系统资源」可主动查看屏保。只有首页会自动进入，轻触屏幕即可返回。
-4. **访问 TF 卡。** 先挂载，再打开「TF 数据盘 → 网络共享」。Windows 文件资源管理器输入 `\\192.168.7.2\TF`，使用 `nas` 和屏幕上的独立共享密码。
+4. **访问 TF 卡。** 先在「系统设置 → TF 卡管理」挂载，再打开「文件管理 → 网络共享文件夹」。Windows 文件资源管理器输入 `\\192.168.7.2\TF`，使用 `nas` 和屏幕上的独立共享密码。
 5. **升级前备份。** 首次从 R1.1 刷入整包会覆盖 eMMC。通过 TF 更新时，将同一版本的 `update.img` 和 `update.json` 放在 TF 卡根目录的 `img-update` 文件夹中。请先阅读[安装、操作和备份说明](docs/USAGE.md)。
 
 ## 外壳渲染图
@@ -150,15 +223,15 @@
 <table>
 <tr><th>R6 正面与进风端</th><th>R6 后侧与网口端</th></tr>
 <tr>
-<td><img src="docs/images/r6-front.png" width="430" alt="R6 外壳屏窗、前 USB 槽和进风格栅"></td>
-<td><img src="docs/images/r6-lan.png" width="430" alt="R6 后侧天线、OTG、USB 和网口位置"></td>
+<td><img src="hardware/R6/r6-front.png" width="430" alt="R6 外壳屏窗、前 USB 槽和进风格栅"></td>
+<td><img src="hardware/R6/r6-lan.png" width="430" alt="R6 后侧天线、OTG、USB 和网口位置"></td>
 </tr>
 </table>
 
 <details>
 <summary>查看上盖、中框和底座的分件渲染图</summary>
 
-<img src="docs/images/r6-parts.png" width="550" alt="R6 三件式外壳分解图">
+<img src="hardware/R6/r6-parts.png" width="550" alt="R6 三件式外壳分解图">
 
 </details>
 
@@ -181,14 +254,14 @@
 ```text
 tspi-rk3566-Multi-function-debug-server-tool/
 ├── README.md                       项目入口、功能状态与页面导航
+├── readme_en.md                    英文说明与英文 UI 渲染图
 ├── BOM.md                          板件、线材、紧固件、用量和料号
-├── agent.md                        GPT 维护指南与验证流程
-├── AGENTS.md                       Codex 自动读取的维护入口
+├── agent.md                        统一维护入口、构建与验证流程
 ├── LICENSE                         MITNC-1.0 项目许可
 ├── .gitattributes                  文本换行与二进制文件规则
 ├── .gitignore                      排除 SDK、固件、缓存和私有文件
 ├── docs/
-│   ├── images/                     UI 截图与 R6 外壳渲染图
+│   ├── images/                     12 张中英文菜单图与 2 张 Web 首页图
 │   ├── FEATURES.md                 功能和使用条件
 │   ├── USAGE.md                    安装、直连、调试和升级
 │   ├── MAINTENANCE.md              维护与故障排查
@@ -199,20 +272,22 @@ tspi-rk3566-Multi-function-debug-server-tool/
 │   ├── phase2/                     打包清单与外设配置
 │   ├── tspi-terminal/
 │   │   ├── src/                    LVGL、语言、屏幕镜像与旋转、资源采样、图标与字库
-│   │   ├── linux/                  设备后台、OTG、TF、共享与更新
+│   │   ├── linux/                  设备后台、终端、文件与 Docker 接口、OTG、共享及更新
 │   │   ├── units/                  systemd 服务与套接字
-│   │   ├── web/                    Cockpit 工作台、屏幕控制和双语词表
+│   │   ├── web/                    Cockpit 工作台、Docker 管理、屏幕控制和双语词表
 │   │   ├── tests/                  布局、触摸、资源、后台和模拟测试
 │   │   ├── tools/                  字形、图标生成工具
 │   │   ├── licenses/               第三方许可
 │   │   ├── CMakeLists.txt          触屏与测试构建入口
+│   │   ├── tailscale-deps.sh       ARM64 组网组件与出厂服务状态
+│   │   ├── desktop-deps.sh         Docker 与终端依赖安装
 │   │   └── *.sh、terminal.config   板级配置、编译、安装和打包
 │   └── *.sh、nas.config            基础工作区、安装与恢复配置
 ├── hardware/R6/
 │   ├── 01_STEP/                    上盖、底座、中框
 │   ├── 03_UV/                      六个表面的直印 DXF
 │   └── 整壳 STEP、装配手册、定位 PDF、加工包与校验清单
-└── tools/recover.py                校验并还原本地固件分卷
+└── tools/                          固件分卷还原、双语渲染图导出、文档检查
 ```
 
 [编译说明](docs/BUILD.md) · [维护与恢复](docs/MAINTENANCE.md) · [第三方许可](firmware/tspi-terminal/licenses) · [项目许可](LICENSE)
@@ -225,6 +300,6 @@ SDK、官方资料、签名私钥及现场配置均不入库。`output/`、`rele
 
 - 符合许可条件的使用者可以使用、修改、分发和销售。许可第 2 条明确排除 Anthropic, PBC 及条款定义的相关方。
 - 复制或分发全部或实质部分时，请保留版权声明、许可声明和第 2 条。再分发、再许可及衍生作品须继续遵守该条款。详细条件以仓库中的 [LICENSE](LICENSE) 为准。
-- 既有版本请查阅对应提交的许可文件。第三方组件继续适用各自条款，包括 [LVGL](firmware/tspi-terminal/licenses/LVGL.txt) 和 [Noto Sans SC](firmware/tspi-terminal/licenses/NotoSansSC-OFL.txt)。
+- 既有版本请查阅对应提交的许可文件。第三方组件继续适用各自条款，包括 [LVGL](firmware/tspi-terminal/licenses/LVGL.txt)、[Noto Sans SC](firmware/tspi-terminal/licenses/NotoSansSC-OFL.txt) 和 [DejaVu Sans Mono](firmware/tspi-terminal/licenses/DejaVu.txt)。
 
 [MITNC-1.0 上游原文](https://github.com/the-shop/mitnc/blob/ae1b101db4b537710ae8634c95a265a903932d22/versions/MITNC-1.0/LICENSE)

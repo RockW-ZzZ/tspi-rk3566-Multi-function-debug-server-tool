@@ -22,26 +22,56 @@
 
 修改界面字段时同步维护 `hub.panel`、`view.c` 和 `tests/test.py` 的字段数量与顺序。新增汉字后用 `tools/fonts.py`、Noto Sans SC 可变字体、fontTools 和 lv_font_conv 重新生成字形，再执行[构建与测试](BUILD.md)。修改芯片识别时核对真实 VID/PID、产品名及驱动，保留原设备路径和蜂窝串口排除规则。
 
+## 终端、文件和容器服务
+
+- 板端 `tspi-work.socket` 通过 `/run/tspi-work.sock` 按需启动 `tspi-work.service`。服务以 `nas` 运行，核对对端身份，只接收本地面板用户 `tspi` 的请求。排查时看 `systemctl status tspi-work.socket`、`journalctl -b -u tspi-work`。重启此服务会中断终端和复制任务。
+- `src/console.inc` 仅在终端前台读 USB 键盘，退出时释放设备。字号存在 `/var/lib/tspi-panel/terminal-size`。修改字体或窗口后检查 PTY 的 `stty size`、软键盘避让、Ctrl+C、会话结束和重建。清屏不清理 Bash 的历史文件。
+- `linux/workfiles.py` 按目录句柄浏览，复制和删除依赖已列出的条目标识。拒绝符号链接跳转、同名覆盖与跨挂载点递归。目录确认时计算内容元数据摘要，执行前再核对。大目录删除并非原子操作，先备份重要文件，勿在共享端同时改写。
+- `linux/engine.py` 有两个调用入口。触屏由 `control.py` 校验容器 ID 和操作名。网页由 `web/engine.js` 通过 Cockpit 管理员会话直接向本机 Docker Engine API 发起请求。不可把套接字权限授给匿名用户。可用 `sudo docker info`、`systemctl status docker containerd` 排查。浏览器提示 Not permitted 时检查 Cockpit 是否已切到管理员权限。
+- 系统包含 Ubuntu 的 docker.io、containerd、runc、python3-pyte。当前内核未启用 NF_TABLES，构建和这次实板部署均使用 legacy 版 iptables 及 ip6tables。升级内核后应重新核验容器网络、转发和服务绑定。
+- 固件默认系统账号信息按项目要求集中在 [README](../README.md#固件账号与密码)。用户按实际情况改密。不要把设备改密后的值、网络口令或独立共享口令复制到维护记录。
+
 ## 中英文及网页屏幕
 
 面板和网页共用 `web/en.json`。新增文字同步维护中文原文、英文译文和字库，修改词表后重新编译触屏。普通文字走 `text()`，同一行有多个元素时用 `span()` 指定左右边界。滚动按像素宽度决定，首尾各停留约 0.9 秒。切换语言时无需重启服务。
 
 `tspi-panel.service` 在 `/run/tspi-panel` 创建权限为 0750 的运行目录。语言文件仅在本次开机有效，服务重启时保留。屏幕画面在物理旋转前从 LVGL 逻辑画面获取，遮挡共享密码区域后，经本地 `screen.sock` 交给 `tspi-ctl screen`。浏览器用已登录的 Cockpit 会话按需取帧，点击事件携带画面对应的布局编号。页面、触摸目标或角度发生变化时拒绝旧点击。没有增加网络监听端口。
 
-以下为 `e96c93f` 版双语及网页屏幕功能的 10 个文件。仅适用于核对该次增量。当前版本还涉及 `control.py`、`disk.py`、`upgrade.py`、`backup.py`、`isp.py`、串口烧录依赖及 recovery，请按[完整构建说明](BUILD.md)部署。更新文件前先备份，保持已有的系统所有者和权限。触屏、后台及 CLI 为可执行文件。先停串口记录并确认没有进行中的设备任务，安装后执行 `sudo systemctl daemon-reload` 和 `sudo systemctl restart tspi-core tspi-panel`。重新登录 Cockpit，核对网页四个页签与语言。需要回退时恢复该组文件并移除仅本次新增的文件。
+### 当前网络与显示组件
 
-| 源码或产物 | 实板位置 |
+| 组件 | 核对位置 |
 | --- | --- |
-| ARM64 `tspi_ui`、`linux/tspi-ctl` | `/usr/local/bin/tspi-ui`、`/usr/local/bin/tspi-ctl` |
-| `linux/hub.py` | `/usr/local/libexec/tspi/hub.py` |
-| `units/tspi-panel.service` | `/etc/systemd/system/tspi-panel.service` |
-| `web/` 的 `app.js`、`index.html`、`style.css`、`screen.js`、`en.json`、`manifest.json` | `/usr/share/cockpit/tspi/` |
+| UI 主程序与 CLI | `/usr/local/bin/tspi-ui` 和 `/usr/local/bin/tspi-ctl`。面板读取 76 个字段，新增字段需与 `linux/hub.py` 同步。 |
+| 网络后台 | `/usr/local/libexec/tspi/` 下的 `wireless.py`、`tailnet.py` 和 `netcheck.py`。面板通过 `/run/tspi-network.sock` 操作。仅设备面板及受限的管理员指令能调用。 |
+| 服务 | `tspi-network.socket` 按需拉起服务，NetworkManager 管理无线。热点密码只走本机套接字和 D-Bus。连接成功后由 NetworkManager 保存配置。 |
+| Web | `/usr/share/cockpit/tspi/`，更新脚本、页面、样式、词表及 manifest。检查普通用户和管理员权限差异。 |
+| 配色 | `/var/lib/tspi-panel/theme` 原子写入 `dark`、`ivory` 或 `pink`。缺失或内容无效回到深色。米白和粉色所有文字用黑色。 |
+
+**Tailscale 关闭检查**　在 OTG 或本地终端执行以下命令。关闭应看到服务 inactive、开机 disabled、`tailscale0` 消失，`/dev/net/tun` 仍存在。单独执行 `tailscale down` 可以保留接口和策略规则。界面会进一步停止服务并取消自启。不要手动删除登录文件。
+
+```bash
+zgrep '^CONFIG_TUN=' /proc/config.gz
+test -c /dev/net/tun && echo TUN
+systemctl is-active tailscaled
+systemctl is-enabled tailscaled
+ip -brief link
+ip -4 rule
+ip -4 route show table 52
+```
+
+OTG 的 `otg0` 和 Tailscale 的 `tailscale0` 独立。排查断连先检查目标网络是否与 OTG 点对点网段重叠、默认路由是否变化，再查 Docker 转发规则和入站策略。当前版本没有为笔记本打开 NAT 共享。请勿公开节点状态文件、授权链接或 Wi-Fi 凭据。
 
 遇到无法连接时检查面板是否运行、当前登录账号是否属于 `tspi` 组，以及 `/run/tspi-panel/screen.sock` 的属主和权限。不要给网页进程直接访问帧缓冲、输入设备或共享密码文件的权限。
 
+## 上网共享与异地访问的边界
+
+- 直连笔记本需要板端提供局域网网关。建议将「上网共享」作为网络页独立选项，默认关闭。开启时把已确认的有线接口切为私有地址和 DHCP 服务端，下发网关与 DNS。上行默认选 Wi-Fi，EC20 需用户明确选择。只转发选定的上下行接口并做 IPv4 源地址转换。关闭时恢复有线 DHCP 客户端配置和原路由。不要修改 OTG 的 DHCP、SSH 或默认网关行为。
+- 实板启用 Docker 后 IPv4 转发已打开，但 FORWARD 默认策略为 DROP。若以后实现共享，应在 [Docker 转发规则](https://docs.docker.com/engine/network/firewall-iptables/) 中为受控接口单独配置转发及回包规则，避免清空现有链。先解决板载以太网初始化超时，再验证上下行、断线与重启恢复。
+- 当前 Tailscale 只管理本机加入与退出。`CONFIG_TUN=y` 满足 [Linux 安装条件](https://tailscale.com/docs/install/linux)。未来如需从异地访问板后设备可单独评估[子网路由](https://tailscale.com/docs/features/subnet-routers)，全流量经远端设备出网另见[出口节点](https://tailscale.com/docs/features/exit-nodes)。这些功能当前均未自动启用。
+
 ## 触屏单独更新与恢复
 
-已有 R1.2 的板子可以只更新面板。将 ARM64 构建得到的 `tspi_ui` 和同一版本的 `units/tspi-panel.service` 放到板端同一临时目录。先核对目标机、程序架构和摘要，在该目录执行以下命令。更新只短暂重启触屏，保留原有 SSH 和设备后台。
+仅当已部署的后台、网络单元、内核和面板协议匹配时，才可单独更新面板。将 ARM64 构建得到的 `tspi_ui` 和同一版本的 `units/tspi-panel.service` 放到板端同一临时目录。先核对目标机、程序架构和摘要，在该目录执行以下命令。更新只短暂重启触屏，保留原有 SSH 和设备后台。
 
 ```bash
 set -eu
@@ -86,6 +116,7 @@ journalctl -b -u tspi-core -u tspi-panel -u tspi-otg -u tspi-disk --no-pager
 - 校时异常时检查 `ip route`、`resolvectl status` 和 `journalctl -b -u systemd-timesyncd`。保留有线网口及 OTG 的 `RequiredForOnline=no`，以便 Wi-Fi 单独联网时可正常同步。时间服务器在 `linux/80-tspi-time.conf`。
 - 网口初始化超时时查看 `journalctl -b -k | grep -Ei 'stmmac|gmac|eth0'`，检查实板供电、PHY 和网线。要分别记录初始化、链路协商和 DHCP。不要仅凭服务显示 active 判断链路可用。
 - 换卡使用「一键挂载」建立新绑定。记录存放在 `/var/lib/tspi-disk/card.json`。格式化失败先停日志、关共享文件、查 `lsblk -f` 和 `findmnt`。不要用固定盘符强制清除。
+- Samba 启动前通过 `share.py init` 生成 8 位随机数字密码。旧设备缺少 `/var/lib/tspi-smb/pin8-v1` 时会覆盖旧共享密码一次，成功后才写标记。重启后密码保持不变，Linux 账号密码独立。首次部署前结束共享传输，更新代码后运行 `sudo systemctl restart smbd`，在「文件管理 → 网络共享文件夹」查看新密码。不要把标记和口令打入出厂镜像。
 - 需更换 Samba 密码时用 `sudo /usr/local/libexec/tspi/share.py reset`，重新打开触屏共享页并更新 Windows 凭据。密码文件由 root 和面板服务的专用组读取，禁止将其放进状态接口、截图、构建模板或仓库。
 
 ## 串口烧录与时间

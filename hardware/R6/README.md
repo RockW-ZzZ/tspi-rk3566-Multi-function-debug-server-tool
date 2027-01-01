@@ -2,7 +2,9 @@
 
 **[外壳装配手册（PDF，6 页）](TSPI_R6_Assembly_Manual.pdf)**　包含备料、装配顺序、排线与天线走线、上电检查和拆机取卡。风扇按 30 × 30 × 7 mm、5 V 选用。用 4 颗 M3 × 20 mm 平头螺丝和 4 个 M3 六角螺母固定，试装确认螺尾间隙。正极接排针 5V，负极接 GND。
 
-![上盖、底座和一体中框](../../docs/images/r6-parts.png)
+![上盖、底座和一体中框](r6-parts.png)
+
+[正面渲染](r6-front.png) · [网口侧渲染](r6-lan.png) · [单台物料](../../BOM.md) · [文档维护](../../agent.md)
 
 裸壳外形为 96 × 67 × 44.664 mm。用[整壳 STEP](TSPI_R6_Shell.step)查看装配关系。委托加工时使用[打印和 UV 文件包](TSPI-31-R6-Print-UV.zip)，每个分件各一件。
 

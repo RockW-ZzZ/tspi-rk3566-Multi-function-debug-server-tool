@@ -1,0 +1,194 @@
+# TaiShan Pi RK3566 multifunction debug tool
+
+[简体中文](README.md) · English
+
+> [!WARNING]
+> **All versions are UI test builds with incomplete functionality.** This includes R1.1, R1.2 and the main branch. Keep independent backups. Some workflows have only been exercised in simulation.
+
+GPT models handle all project maintenance. [agent.md](agent.md) is the single maintenance guide for the code, documentation and verification workflow. The original project material uses [MITNC-1.0](LICENSE).
+
+The tool combines a TaiShan Pi 1M, a 3.1-inch MIPI touch display and a 4G USB hub board. It provides local embedded debugging, a terminal, a file manager and Docker. Use USB OTG or a LAN connection to operate the same display from a browser.
+
+**R1.2 test platform** · RK3566 · 2 GB RAM · 16 GB eMMC · 256 GB exFAT TF card · 480 × 800 LCD · Ubuntu Server 22.04.5 ARM64 · Linux 6.1.141 · LVGL 9.0.0
+
+## Features by home menu
+
+| Menu | Controls and behavior | Verification |
+| --- | --- | --- |
+| 1 · Serial | Select a port by USB index and chip, such as `usb0 CH343`. Choose baud rate, receive data, save logs to TF and send hexadecimal bytes with 0–9 and A–F. | Virtual serial and keypad tests passed. Physical adapters still need testing. |
+| 2 · Networks | Ethernet, Wi-Fi scan and join, OTG, EC20, Shared folder (Samba), Tailscale, ping, latency and bandwidth tests. | Wi-Fi, Windows OTG and all four public speed targets tested. Wired initialization, cellular dialing and end-to-end remote access still need verification. |
+| 3 · UART flash | Read an image from TF, confirm the chip and port, then flash an ESP32-S3, CH584M or CH585. The two WCH devices share a protocol and have separate selections. | Protocol simulation only. |
+| 4 · Terminal | Local Bash with USB and on-screen keyboards. Choose 14, 17, 20 or 24 px. Ending a session clears its output. The LAN button shows SSH and browser access details. | Soft keyboard, resizing and exit tested. A physical keyboard is pending. |
+| 5 · Docker | Inspect containers, read logs, start, stop or restart them. The Web console gives administrators access to the local Engine API. | Verified on the board and in Edge. |
+| 6 · Protocols | Guidance for sending Modbus RTU frames manually through Serial. | Automatic polling and decoding are pending. |
+| 7 · Files | Use large eMMC and TF card buttons or open Shared folder. Copy and paste across volumes, confirm deletions and see permission errors. Existing names cannot be overwritten. | Tested on both volumes. |
+| 8 · Resources | CPU and GPU use, temperature, GPU frequency, memory, eMMC, TF, live network rates and uptime. Opens after 60 idle seconds on Home. Touch anywhere to return. | Idle entry tested on hardware. Return gesture tested in simulation. |
+| 9 · Settings | Local time with seconds, automatic and manual time sync, three themes, four orientations, language, TF mounting and formatting, system logs, firmware updates, manual backups and restore. | Theme persistence, sync, an earlier R1.2 TF installation and a system backup were tested. A full restore is pending. |
+
+Choose English within ten seconds at boot or use Settings → Language. The default is Chinese. Long labels scroll automatically. Menu cards keep their size and scroll vertically when needed. The Home OTG and TF cards open adapter details and the card directory.
+
+## English UI renders
+
+These Home screens were rendered by the ARM64 LVGL application with no peripherals connected. Ivory and pink both use black text.
+
+<table>
+<tr><th>Portrait · Dark</th><th>Portrait · Ivory</th><th>Portrait · Pink</th></tr>
+<tr><td><img src="docs/images/home-en.png" width="245" alt="Portrait · Dark"></td><td><img src="docs/images/home-ivory-en.png" width="245" alt="Portrait · Ivory"></td><td><img src="docs/images/home-pink-en.png" width="245" alt="Portrait · Pink"></td></tr>
+</table>
+
+<table>
+<tr><th>Landscape · Dark</th><th>Landscape · Ivory</th><th>Landscape · Pink</th></tr>
+<tr><td><img src="docs/images/home-landscape-en.png" width="312" alt="Landscape · Dark"></td><td><img src="docs/images/home-landscape-ivory-en.png" width="312" alt="Landscape · Ivory"></td><td><img src="docs/images/home-landscape-pink-en.png" width="312" alt="Landscape · Pink"></td></tr>
+</table>
+
+## UI navigation
+
+The panel has 33 pages including dialogs and editors. The tree groups shared pages by entry point.
+
+```text
+Boot language selection → Workbench
+├── Serial → HEX keypad / live logs
+├── Networks
+│   ├── Ethernet / selected interface / gateway
+│   ├── Wi-Fi settings → scan → select → password keypad
+│   ├── Tailscale → sign in / remote access / off / sign out
+│   ├── Ping / latency → preset or custom IP / hostname
+│   ├── Speed test → public node or local iperf3 host
+│   ├── Shared folder → local Samba credentials
+│   ├── EC20 → dial confirmation
+│   └── OTG → RNDIS / NCM / off confirmation
+├── UART flash → chip / port / firmware → confirm
+├── Terminal → keyboard / font / LAN / end session
+├── Docker → containers / logs / actions
+├── Protocols → manual Modbus RTU
+├── Files
+│   ├── eMMC / TF card → browse / copy / paste / delete
+│   └── Shared folder → view credentials and return to the same directory
+├── Resources → tap to return
+└── Settings
+    ├── Time sync / theme / rotation / language
+    ├── TF card → mount / format / Shared folder
+    ├── System logs → kernel or DEBUG serial
+    └── Firmware → verify / apply / manual backup / restore
+```
+
+## System software
+
+```mermaid
+flowchart TB
+    panel["3.1-inch display and USB keyboard"] --> ui["LVGL · tspi-panel"]
+    browser["Windows / LAN"] -->|HTTPS 9090| web["Cockpit"]
+    web -->|screen and input| ui
+    web --> cli["tspi-ctl"]
+    cli --> hub["tspi-core · hub.py"]
+    ui --> hub
+    hub --> ports["Serial / ISP / logs / EC20 / networking tests"]
+    ui --> work["tspi-work · nas"]
+    work --> console["Bash / PTY / pyte"]
+    work --> files["eMMC and TF"]
+    ui --> network["tspi-network.socket"]
+    web -->|administrator| network
+    network --> wifi["NetworkManager"]
+    network --> mesh["tailscaled / built-in TUN"]
+    hub --> control["tspi-control"]
+    work --> control
+    control --> docker["Docker Engine / containerd / runc"]
+    web -->|administrator| api["engine.py"] --> docker
+    control --> service["OTG / TF / time / backup / updates"]
+    service --> recovery["Recovery writes boot and rootfs"]
+    browser -->|SMB| samba["Samba /data"]
+```
+
+NetworkManager manages Wi-Fi. systemd-networkd manages wired and OTG interfaces. ModemManager handles the modem. OpenSSH, Samba and systemd-timesyncd provide shell access, file sharing and time sync.
+
+## Factory accounts
+
+**These public defaults may still work on a board. Change them for your deployment before granting network access.** The Web console accepts the local `nas` account. SSH permits `root` on this test image.
+
+| Service | Username | Factory password | Notes |
+| --- | --- | --- | --- |
+| Web, SSH, local terminal | `nas` | `123123` | Use Cockpit administrative access for privileged tasks. |
+| SSH and system administration | `root` | `123123` | Use `nas` for the Web console. |
+| Windows TF share | `nas` | 8 random digits per board | On the touchscreen, open Files → Shared folder. The mirror masks it. |
+
+**Upgrading from an older build** replaces the previous Samba password once. Subsequent restarts keep the new password. Enter all eight digits, including leading zeros. If Windows uses the old password, disconnect the share and remove the saved credentials for this board before reconnecting.
+
+Use `passwd` and `sudo passwd root` to change the Linux passwords. Run `sudo /usr/local/libexec/tspi/share.py reset` to generate a new, independent Samba password and update the touchscreen.
+
+<details>
+<summary>30 locked Linux accounts</summary>
+
+These accounts have no usable factory password. They support the base OS and background services.
+
+- `daemon`, `bin`, `sys`, `sync`, `games`, `man`, `lp`, `mail`, `news`, `uucp`, `proxy`, `www-data`, `backup`, `list`, `irc`, `gnats`, `nobody`
+- `systemd-network`, `systemd-resolve`, `messagebus`, `systemd-timesync`, `_apt`, `sshd`, `_rpc`, `uuidd`, `statd`, `avahi`
+- `cockpit-ws`, `cockpit-wsinstance`, `tspi`
+
+Additional users, containers and registry credentials are managed separately.
+</details>
+
+## Web management and first use
+
+![Web dashboard in English](docs/images/web-home-en.png)
+
+The dashboard shows live board data with English selected for this browser preview.
+
+1. **Connect over USB.** Attach a data cable to OTG. Leave Windows IPv4 on DHCP. The default board address is `192.168.7.2` and the computer receives `192.168.7.1`. Check the host key and certificate before using `ssh nas@192.168.7.2` or [Cockpit](https://192.168.7.2:9090/tspi). On a LAN, use the board address shown under Terminal → LAN.
+2. **Choose an interface.** Open Networks → Wi-Fi settings. Scan, select the access point, enter the password and connect. A blank field can reuse a saved profile. Tests prefer wired Ethernet and use connected Wi-Fi when the cable is unplugged. Cellular and OTG are excluded.
+3. **Test a connection.** Choose the gateway, Google, Baidu, Alibaba Cloud or GitHub, or tap IP / host to type a custom address. Five probes report replies, loss, minimum, average, maximum and deviation. Tap Test server to cycle through Cloudflare, Shanghai China Telecom, Duke Kunshan University and Nanjing University of Aeronautics and Astronautics. The Nanjing endpoint uses HTTP and receives only test data. Public tests use up to 12 MiB of payload. LAN mode uses iperf3 on TCP 5201 in the same subnet.
+4. **Join a tailnet.** Scan the panel QR code or open the official login link on the Tailscale tab with Cockpit administrative access. First login blocks inbound connections. Change passwords and review access policies before allowing remote access. Turning Tailscale off stops the service, disables autostart and retains the login. The built-in TUN driver stays available. Signing out requires a new login. No subnet or exit routes are advertised by the UI.
+5. **Manage storage.** Use Settings → TF card to mount or format a card. Formatting erases it. Open `\\192.168.7.2\TF` in Windows Explorer as `nas` using the password shown under Files → Shared folder. Save a backup before installing anything.
+
+| Web tab | Actions |
+| --- | --- |
+| Device management | System information, time sync, display service, autostart and Web terminal |
+| Networks | Wired and Wi-Fi status, OTG, EC20, ping, speed tests and a shortcut to the screen |
+| Tailscale | Login, virtual address, device and peer status, inbound access, stop and sign out |
+| Screen | Mirror, pause, resume, click and scroll. Shared passwords and login QR codes are masked. |
+| Serial | Select port and baud rate, monitor traffic, send data and control TF logging |
+| Data files | TF directories, share details and firmware checks |
+| Docker | Containers, images, networks, volumes and direct JSON requests to the local Engine API |
+
+**Docker administrators can control the entire host.** Use Cockpit administrative access only on trusted networks. The workbench uses the local Unix socket. It does not expose a Docker TCP listener.
+
+## Firmware, backup and recovery
+
+Full PC installation overwrites eMMC. Keep another copy of valuable data. Use the matching signed `update.img` and `update.json` under `/data/img-update/` on TF. Verify them from Settings → Firmware before confirming. TF updates write boot and rootfs through recovery. Backups are manual and unencrypted. Choose system only or include user data. Insufficient space cancels the backup. Protect copies containing credentials.
+
+For UART flashing, place `esp32s3.bin` or the ESP-IDF directory, `ch584m.bin` / `.hex`, or `ch585.bin` / `.hex` in the same folder. Select the matching chip and review the file before confirming. See the [usage guide](docs/USAGE.md) and [test record](docs/VALIDATION.md) for constraints.
+
+## R6 enclosure and parts
+
+<table><tr><td><img src="hardware/R6/r6-front.png" width="420" alt="Front view"></td><td><img src="hardware/R6/r6-lan.png" width="420" alt="Ethernet side"></td></tr></table>
+
+![R6 housing assembly](hardware/R6/r6-parts.png)
+
+The enclosure is approximately 96 × 67 × 44.66 mm. The [16-item BOM](BOM.md) lists LCSC C22440611, C42388916 and C19273641. Mount the 30 × 30 × 7 mm fan with four M3 × 20 mm flat-head screws and four M3 nuts. Connect the fan to the header's 5V and GND pins. See the [assembly PDF](hardware/R6/TSPI_R6_Assembly_Manual.pdf), [STEP model](hardware/R6/TSPI_R6_Shell.step) and [UV files](hardware/R6/README.md).
+
+## Repository layout
+
+```text
+README.md / readme_en.md     Chinese and English project guides
+agent.md                     Code and documentation maintenance
+BOM.md / LICENSE             Parts and MITNC-1.0 terms
+docs/                        FEATURES, USAGE, BUILD, MAINTENANCE, VALIDATION
+  images/                    12 bilingual menu renders and 2 Web dashboards
+firmware/
+  git-nas/                   Cockpit configuration
+  phase2/                    Package list and peripheral configuration
+  tspi-terminal/
+    src/                     LVGL pages, themes, fonts, rotation and mirroring
+    linux/                   Device, network, storage and recovery services
+    units/                   systemd units
+    web/                     Cockpit console and translation dictionary
+    tests/ tools/ licenses/  Tests, asset generation and third-party notices
+    *.sh terminal.config     Build scripts and kernel options
+hardware/R6/                 STEP, UV print files and assembly guide
+tools/                       Frame export, documentation checks and local recovery
+```
+
+The repository excludes official SDKs, private keys, device settings and firmware. Builds remain local. No GitHub Release is published. See [build instructions](docs/BUILD.md), [maintenance](docs/MAINTENANCE.md) and [feature details](docs/FEATURES.md).
+
+## License
+
+Original material is covered by [MIT + NO CLAUDE License, MITNC-1.0](LICENSE), identified as `LicenseRef-MITNC-1.0`. Section 2 excludes Anthropic, PBC and the related parties it defines. Retain the license and copyright notices when redistributing. [Third-party components](firmware/tspi-terminal/licenses) retain their respective terms.

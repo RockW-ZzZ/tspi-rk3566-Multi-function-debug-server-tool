@@ -1,5 +1,7 @@
 # GPT 维护指南
 
+开始工作前先阅读根目录的 `agent.md`。这里是项目统一的维护入口，代码位置、构建与测试方法、设备操作边界及交付流程均在此维护。
+
 本项目完全使用 GPT 模型维护。这里记录在泰山派 RK3566 调试工具仓库里改代码、验证和交付的方法。向用户汇报时使用中文，区分已经实现、模拟通过、实板通过和尚未验证的部分。
 
 ## 开始一次维护
@@ -18,16 +20,24 @@
 
 **当前状态**　R1.2，所有版本均为 UI 测试版本，不具备完整功能。目标为泰山派 1M RK3566、3.1 英寸 DSI 触屏、Ubuntu 22.04.5 ARM64、Linux 6.1.141、LVGL 9.0.0。实测配置为 2 GB 内存和 16 GB eMMC。硬件外壳单独编号为 R6。
 
-| 本地对象 | 用途 |
-| --- | --- |
-| `release/R1.2/` 和 `output/R1.2/` | 原 R1.2 归档和还原目录，整包摘要以 `e308473d` 开头，未含旋转和屏保 |
-| `output/R1.2-UI-8bd0f10/` | 旋转与屏保候选整包，摘要以 `e8f213ac` 开头。已模拟验证，尚未整机刷入 |
-| `output/R1.2-UI-e96c93f/` | 双语、资源屏保、旋转和网页屏幕候选整包，摘要以 `4ccbbf0d` 开头。尚未整机刷入 |
-| `output/R1.2-UI-50042be/` | 摘要以 `4d79049f` 开头。实板通过 TF 更新 boot 和 rootfs 并读回，匹配的 recovery 在此前单独部署 |
-| `output/R1.2-UI-49f1666/` | 当前整包，摘要以 `9672539c` 开头，增加手动联网校时 |
-| 测试板 | TF 写入 `50042be` 后，单独安装 `49f1666` 的 6 个应用文件。检查设备时以实际摘要和日志为准 |
+## 文档管理
 
-上述目录被 Git 忽略，新克隆没有固件。摘要前缀仅帮助识别，正式校验使用完整 SHA-256 和配套的签名清单。
+本文件统一管理仓库中的全部文档。以实际代码、构建清单和验证记录为准。修改功能时按下表更新关联文档和图片，清理已经失效的说明及无人引用的旧截图。保留仍适用的兼容条件、恢复方法和验证边界。工作区里的固件与用户备份单独保管。
+
+| 维护对象 | 内容与同步触发条件 |
+| --- | --- |
+| [README.md](README.md) 与 [readme_en.md](readme_en.md) | 中英文功能清单按首页九个菜单原顺序分组，入口、操作、状态、账号、Web 页签、系统软件、目录树和许可证一致。UI 图片各用对应语言，外壳共用同一套图。两份说明互链。 |
+| [功能说明](docs/FEATURES.md) 与 [使用说明](docs/USAGE.md) | 路径、按钮、默认行为、输入格式、失败提示、前提和数据风险。按屏幕和 Web 实际操作复核。 |
+| [构建](docs/BUILD.md) 与 [维护](docs/MAINTENANCE.md) | 依赖、脚本、内核选项、服务、权限、刷写、故障定位和恢复流程。修改部署方式或服务接口时同步。 |
+| [验证记录](docs/VALIDATION.md) | 记录当前源码提交、固件摘要、是否刷入、模拟与实板范围和未覆盖项。替换过期结论，保留影响当前升级的事实。 |
+| [物料清单](BOM.md)、[R6 说明](hardware/R6/README.md) 与 [装配手册](hardware/R6/TSPI_R6_Assembly_Manual.pdf) | 料号、数量、尺寸和接线随硬件同步。打印说明、定位 PDF、STEP、DXF、加工包及摘要按同一外壳版次维护，不按库存改选型。 |
+| [渲染图](docs/images) | 只提交 14 张 UI 图。首页菜单按两种语言 × 三种配色 × 横竖两个方向导出 12 张，另取中英文 Web 设备管理首页各一张。每份 README 仅引用本语言 7 张。外壳渲染图保存在 `hardware/R6/`，其余界面截图只留本地。使用同一构建的原始帧，导出命令见 `docs/BUILD.md`。Web 图只取工作台首页内容，保留真实布局，核对浏览器语言、设备标识和授权状态。现场截图避免设备标识、凭据、授权二维码和串口数据。 |
+| [项目许可](LICENSE) 和 [第三方许可](firmware/tspi-terminal/licenses) | 变更授权或引入组件时核对来源和适用条款，保留原许可文本。 |
+| 本文件及新增文档 | 流程、覆盖范围变化或新增文档时先更新本表。避免建立第二份维护入口。 |
+
+文档检查在仓库根目录执行 `python3 tools/check_docs.py` 和 `git diff --check`，再查看两份 README 的表格、页面树、双语配图和相对链接。脚本不代替人工核对设备行为。
+
+本地整包按 `output/R1.2-UI-<源码提交>/` 区分。新克隆不含固件。检查实际板卡时核对运行内核、文件摘要和日志，不能仅凭 R1.2 名称判断功能。
 
 ## 从需求定位代码
 
@@ -40,6 +50,8 @@
 | 资源屏保 | `src/resources.c` 采样，`src/view.c` 负责空闲计时、显示和唤醒 | `tests/resources.c` 和 `tests/rotation.c`，检查 GPU 节点缺失、网卡热插拔、计数器重置、TF 缺卡 |
 | 串口、HEX 和日志 | `linux/hub.py` 管理端口、芯片名、收发与日志，`src/view.c` 处理键盘 | `web/app.js`、`tests/keypad.c`、`tests/test.py`，保持设备路径和显示名称分离，避免占用蜂窝模块串口 |
 | 双语与滚动 | `web/en.json`、`tools/compile_language.py`、`src/language.c`、`src/view.c` 的 `span()` | `tests/language.py` 校验中英文覆盖，`tests/display.c` 检查倒计时、滚动及输入 |
+| 终端与文件 | `src/console.inc`、`src/work.inc`、`linux/workbench.py`、`linux/workfiles.py` | 修改后检查 USB 键位、四档字号与 PTY 行列、退出清屏、旧文件标识、跨盘复制和权限弹窗 |
+| Docker | `desktop-deps.sh`、`linux/engine.py`、`web/engine.js` | 网页管理员直接使用本机 API，触屏仅使用固定操作。保持认证检查，使用专用测试容器，完成后清理 |
 | 网页屏幕 | `src/mirror.c`、`linux/tspi-ctl screen`、`web/screen.js` | 验证缩放、旋转、过期点击、暂停、断连、屏保唤醒和密码遮挡。仅经 Cockpit 登录会话和本地套接字访问 |
 | 网页与后台 | `web/`、`linux/tspi-ctl`、`linux/hub.py`、`units/tspi-core.service` | 网页通过 Cockpit 已认证会话调用 CLI。面板退出后后台仍须可用 |
 | OTG、联网和校时 | `linux/otg.py`、`usbnet.py`、`05-tspi-otg.*`、`tspi-cell`、`80-tspi-time.conf` | RNDIS/NCM、DHCP、SSH、联网时间同步及断网恢复。EC20 默认不拨号 |
@@ -47,13 +59,19 @@
 
 ## 修改时保留的行为
 
+- **配色**　`src/theme.inc` 负责深色、米白和粉色。两种浅色所有文字使用纯黑色，状态可通过底色、图标和文字区分。保持主题持久化和二维码白色留边。
+
+- **网络**　新增网络相关功能统一放在「网络」内，保留首页 OTG 与终端局域网快捷入口。设置页继续管理 TF 和校时。触屏入口见 `src/net.inc`，Web 见 `web/network.js`。保持固定尺寸和滚动，核对横竖屏返回路径。
+- **接口选择**　`linux/netcheck.py` 只选有线或已联网的 Wi-Fi。不要把 OTG、蜂窝、容器或 Tailscale 虚拟网卡当成测速出口。保留实测目标、接口绑定与测试期间的链路检查。除 Cloudflare 外仅收录中国大陆公网节点，新增前在实板验证双向传输。
+- **异地访问**　`tspi-network.socket` 提供本机 Wi-Fi 和 Tailscale 操作。无线密码只经本地套接字与 NetworkManager D-Bus 传递，二维码须在镜像中遮挡。禁止把授权链接、密钥和节点状态目录写入日志、镜像模板或仓库。Web 管理操作需 Cockpit 管理员通道。验证开关前后检查 OTG、SSH、路由、`tailscale0` 和 `tailscaled`。内核保留 `CONFIG_TUN=y`，出厂关闭服务。
+
 - **界面**　物理屏幕为 480 × 800。0° 和 180° 用竖屏，90° 和 270° 用 800 × 480 横屏。触摸目标至少 72 × 72 像素，不能重叠或越界。切换后预览 15 秒，确认才写入 `/var/lib/tspi-panel/rotation`。取消、超时或写入失败应恢复原方向。
 - **语言**　开机 10 秒未选进入中文，设置页手动切换不超时。语言写入 `/run/tspi-panel/language`，确认的方向单独保存在持久目录。新增文案同步英文词表和字库，数字、原始数据与命令保留原文。为相邻控件分配明确的文字宽度，长文本滚动不应被周期刷新反复重置。
 - **屏保**　首页的系统资源位于系统设置左侧。仅首页无操作 60 秒自动进入，资源页约每秒更新一次。首次触摸任意位置只返回上一页，吞掉本次按压直到松手。CPU 和网速基于相邻采样差值。GPU 读数缺失时显示 `--`，真实的 0% 仍要显示。
 - **时间**　触屏与网页均使用板端时间并显示到秒。保留自动 NTP、手动 `timesync` 以及独立的 `timezone`。校时成功必须有新同步记录，测试无网络、重复点击和时区切换。不要让客户端直接写系统时钟。
-- **通信**　面板和 CLI 连接 `/run/tspi/core.sock`。普通请求用单行 JSON 数组，`panel` 响应按行定位，当前为 58 个字段。修改字段时同步更新 `linux/hub.py` 的 `panel()`、`src/view.c` 的索引与 `FIELDS`、`tests/test.py` 的 `test_panel`。涉及公共状态时核对网页。特权操作走 `control.py` 的固定指令，保持参数校验。
+- **通信**　面板和 CLI 连接 `/run/tspi/core.sock`。普通请求用单行 JSON 数组，`panel` 响应按行定位，当前为 76 个字段。修改字段时同步更新 `linux/hub.py` 的 `panel()`、`src/view.c` 的索引与 `FIELDS`、`tests/test.py` 的 `test_panel`。涉及公共状态时核对网页。特权操作走 `control.py` 的固定指令，保持参数校验。
 - **串口**　屏幕默认 HEX，接受 0–9 和 A–F，每次 1–16 字节。空输入、奇数位、关闭或更换端口后禁止错误发送。内核消息和外接 USB-UART 采集的 DEBUG 输出要明确区分。
-- **存储**　TF 挂载点为 `/data`。保留设备类型、卡身份、绑定、令牌和确认检查。Samba 使用独立口令，密码页 45 秒后离开。不要把口令传给网页、普通状态接口、日志或截图。更新文件为同一轮构建的 `/data/img-update/update.img` 与 `update.json`。备份仅手动执行，包含用户数据必须明确选择。备份无加密，禁止把它们或板内校验记录提交到 Git。
+- **存储**　TF 挂载点为 `/data`。保留设备类型、卡身份、绑定、令牌和确认检查。Samba 首次生成 8 位随机数字口令，旧设备迁移一次，重启保持不变。验证新旧口令、前导零和失败重试。网络、文件管理和系统设置下的 TF 卡管理统一使用「网络共享文件夹」。密码页 45 秒后返回原入口，文件管理保留目录和页码。不要把口令传给网页、普通状态接口、日志或截图。更新文件为同一轮构建的 `/data/img-update/update.img` 与 `update.json`。备份仅手动执行，包含用户数据必须明确选择。备份无加密，禁止把它们或板内校验记录提交到 Git。
 
 - **菜单**　保留首页卡片和设置行尺寸。新增项超出高度后放入可纵向滚动的菜单，固定页头和底栏。同步测试手指滚动、网页滚轮、过期画面拒绝、刷新后保持位置及横竖屏。
 - **外接烧录**　入口在首页第三格。检查 `linux/isp.py`、`isp-deps.sh`、面板与后台。CH584M 和 CH585 分开选择、分开核对芯片 ID。设备型号和待写文件须与实际目标一致。泰山派自身的固件更新在「系统设置」下方。
@@ -71,14 +89,16 @@ export P="$PWD" X="$PWD/firmware/tspi-terminal"
 python3 -B "$X/tests/test.py" -v
 node --check "$X/web/app.js"
 node --check "$X/web/screen.js"
+node --check "$X/web/engine.js"
+node --check "$X/web/network.js"
 cmake -S "$X" -B "$X/build/host" -DCMAKE_BUILD_TYPE=Release
 cmake --build "$X/build/host" -j4
 ctest --test-dir "$X/build/host" --output-on-failure
 ```
 
-- 当前基线为 13 个 Python 测试和 6 个 CTest 用例。新增功能同时增加正常、异常和返回路径的测试。依赖缺失或跳过的测试要单列。
+- 当前基线为 35 个 Python 测试和 6 个 CTest 用例。新增功能同时增加正常、异常和返回路径的测试。依赖缺失或跳过的测试要单列。
 - 改动文字时检查 `tools/fonts.py` 的字符收集范围。使用 Noto Sans SC 可变字体、fontTools 和 lv_font_conv 重新生成 `src/font_*.c`。图标由 `tools/icons.cjs` 生成，在 `firmware/tspi-terminal` 运行。不要直接手改生成的字模或像素数组。
-- 改 UI 后在空临时目录渲染。当前 26 页 × 4 方向 × 2 种语言共 208 个 RGB888 文件，约 229 MiB，英文文件名追加 `-en`。无角度后缀为 0°，另外三个方向有角度后缀。至少查看受影响页面的横竖屏、长文本、断网、无卡及禁用状态。触摸区域测试不能发现所有文字截断。
+- 改 UI 后在空临时目录渲染。当前 33 页 × 4 方向 × 2 种语言 × 3 种配色共 792 个 RGB888 文件，约 870 MiB，英文文件名追加 `-en`，米白和粉色再追加 `-ivory` 或 `-pink`。无角度后缀为 0°，另外三个方向有角度后缀。至少查看受影响页面的横竖屏、长文本、断网、无卡及禁用状态。触摸区域测试不能发现所有文字截断。
 
 ```bash
 mkdir -p "$P/temp"
@@ -101,9 +121,10 @@ find "$frames" -maxdepth 1 -name 'screen-*.rgb' | wc -l
 
 ## 提交前核对
 
-- **文档**　功能变化同步 [README](README.md)、[功能表](docs/FEATURES.md)、[使用说明](docs/USAGE.md)和[验证记录](docs/VALIDATION.md)。页面或目录变化同步结构树。用实际渲染图更新 `docs/images/` 并标清模拟数据。物料以根目录 [BOM.md](BOM.md) 为准。新增或更换板件时核对厂商型号、立创商城料号、商品链接和单台用量，同步 README 摘要。按指定料号维护，不因库存变化更换物料。套件随附配件避免重复计数。
+- **文档**　依照文档管理表，功能变化同步 [README](README.md)、[English](readme_en.md)、[功能表](docs/FEATURES.md)、[使用说明](docs/USAGE.md)和[验证记录](docs/VALIDATION.md)。页面或目录变化同步结构树。用实际渲染图更新 `docs/images/` 并标清模拟数据。物料以根目录 [BOM.md](BOM.md) 为准。新增或更换板件时核对厂商型号、立创商城料号、商品链接和单台用量，同步 README 摘要。按指定料号维护，不因库存变化更换物料。套件随附配件避免重复计数。
 - **硬件**　修改 R6 时核对整壳与分件 STEP、六面 UV、定位图和加工包是否来自同一版。可在 Linux 运行 `(cd hardware/R6 && sha256sum -c SHA256SUMS)`。不要因软件版本改变而重命名外壳。
 - **许可**　项目原创内容使用 [MITNC-1.0](LICENSE)。保留版权和排除条款，第三方许可在 [licenses](firmware/tspi-terminal/licenses/)。不要用上游主分支的新版本覆盖已选版本。
+- **账号**　用户明确要求在公开 README 说明固件出厂账号与默认系统密码。该授权仅限出厂值。禁止提交用户修改后的密码、独立 Samba 口令、Wi-Fi 凭据和私钥。修改账号策略时更新 README，并检查 Web 管理说明及软件组成图。
 - **范围**　Git 只提交项目源码、测试、许可、文档、配图和外壳资料。SDK、固件、分卷、签名清单、私钥、现场凭据和原始日志留在本地。只暂存本次任务的文件，避免强制添加忽略项。
 
 ```bash
@@ -114,4 +135,4 @@ git check-ignore output/R1.2/update.img release/R1.2/update.json temp/test.log
 git status --short --branch
 ```
 
-按用户指定的范围提交和推送。推送后比对本地提交与远端分支。发布 Release、创建标签、分发固件和刷板各自独立。交付时列出改动、测试结果、未验证项和产物位置。修改维护流程时同步本文件，[AGENTS.md](AGENTS.md) 仅保留入口。
+按用户指定的范围提交和推送。推送后比对本地提交与远端分支。发布 Release、创建标签、分发固件和刷板各自独立。交付时列出改动、测试结果、未验证项和产物位置。修改维护流程时同步本文件。

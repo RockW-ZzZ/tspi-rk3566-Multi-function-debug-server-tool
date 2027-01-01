@@ -12,12 +12,15 @@ export P=$PWD X=$PWD/firmware/tspi-terminal
 python3 -B "$X/tests/test.py" -v
 node --check "$X/web/app.js"
 node --check "$X/web/screen.js"
+node --check "$X/web/engine.js"
+node --check "$X/web/network.js"
+python3 tools/check_docs.py
 cmake -S "$X" -B "$X/build/host" -DCMAKE_BUILD_TYPE=Release
 cmake --build "$X/build/host" -j4
 ctest --test-dir "$X/build/host" --output-on-failure
 ```
 
-构建时通过 `tools/compile_language.py` 把 `web/en.json` 编译为 `english.inc`，网页读取同一份词表。主机上的六个 CTest 用例覆盖页面布局、双语文案、HEX 键盘、旋转与屏保、语言选择与屏幕镜像、资源采样。旋转测试通过本地事件文件模拟触摸，无需访问实际设备。用 `tspi_ui --render` 在当前目录输出两种语言、四个方向的 26 页 RGB888 帧，共 208 张，建议先切换到空临时目录，预留至少 250 MiB。英文版文件名以 `-en.rgb` 结尾。文件名无角度后缀时为 0°，90° 和 270° 按 800 × 480 读取，其余按 480 × 800 读取。截图为转正后的逻辑画面，实际帧缓冲始终为 480 × 800。不要提交包含现场凭据、网络标识和日志的截图。
+构建时通过 `tools/compile_language.py` 把 `web/en.json` 编译为 `english.inc`，网页读取同一份词表。主机上的六个 CTest 用例覆盖页面布局、双语文案、HEX 键盘、旋转与屏保、语言选择与屏幕镜像、资源采样。旋转测试通过本地事件文件模拟触摸，无需访问实际设备。用 `tspi_ui --render` 在当前目录输出两种语言、三种配色、四个方向的 33 页 RGB888 帧，共 792 张，建议先切换到空临时目录，预留至少 1 GiB。英文文件带 `-en`，米白与粉色分别追加 `-ivory`、`-pink`，例如 `screen-00-90-en-pink.rgb`。在有 Pillow 的 Python 3.9 及以上环境运行 `python3 tools/export_panels.py /path/to/frames`，同时更新 12 张首页菜单 PNG。另在实板切换中文和英文后，分别截取 Cockpit 工作台的「设备管理」主内容，存为 `docs/images/web-home-zh.png` 和 `docs/images/web-home-en.png`。预览目录只保留这 14 张图。文件名无角度后缀时为 0°，90° 和 270° 按 800 × 480 读取，其余按 480 × 800 读取。截图为转正后的逻辑画面，实际帧缓冲始终为 480 × 800。不要提交包含现场凭据、网络标识和日志的截图。
 
 只更新已安装 R1.2 的触屏程序时，可参考[面板维护](MAINTENANCE.md)，无需重装系统。原归档镜像及其签名清单保持不变。
 
@@ -34,7 +37,17 @@ ctest --test-dir "$X/build/host" --output-on-failure
 
 另需 ARM64 交叉工具链、qemu-aarch64-static、已配置的 binfmt、rsync、cpio、设备树工具、u-boot-tools、文件系统工具、SDK 构建依赖及足够的磁盘空间。脚本使用隔离挂载和 chroot。请确认 `sudo -n` 在编译机上可用。
 
+## 网络和内核依赖
+
+- `terminal.config` 内建 `CONFIG_TUN=y`。重建 boot 后核对 FIT 的设备树、资源和内核，`pack.sh` 检查 TUN、RNDIS 和 NCM。单独安装用户态程序无法给旧内核增加 TUN。
+- `tailscale-deps.sh` 从[官方 Jammy 仓库](https://pkgs.tailscale.com/stable/#ubuntu-jammy)安装 ARM64 1.106.6，校验固定 SHA-256。更新依赖时先用官方签名密钥验证 InRelease 和 Packages 索引，再核对包摘要。模板禁止携带 `tailscaled.state`，服务默认禁用。
+- `install.sh` 安装网络本地套接字和管理程序。`tests/check.sh` 检查 python3-dbus、curl、ping、resolvectl、iperf3、Tailscale 及 systemd 单元。无线依赖 NetworkManager。测速域名固定在 `linux/netcheck.py`，需与两端菜单及测试同步。
+
 ## 完整镜像
+
+安装阶段运行 `desktop-deps.sh`，使用根文件系统的 Ubuntu ARM64 软件包索引下载 Docker 和 python3-pyte 依赖，按 SHA-256 检查后在隔离环境中安装。编译主机需包含 curl、可用的 ARM64 chroot 和 sudo。当前内核未开启 NF_TABLES，镜像使用 iptables-legacy 和 ip6tables-legacy。不要向工作区复制实机 Docker 数据或用户凭据。
+
+终端字形已包含在源码中。重新生成时在 `$X` 执行 `python3 tools/terminal_fonts.py /usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf /path/to/lv_font_conv.js`。DejaVu Sans Mono 使用 Debian 2.37 版，工具核对字体摘要。新增字库后重新运行 CMake 配置。UI 中文字形另由 `tools/fonts.py` 管理。
 
 串口烧录依赖由 `isp-deps.sh` 在安装阶段准备。安装 curl，或在 `TSPI_ISP_CACHE` 放入 esptool 4.8.1 和 IntelHex 2.3.0 的 PyPI 源码包，分别命名为 `esp.tar.gz`、`intel.tar.gz`。脚本校验固定的 SHA-256，复制所用模块与上游许可证，并在目标系统中检查导入。发行固件前应按各组件许可证准备相应源码及说明。仓库协议仅用于本项目自有代码。
 
@@ -79,4 +92,4 @@ python3 -B "$X/linux/upgrade.py" verify .
 
 实板与 Windows 通过验证前，输出留在 `output/<版本>`。保留构建清单、包列表、设备树、分区参数、内核配置及签名文件。对整包执行 `xz -T6 -4 -c update.img | split -d -a3 -b16M - update.img.xz.part.`，生成分卷校验清单，更新还原工具中的版本、大小、分卷数量与两个摘要。从空目录独立还原并比对后归档到本地 `release/<版本>`。两个目录均由 Git 忽略。
 
-已有 R1.2 的 11 个分卷、`SHA256SUMS` 和清单内的全部配套文件时，将它们放在 `release/R1.2`。在仓库根目录运行 `py -3 tools/recover.py --verify` 校验，再执行 `py -3 tools/recover.py` 还原至 `output/R1.2`。Linux 可用 `python3` 替换 `py -3`。需要 Python 3.9+ 和约 3 GB 空间。工具仅处理本地文件。参见[维护说明](MAINTENANCE.md)。
+如需读取旧的本地分卷，使用配套校验清单和 `tools/recover.py`。当前构建保存原始整包和匹配的签名清单，不能混用不同构建的文件。
