@@ -36,7 +36,9 @@ int main(void){
     if(!press(PROBE)||!press(N_TARGET)||preset!=1||!press(N_CUSTOM))return 21;
     if(!press(T_CHAR+'a')||!press(T_CHAR+'.')||!press(T_CHAR+'b')||!press(N_SEND))return 22;
     if(page!=PROBE||preset!=5||strcmp(custom,"a.b")||editor[0])return 23;
-    if(!press(NET)||!press(SPEED)||!press(N_CUSTOM)||!press(T_CHAR+'1')||!press(602)||!press(SPEED))return 24;
+    if(!press(NET)||!press(SPEED))return 24;
+    for(int k=1;k<=4;k++)if(!press(N_NODE)||node_index!=k%4)return 28;
+    if(!press(N_CUSTOM)||!press(T_CHAR+'1')||!press(602)||!press(SPEED))return 29;
     if(!press(NET)||!press(OTG)||!press(NET)||!press(SHARE)||!press(NET))return 25;
     draw_page(WIFI_ENTRY);
     if(!press(T_SHIFT)||!press(T_CHAR+'A')||!press(T_LAYER)||!press(T_CHAR+'-')||strcmp(editor,"A-"))return 26;

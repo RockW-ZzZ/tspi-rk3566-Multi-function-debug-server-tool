@@ -118,6 +118,14 @@ int main(void){
         lv_tick_inc(32000);input_at(7,30,1);input_at(7,30,0);
         lv_tick_inc(32000);ui_due(32000,true);CHECK(!ui_pending());
         press(SETTINGS);lv_tick_inc(61000);ui_due(61000,true);CHECK(!ui_pending());
+        CHECK(theme==0);
+        for(int i=1;i<=THEME_COUNT;i++){
+            press(NEXT_THEME);
+            CHECK(page==SETTINGS&&theme==i%THEME_COUNT);
+            snprintf(path,sizeof path,"%s/theme",dir);
+            CHECK(theme_save(path,theme)&&theme_load(path)==theme);
+            CHECK(!unlink(path));
+        }
         press(ROTATION);
         int choice=(a/90+1)%4;
         press(ANGLE_0+choice);

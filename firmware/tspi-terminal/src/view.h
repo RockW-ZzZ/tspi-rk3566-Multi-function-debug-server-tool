@@ -7,6 +7,8 @@ enum page { HOME, UART, NET, FLASH, SSH, SERVER, PROTOCOL, FILES, SETTINGS, STOR
 typedef struct {int x,y,w,h,next;lv_obj_t *obj;} hit_t;
 extern hit_t hit[80];
 extern int hits;
+enum { THEME_COUNT=3 };
+void ui_render_theme(int id);
 void draw_page(int id);
 bool ui_scroll(int direction);
 void update_ui(void);

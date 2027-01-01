@@ -1,7 +1,10 @@
 /* Network pages are the common entry point for adapters, tests and remote links. */
-enum { N_TARGET=700,N_CUSTOM,N_INTERNET,N_RUN,N_CLEAR,N_SCAN,N_SEND,N_UP,N_DOWN,N_ALLOW,N_BLOCK,N_LOGOUT,N_CONFIRM,N_AP=730 };
+enum { N_TARGET=700,N_CUSTOM,N_INTERNET,N_NODE,N_RUN,N_CLEAR,N_SCAN,N_SEND,N_UP,N_DOWN,N_ALLOW,N_BLOCK,N_LOGOUT,N_CONFIRM,N_AP=730 };
 static const char *const hosts[]={"gateway","google","baidu","aliyun","github"};
 static const char *const host_label[]={"网关","谷歌","百度","阿里云","GitHub","自定义"};
+static const char *const speed_ids[]={"cloudflare","shanghai","kunshan","nanjing"};
+static const char *const speed_labels[]={"Cloudflare","上海 · 电信","昆山 · 杜克大学","南京 · 南航"};
+static int node_index;
 static int preset,editor_parent=PROBE,mesh_confirm,otg_parent=HOME,share_parent=STORAGE;
 static char editor[254],custom[254],server[254],wifi_req[196],mesh_req[32];
 typedef struct {char id[25],name[132],mode[10];int saved,active;} access_t;
@@ -36,7 +39,7 @@ static void measurement(void){
         row(0,"低 / 均 / 高 ms",line,GREEN,-1);
         row(0,"波动 ms",metric(P_DEV),BLUE,-1);
     }else{
-        row(0,"测速服务器",*server?server:"Cloudflare",BLUE,busy?-1:*server?N_INTERNET:N_CUSTOM);
+        row(0,"测速服务器",*server?server:speed_labels[node_index],BLUE,busy?-1:*server?N_CUSTOM:N_NODE);
         row(0,"上次目标",metric(S_HOST),WHITE,-1);
         row(0,"下载 Mbps",metric(S_DOWN),GREEN,-1);
         row(0,"上传 Mbps",metric(S_UP),GREEN,-1);
@@ -45,7 +48,7 @@ static void measurement(void){
     const char *msg=*hint?hint:*phase?phase:"有线优先，无网线使用 Wi-Fi";
     snprintf(line,sizeof line,"%s  %s",v[ping?P_IF:S_IF],tr(msg));
     C(root,line,20,AMBER,wide?400:240,wide?374:674);
-    footer(0,2,ping?"自定义":*server?"公网测速":"局域网测速",busy?-1:!ping&&*server?N_INTERNET:N_CUSTOM,0);
+    footer(0,2,ping?"输入 IP / 域名":*server?"公网测速":"局域网测速",busy?-1:!ping&&*server?N_INTERNET:N_CUSTOM,0);
     footer(1,2,busy?"处理中":ping?"开始测试":"开始测速",ready?N_RUN:-1,ready);
 }
 static void wifi_page(void){
@@ -143,7 +146,7 @@ static void mesh_page(void){
     int up=!strcmp(lines[0],"Running"),allow=!strcmp(lines[3],"allow");
     if(*lines[4]){
         int w=wide?270:340;
-        private_box=box(root,x-w/2,wide?94:180,w,w,WHITE,0,12,-1);
+        private_box=box(root,x-w/2,wide?94:180,w,w,0xffffff,0,12,-1);
         lv_obj_t *qr=lv_qrcode_create(private_box);
         lv_qrcode_set_size(qr,w-48);
         lv_qrcode_update(qr,lines[4],strlen(lines[4]));lv_obj_center(qr);
@@ -169,10 +172,10 @@ static int network_action(int action){
     case N_CUSTOM:
         editor_parent=page;strcpy(editor,page==PROBE?custom:server);return TARGET_EDIT;
     case N_INTERNET:server[0]=0;return SPEED;
+    case N_NODE:node_index=(node_index+1)%(sizeof speed_ids/sizeof speed_ids[0]);return SPEED;
     case N_RUN:
         if(page==PROBE)snprintf(command,sizeof command,"[\"ping\",\"%s\"]\n",preset==5?custom:hosts[preset]);
-        else if(*server)snprintf(command,sizeof command,"[\"speed\",\"%s\"]\n",server);
-        else strcpy(command,"[\"speed\"]\n");
+        else snprintf(command,sizeof command,"[\"speed\",\"%s\"]\n",*server?server:speed_ids[node_index]);
         return page;
     case N_SCAN:strcpy(wifi_req,"wifi scan\n");return WIFI;
     case N_DOWN:case N_LOGOUT:case N_ALLOW:mesh_confirm=action;return MESH_CONFIRM;

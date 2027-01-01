@@ -66,12 +66,12 @@
 <div class="line"><span>波动 ms</span><strong id="jitter">—</strong></div>
 <div class="line"><span>响应 / 丢包</span><strong id="loss">—</strong></div></article>
 <article><h3>网络测速</h3>
-<div class="group"><select id="speedTarget" aria-label="测速服务器"><option value="internet">Cloudflare · ≤ 12 MiB</option><option value="lan">iperf3 · LAN</option></select>
+<div class="group"><select id="speedTarget" aria-label="测速服务器"><option value="cloudflare">Cloudflare</option><option value="shanghai">上海 · 电信</option><option value="kunshan">昆山 · 杜克大学</option><option value="nanjing">南京 · 南航</option><option value="lan">iperf3 · LAN</option></select>
 <input id="speedHost" maxlength="253" aria-label="同网段 iperf3 服务器" placeholder="IP / DNS" hidden><button id="speed">开始测速</button></div>
 <small id="speedInfo">未测试</small>
 <div class="line"><span>下载 Mbps</span><strong id="netDown">—</strong></div>
 <div class="line"><span>上传 Mbps</span><strong id="netUp">—</strong></div>
-<small>局域网测速需要同网段 iperf3 服务，TCP 5201。</small></article>
+<small>单次公网测速最多约 12 MiB。局域网测速需要同网段 iperf3 服务，TCP 5201。</small></article>
 <article class="wide usb"><div>
 <h3>OTG 虚拟网卡 <b id="usbState">读取中</b></h3>
 <p id="usbHint">使用 Type-C 数据线连接电脑</p>

@@ -26,7 +26,7 @@ LV_FONT_DECLARE(font_36)
 #define TEAL 0x0A2B31
 #define MUTE 0x1C3046
 #define RED 0xFFA282
-#define col(v) lv_color_hex(v)
+#include "theme.inc"
 static const char * const titles[]={"调试工作台","串口助手","网络","固件更新","终端","Docker","工业协议","文件管理","系统设置","TF 数据盘","EC20 蜂窝网络","确认拨号","OTG 虚拟网卡","关闭 OTG","格式化 TF 卡","系统日志","确认系统更新","网络共享","HEX 发送","屏幕旋转","系统资源","语言","手动备份","恢复固件","串口烧录","确认烧录","Ping / 延迟","网络测速","自定义目标","Wi-Fi 设置","连接 Wi-Fi","Tailscale","Tailscale"};
 static const char digits[]="0123456789ABCDEF";
 static char tx_hex[33],tx_dev[32];
@@ -80,7 +80,7 @@ bool ui_due(uint32_t elapsed,bool released){
 enum {CONNECT=101,DISCONNECT,OPEN,CLOSE,LOGGER,NEXT_PORT,NEXT_RATE,
       USB_OFF,USB_RNDIS,USB_NCM,MOUNT_CARD,FORMAT_CARD,VERIFY,APPLY,
       LOG_KERNEL,LOG_SERIAL,LOG_PAUSE,LOG_OLDER,LOG_NEWER,
-      HEX_CLEAR,HEX_BACK,HEX_WRITE,KEEP_ANGLE,UNDO_ANGLE,ANGLE_0,ANGLE_90,ANGLE_180,ANGLE_270,SET_ZH,SET_EN,ONLY_OS,WITH_FILES,SAVE_IMAGE,NEXT_IMAGE,VERIFY_IMAGE,DISMISS_SPACE,NEXT_CHIP,ISP_CHECK,ISP_BURN,SYNC_NOW,HEX_KEY=200};
+      HEX_CLEAR,HEX_BACK,HEX_WRITE,KEEP_ANGLE,UNDO_ANGLE,ANGLE_0,ANGLE_90,ANGLE_180,ANGLE_270,SET_ZH,SET_EN,ONLY_OS,WITH_FILES,SAVE_IMAGE,NEXT_IMAGE,VERIFY_IMAGE,DISMISS_SPACE,NEXT_CHIP,ISP_CHECK,ISP_BURN,SYNC_NOW,NEXT_THEME,HEX_KEY=200};
 enum {USB_STATE=32,USB_IP,PC_IP,USB_MODE,USB_ENABLED,SD_STATE,SD_DEV,SD_FS,SD_MB,
       SD_CID,SD_TOKEN,SD_MOUNT,SD_FORMAT,DATE_STR,SYNCED,VERSION,HASH,PORT_NAMES,BACKUPS,VERIFIED_BACKUP,SPACE_ALERT,ISP_CHIP,ISP_PORT,ISP_FILE,ISP_SIZE,ISP_TOKEN,
       LINK_NAME,LINK_ADDR,LINK_GATE,P_IF,P_HOST,P_IP,P_MIN,P_AVG,P_MAX,P_DEV,P_LOSS,P_COUNT,P_PHASE,S_IF,S_HOST,S_DOWN,S_UP,S_PHASE,FIELDS};
@@ -162,6 +162,13 @@ static lv_obj_t *box(lv_obj_t *parent,int x,int y,int w,int h,int c,int edge,int
 }
 static void img(lv_obj_t *o,const lv_image_dsc_t *d,int x,int y){
     lv_obj_t *i=lv_image_create(o);lv_image_set_src(i,d);
+    if(theme){
+        int accent=d==&ico_uart||d==&ico_server?0x007D6A:d==&ico_net||d==&ico_protocol?0x28679D:
+                   d==&ico_flash||d==&ico_files?0x995318:d==&ico_ssh?0x724290:0x3B3A3B;
+        if(theme==2)accent=d==&ico_net||d==&ico_protocol?0x684889:d==&ico_files||d==&ico_flash?0xA14352:0x952E62;
+        lv_obj_set_style_image_recolor(i,lv_color_hex(accent),0);
+        lv_obj_set_style_image_recolor_opa(i,LV_OPA_COVER,0);
+    }
     lv_obj_remove_flag(i,LV_OBJ_FLAG_CLICKABLE);lv_obj_set_pos(i,x,y);
 }
 /* All labels use a bounded viewport. Keep phase across periodic page rebuilds. */
@@ -207,7 +214,7 @@ static void span(lv_obj_t *o,const char *s,int sz,int color,int left,int right,i
     }else x+=align==2?limit-w:align==1?(limit-w)/2:0;
     lv_obj_t *l=lv_label_create(o);lv_obj_remove_style_all(l);
     lv_obj_set_size(l,LV_SIZE_CONTENT,LV_SIZE_CONTENT);
-    lv_obj_set_style_text_font(l,f,0);lv_obj_set_style_text_color(l,col(color),0);
+    lv_obj_set_style_text_font(l,f,0);lv_obj_set_style_text_color(l,ink(color),0);
     lv_label_set_text(l,s);lv_obj_remove_flag(l,LV_OBJ_FLAG_CLICKABLE);
     if(scroll && ticker_count<(int)(sizeof tickers/sizeof tickers[0])){
         ticker_t *t=&tickers[ticker_count++];
@@ -705,10 +712,11 @@ static void detail(void){
         snprintf(c,sizeof c,"%s  %s",v[DATE_STR],v[0]);
         row(244,"当地时间",c,WHITE,-1);
         int syncing=!strcmp(v[5],"timesync");
-        int failed=!strcmp(v[23],"校时失败，请检查网络")||*hint;
+        int failed=!strcmp(v[23],"校时失败，请检查网络")||!strcmp(hint,"操作未完成");
         const char *sync=syncing?"正在校时":failed?"校时失败，请检查网络":
             !strcmp(v[23],"校时成功")?"校时成功":atoi(v[SYNCED])?"已同步":"立即校时";
         row(346,"联网校时",sync,syncing?BLUE:failed?AMBER:atoi(v[SYNCED])?GREEN:BLUE,available&&!busy?SYNC_NOW:-1);
+        row(0,"界面配色",!strcmp(hint,"配色保存失败")?hint:theme_names[theme],BLUE,NEXT_THEME);
         row(448,"系统盘可用",b,WHITE,-1);
         row(550,"TF 卡管理",state,card==1?GREEN:AMBER,STORAGE);
         snprintf(c,sizeof c,"%d°  %s",rotation_angle(),tr(wide?"横屏":"竖屏"));
@@ -835,7 +843,7 @@ static void language_page(void){
 }
 void ui_start(const char *path){
 #ifndef TSPI_UI_TEST
-    work_live=1;tty_load();
+    work_live=1;tty_load();theme=theme_load(theme_path);
 #endif
     lang_file=path;
     choosing_boot=!language_load(path);
@@ -1003,6 +1011,11 @@ void update_ui(void){
         if(*target&&!strcmp(target,v[SD_TOKEN]))
             snprintf(command,sizeof command,"[\"format\",\"%s\",\"ERASE\"]\n",target);
         target[0]=0;next=STORAGE;break;
+    case NEXT_THEME:{
+        int chosen=(theme+1)%THEME_COUNT;
+        if(!work_live||theme_save(theme_path,chosen)){theme=chosen;revision++;}
+        else strcpy(hint,"配色保存失败");
+        next=SETTINGS;break;}
     case SYNC_NOW:strcpy(command,"[\"timesync\"]\n");next=SETTINGS;break;
     case OTG:if(page==HOME||page==NET)otg_parent=page;break;
     case WIFI:if(page==NET)strcpy(wifi_req,"wifi scan\n");break;

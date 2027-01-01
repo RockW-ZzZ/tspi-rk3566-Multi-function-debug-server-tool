@@ -274,8 +274,16 @@ class Checks(unittest.TestCase):
         args=q.call_args[0][0]
         self.assertNotIn('-w',args)
         self.assertEqual(args[args.index('-I')+1],'eth0')
+ def test_regional_sample(self):
+    link=dict(name='wlan0',up=True,address='192.0.2.1')
+    self.assertEqual(set(netcheck.SERVERS),{'cloudflare','shanghai','kunshan','nanjing'})
+    with patch.object(netcheck,'query',return_value=Mock(returncode=28,stdout=b'200 192.0.2.1 250000 0 0.5 1.5 image/jpeg')) as q:
+        self.assertEqual(netcheck.internet(link,'192.0.2.3',True,netcheck.SERVERS['shanghai']),'2.00')
+        self.assertIn('if!wlan0',q.call_args.args[0])
+    with patch.object(netcheck,'query',return_value=Mock(returncode=28,stdout=b'200 192.0.2.1 1024 0 0.5 1.5 image/jpeg')):
+        with self.assertRaises(ValueError):netcheck.internet(link,'192.0.2.3',True,netcheck.SERVERS['kunshan'])
  def test_speed_bounds(self):
-    with patch.object(netcheck,'transfer',return_value=.01) as t:
+    with patch.object(netcheck,'transfer',return_value=(.01,0)) as t:
         for down in (True,False):netcheck.internet({},'192.0.2.10',down)
         self.assertEqual(sum(c.args[-1] for c in t.call_args_list),12<<20)
     link=dict(name='eth0',up=True,address='192.0.2.1')

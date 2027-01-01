@@ -2,6 +2,10 @@
 import ipaddress,json,re,subprocess
 
 TARGETS={'google':'www.google.com','baidu':'www.baidu.com','aliyun':'www.aliyun.com','github':'github.com'}
+# Public internet test endpoints. Every optional server is in mainland China.
+SERVERS={'cloudflare':'speed.cloudflare.com','shanghai':'speedtest1.online.sh.cn',
+         'kunshan':'speedtest.dukekunshan.edu.cn','nanjing':'speed.nuaa.edu.cn'}
+
 def normalized(text):
     text=text.strip().rstrip('.').lower()
     try:
@@ -77,31 +81,58 @@ def parse_ping(data):
         result.update(dict(zip(('min','avg','max','mdev'),[f'{float(x):.2f}' for x in times.groups()])))
     return result
 
-def internet(link,ip,down):
-    host='speed.cloudflare.com'
+def internet(link,ip,down,host='speed.cloudflare.com'):
     # A short initial transfer avoids timing out on slow uplinks. Cap the two rounds at 12 MiB.
-    size=(512 if down else 256)<<10
-    elapsed=transfer(link,ip,down,host,size)
-    amount=size
+    if host!='speed.cloudflare.com' and down:
+        # Allow a partial timed download only when the response is real test data.
+        duration,amount=transfer(link,ip,True,host,4<<20)
+        return f'{amount*8/duration/1e6:.2f}'
+    size=(512 if down else 128)<<10
+    elapsed,amount=transfer(link,ip,down,host,size)
     if elapsed<1.4:
-        extra=min(size*15,int(size*3/elapsed))
-        elapsed+=transfer(link,ip,down,host,extra)
+        extra=min(size*(15 if down else 31),int(size*3/elapsed))
+        elapsed+=transfer(link,ip,down,host,extra)[0]
         amount+=extra
     return f'{amount*8/elapsed/1e6:.2f}'
 
 def transfer(link,ip,down,host,amount):
-    url='https://'+host+('/__down?bytes='+str(amount) if down else '/__up')
+    regional=host!=SERVERS['cloudflare']
+    form=False
+    if host==SERVERS['nanjing']:
+        port='80'
+        path='/backend/garbage.php?ckSize=4' if down else '/backend/empty.php'
+        mime='application/octet-stream'
+    elif regional:
+        port='8080'
+        path='/speedtest/random1000x1000.jpg' if down else '/speedtest/upload.php'
+        mime='image/jpeg'
+        form=True
+    else:
+        port='443'
+        path='/__down?bytes='+str(amount) if down else '/__up'
+    url=('http://' if port=='80' else 'https://')+host+':'+port+path
     args=['curl','-q','-4','-fsS','--noproxy','*','--interface','if!'+checked(link),
-          '--resolve',host+':443:'+ip,'--connect-timeout','8','--max-time','30',
-          '--output','/dev/null','--write-out','%{http_code} %{local_ip} %{size_download} %{size_upload} %{time_pretransfer} %{time_total}']
-    if not down:args+=['--data-binary','@-']
-    r=query(args+[url],34,None if down else bytes(amount))
+          '--resolve',host+':'+port+':'+ip,'--connect-timeout','8','--max-time','15' if down and regional else '30',
+          '--output','/dev/null','--write-out','%{http_code} %{local_ip} %{size_download} %{size_upload} %{time_pretransfer} %{time_total} %{content_type}']
+    data=None
+    if not down:
+        content='application/x-www-form-urlencoded' if form else 'application/octet-stream'
+        args+=['-H','Content-Type: '+content,'--data-binary','@-']
+        data=b'content='+b'0'*(amount-8) if form else bytes(amount)
+    r=query(args+[url],34,data)
     cols=r.stdout.decode(errors='replace').split()
-    if r.returncode or len(cols)!=6 or cols[0] not in ('200','204') or cols[1]!=link['address']:
+    timed=regional and down and r.returncode==28
+    if (r.returncode and not timed) or len(cols)<6 or cols[0] not in ('200','204') or cols[1]!=link['address']:
         raise ValueError('公网测速失败，请重试')
     duration=float(cols[5])-float(cols[4])
+    if regional and down:
+        size=int(cols[2])
+        if (duration<=0 or size<32768 or size>amount or len(cols)<7 or not cols[6].startswith(mime)
+            or (not timed and not form and size!=amount)):
+            raise ValueError('测速数据不完整')
+        return duration,size
     if int(cols[2 if down else 3])!=amount or duration<=0:raise ValueError('测速数据不完整')
-    return duration
+    return duration,amount
 
 def lan(link,ip,down):
     # The shipped iperf3 3.9 supports source binding. Also require a direct route on that NIC.
@@ -118,14 +149,14 @@ def lan(link,ip,down):
     return f'{rate/1e6:.2f}'
 
 def speed(link,target,update,verify):
-    local=bool(target)
-    host=target or 'speed.cloudflare.com'
+    target=target or 'cloudflare'
+    local=target not in SERVERS
+    host=SERVERS.get(target,target)
     ip=resolve(link,host)
-    measure=lan if local else internet
     for down in (True,False):
         verify()
         update(phase='正在下载' if down else '正在上传',server=host)
-        rate=measure(link,ip,down)
+        rate=lan(link,ip,down) if local else internet(link,ip,down,host)
         verify()
         update(**{'down' if down else 'up':rate})
     update(phase='测速完成')

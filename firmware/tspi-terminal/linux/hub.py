@@ -247,7 +247,7 @@ class Hub:
                     link=netcheck.connected(wired(),run,read)
                     self.status['link']=link
                     dev=netcheck.checked(link)
-                    progress(device=dev,**({'target':netcheck.TARGETS.get(host,host)} if op=='ping' else {'server':host or 'speed.cloudflare.com'}))
+                    progress(device=dev,**({'target':netcheck.TARGETS.get(host,host)} if op=='ping' else {'server':netcheck.SERVERS.get(host or 'cloudflare',host)}))
                     def verify():
                         now=netcheck.connected(wired(),run,read)
                         if (now.get('name'),now.get('address'),now.get('up'))!=(dev,link['address'],True):

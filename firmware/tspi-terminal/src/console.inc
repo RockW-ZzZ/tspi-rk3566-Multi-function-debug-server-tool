@@ -219,7 +219,7 @@ static void term_page(void){
         for(int j=0;j<rows;j++){
             lv_obj_t *l=lv_label_create(p);lv_obj_remove_style_all(l);
             lv_obj_set_style_text_font(l,&font,0);
-            lv_obj_set_style_text_color(l,col(WHITE),0);
+            lv_obj_set_style_text_color(l,ink(WHITE),0);
             lv_obj_set_pos(l,5,1+pitch*j);
             lv_label_set_text(l,lines[5+j]);
         }

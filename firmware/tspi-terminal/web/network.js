@@ -12,7 +12,6 @@ for(const op of ["ping","speed"]){
  select.onchange=()=>{host.hidden=!["custom","lan"].includes(select.value)};
  bind(op,async()=>{
   if(!host.hidden&&!host.value.trim())throw Error(tr("请检查 IP 或域名"));
-  if(op==="speed"&&host.hidden)return call("speed");
   return call(op,host.hidden?select.value:host.value.trim());
  });
 }
