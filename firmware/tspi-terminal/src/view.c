@@ -344,9 +344,9 @@ static void tiles(void){
              wide?108:5,w-7,wide?44:101,1);
     }
 }
-static void gauge(int x,int y,int w,int h,const char *label,int value,const char *note,int color){
+static void gauge(int x,int y,int w,int h,const char *label,int value,int color,const char *sensor,int mc){
     lv_obj_t *p=box(root,x,y,w,h,PANEL,EDGE,19,-1);
-    int size=wide?122:134,cx=w/2-1,cy=wide?102:111;
+    int size=wide?114:130,cx=w/2-1,cy=wide?96:106;
     C(p,label,24,WHITE,cx,23);
     lv_obj_t *arc=lv_arc_create(p);
     lv_obj_remove_style_all(arc);
@@ -364,7 +364,14 @@ static void gauge(int x,int y,int w,int h,const char *label,int value,const char
     char s[16]="--";
     if(value>=0)snprintf(s,sizeof s,"%d%%",value);
     C(p,s,36,value>=0?color:DIM,cx,cy);
-    C(p,note,20,DIM,cx,h-25);
+    lv_obj_t *temp=box(p,8,h-46,w-18,38,0x30251E,0,12,-1);
+    char reading[32];
+    if(mc==TEMP_UNAVAILABLE)snprintf(reading,sizeof reading,"%s  -- ℃",sensor);
+    else {
+        int tenths=(abs(mc)+50)/100;
+        snprintf(reading,sizeof reading,"%s  %s%d.%d ℃",sensor,mc<0&&tenths?"-":"",tenths/10,tenths%10);
+    }
+    C(temp,reading,24,mc==TEMP_UNAVAILABLE?DIM:AMBER,cx-9,18);
 }
 static void usage_bar(lv_obj_t *p,int y,int w,const char *label,uint64_t used,
                       uint64_t total,int color,int ram){
@@ -403,11 +410,10 @@ static void dashboard(void){
     L(root,"系统资源",29,WHITE,wide?14:18,34);
     tag(root,english()?183:150,17,72,34,"实时",GREEN,TEAL);
     R(root,*v[0]?v[0]:"--:--:--",29,WHITE,width-18,34);
-    if(m.cpu_temp>=0)snprintf(s,sizeof s,"%d ℃",m.cpu_temp);
-    gauge(wide?12:14,wide?68:72,wide?188:220,wide?196:214,"CPU",m.cpu,s,BLUE);
-    strcpy(s,"--");
-    if(m.gpu_mhz>=0)snprintf(s,sizeof s,"%d MHz",m.gpu_mhz);
-    gauge(wide?210:246,wide?68:72,wide?188:220,wide?196:214,"GPU",m.gpu,s,GREEN);
+    gauge(wide?12:14,wide?68:72,wide?188:220,wide?196:214,"CPU",m.cpu,BLUE,"SoC",m.soc_mc);
+    if(m.gpu_mhz>=0)snprintf(s,sizeof s,"GPU · %d MHz",m.gpu_mhz);
+    else strcpy(s,"GPU");
+    gauge(wide?210:246,wide?68:72,wide?188:220,wide?196:214,s,m.gpu,GREEN,"GPU",m.gpu_mc);
     int w=wide?378:452,step=wide?81:74;
     lv_obj_t *disk=box(root,wide?410:14,wide?68:298,w,wide?240:224,PANEL,EDGE,19,-1);
     usage_bar(disk,wide?29:27,w,"内存",m.ram_used,m.ram_total,PURPLE,1);

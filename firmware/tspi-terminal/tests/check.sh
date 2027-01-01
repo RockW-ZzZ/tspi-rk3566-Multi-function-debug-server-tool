@@ -14,6 +14,12 @@ for net in 20-gmac 30-wired 05-tspi-otg;do
  grep -qx 'RequiredForOnline=no' "root/etc/systemd/network/$net.network"
 done
 mkdir -p root/sys/class/{net,tty}
+# Exercise both temperature labels when rendering inside the isolated sysfs fixture.
+mkdir -p root/sys/class/thermal/thermal_zone{0,1}
+printf 'soc-thermal\n' > root/sys/class/thermal/thermal_zone0/type
+printf '51250\n' > root/sys/class/thermal/thermal_zone0/temp
+printf 'gpu-thermal\n' > root/sys/class/thermal/thermal_zone1/type
+printf '46111\n' > root/sys/class/thermal/thermal_zone1/temp
 mkdir -p root/run/{tspi,sshd}
 chown 999:999 root/run/tspi
 chmod 750 root/run/tspi

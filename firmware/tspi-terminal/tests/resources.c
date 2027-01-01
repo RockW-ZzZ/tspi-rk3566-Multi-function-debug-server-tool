@@ -1,8 +1,26 @@
 #include "../src/resources.c"
 #include <unistd.h>
+#include <sys/stat.h>
+#include <stdlib.h>
 #define CHECK(expr) do{if(!(expr)){fprintf(stderr,"line %d: %s\n",__LINE__,#expr);return 1;}}while(0)
 int main(void){
     metrics_t m;
+    char dir[]="/tmp/tspi-thermal-XXXXXX";
+    CHECK(mkdtemp(dir));
+    char old[4096];CHECK(getcwd(old,sizeof old)&&!chdir(dir));
+    CHECK(!mkdir("thermal_zone7",0700)&&!mkdir("thermal_zone1",0700));
+    const char *paths[]={"thermal_zone7/type","thermal_zone7/temp","thermal_zone1/type","thermal_zone1/temp"};
+    const char *data[]={"soc-thermal","51250","gpu-thermal","46111"};
+    for(int i=0;i<4;i++){
+        FILE *f=fopen(paths[i],"w");CHECK(f);
+        fprintf(f,"%s\n",data[i]);CHECK(!fclose(f));
+    }
+    thermal_read(&m,".");CHECK(m.soc_mc==51250&&m.gpu_mc==46111);
+    FILE *bad=fopen(paths[3],"w");CHECK(bad);fputs("47000bad",bad);CHECK(!fclose(bad));
+    thermal_read(&m,".");CHECK(m.soc_mc==51250&&m.gpu_mc==TEMP_UNAVAILABLE);
+    for(int i=0;i<4;i++)CHECK(!unlink(paths[i]));
+    CHECK(!rmdir("thermal_zone7")&&!rmdir("thermal_zone1")&&!chdir(old)&&!rmdir(dir));
+    thermal_read(&m,dir);CHECK(m.soc_mc==TEMP_UNAVAILABLE&&m.gpu_mc==TEMP_UNAVAILABLE);
     CHECK(cpu_percent((cpu_time_t){100,75},(cpu_time_t){200,135})==40);
     CHECK(cpu_percent((cpu_time_t){100,75},(cpu_time_t){100,75})==-1);
     CHECK(cpu_percent((cpu_time_t){100,75},(cpu_time_t){5,3})==-1);

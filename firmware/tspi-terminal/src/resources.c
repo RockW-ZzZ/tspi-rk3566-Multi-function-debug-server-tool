@@ -1,5 +1,6 @@
 #include "resources.h"
 #include <stdio.h>
+#include <dirent.h>
 #include <string.h>
 #include <time.h>
 #include <sys/statvfs.h>
@@ -93,22 +94,45 @@ static void gpu_read(metrics_t *m){
         }
     }
 }
+/* Zone numbers can vary with probe order. Match the RK3566 thermal types. */
+static void thermal_read(metrics_t *m,const char *base){
+    m->soc_mc=m->gpu_mc=TEMP_UNAVAILABLE;
+    DIR *dir=opendir(base);
+    if(!dir)return;
+    struct dirent *entry;
+    while((entry=readdir(dir))){
+        if(strncmp(entry->d_name,"thermal_zone",12))continue;
+        char path[512],type[64];
+        int n=snprintf(path,sizeof path,"%s/%s/type",base,entry->d_name);
+        if(n<4||n>=(int)sizeof path)continue;
+        FILE *f=fopen(path,"r");
+        if(!f)continue;
+        int ok=fscanf(f,"%63s",type);
+        fclose(f);
+        if(ok!=1)continue;
+        int *target=!strcmp(type,"soc-thermal")?&m->soc_mc:
+                    !strcmp(type,"gpu-thermal")?&m->gpu_mc:NULL;
+        if(!target)continue;
+        strcpy(path+n-4,"temp");
+        f=fopen(path,"r");
+        if(!f)continue;
+        long mc;char extra;
+        if(fscanf(f,"%ld %c",&mc,&extra)==1 && mc>=-60000 && mc<150000)*target=(int)mc;
+        fclose(f);
+    }
+    closedir(dir);
+}
 void resources_sample(metrics_t *out){
     struct timespec time={0};
     clock_gettime(CLOCK_BOOTTIME,&time);
     sample_t now={.ms=(uint64_t)time.tv_sec*1000+time.tv_nsec/1000000};
     cpu_read(&now);links_read(&now);
     if(out){
-        *out=(metrics_t){.cpu=-1,.gpu=-1,.gpu_mhz=-1,.cpu_temp=-1,.uptime=time.tv_sec};
+        *out=(metrics_t){.cpu=-1,.gpu=-1,.gpu_mhz=-1,.uptime=time.tv_sec};
         if(now.ms-last.ms<=5000)out->cpu=cpu_percent(last.cpu,now.cpu);
         link_rate(&last,&now,out);
         memory_read(out);gpu_read(out);
-        FILE *f=fopen("/sys/class/thermal/thermal_zone0/temp","r");
-        if(f){
-            int temp;
-            if(fscanf(f,"%d",&temp)==1 && temp>=0 && temp<150000)out->cpu_temp=(temp+500)/1000;
-            fclose(f);
-        }
+        thermal_read(out,"/sys/class/thermal");
         struct statvfs fs;
         if(!statvfs("/",&fs) && fs.f_blocks>=fs.f_bfree){
             out->disk_total=(uint64_t)fs.f_blocks*fs.f_frsize;
