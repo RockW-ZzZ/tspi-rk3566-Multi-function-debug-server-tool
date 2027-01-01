@@ -28,7 +28,7 @@
 
 `tspi-panel.service` 在 `/run/tspi-panel` 创建权限为 0750 的运行目录。语言文件仅在本次开机有效，服务重启时保留。屏幕画面在物理旋转前从 LVGL 逻辑画面获取，遮挡共享密码区域后，经本地 `screen.sock` 交给 `tspi-ctl screen`。浏览器用已登录的 Cockpit 会话按需取帧，点击事件携带画面对应的布局编号。页面、触摸目标或角度发生变化时拒绝旧点击。没有增加网络监听端口。
 
-从旧版升级到此版本时备份并逐项比对以下 10 个文件，保持已有的系统所有者和权限。触屏、后台及 CLI 为可执行文件。先停串口记录并确认没有进行中的设备任务，安装后执行 `sudo systemctl daemon-reload` 和 `sudo systemctl restart tspi-core tspi-panel`。重新登录 Cockpit，核对网页四个页签与语言。需要回退时恢复该组文件并移除仅本次新增的文件。
+以下为 `e96c93f` 版双语及网页屏幕功能的 10 个文件。仅适用于核对该次增量。当前版本还涉及 `control.py`、`disk.py`、`upgrade.py`、`backup.py`、`isp.py`、串口烧录依赖及 recovery，请按[完整构建说明](BUILD.md)部署。更新文件前先备份，保持已有的系统所有者和权限。触屏、后台及 CLI 为可执行文件。先停串口记录并确认没有进行中的设备任务，安装后执行 `sudo systemctl daemon-reload` 和 `sudo systemctl restart tspi-core tspi-panel`。重新登录 Cockpit，核对网页四个页签与语言。需要回退时恢复该组文件并移除仅本次新增的文件。
 
 | 源码或产物 | 实板位置 |
 | --- | --- |
@@ -88,12 +88,21 @@ journalctl -b -u tspi-core -u tspi-panel -u tspi-otg -u tspi-disk --no-pager
 - 换卡使用「一键挂载」建立新绑定。记录存放在 `/var/lib/tspi-disk/card.json`。格式化失败先停日志、关共享文件、查 `lsblk -f` 和 `findmnt`。不要用固定盘符强制清除。
 - 需更换 Samba 密码时用 `sudo /usr/local/libexec/tspi/share.py reset`，重新打开触屏共享页并更新 Windows 凭据。密码文件由 root 和面板服务的专用组读取，禁止将其放进状态接口、截图、构建模板或仓库。
 
+## 串口烧录与时间
+
+- `linux/isp.py` 在非特权后台执行。先检查串口占用和文件，确认时重新读取并绑定设备、型号和文件。写入期间禁止串口助手抢占。ESP32-S3 调用 [esptool 的 ROM 接口](https://docs.espressif.com/projects/esptool/en/latest/esp32s3/advanced-topics/serial-protocol.html)。CH58x 沿用 CircuitBench 的 ISP 命令流程，核对 [WCH 串口帧](https://github.com/ch32-rs/wchisp/blob/f51b1ce729d1b3e85e3756ce41c1fb29f1a39dd8/src/transport/serial.rs)和[设备表](https://github.com/ch32-rs/wchisp/blob/f51b1ce729d1b3e85e3756ce41c1fb29f1a39dd8/devices/0x16-CH58x.yaml)。CH584M 和 CH585 分别核对 ID 0x84 和 0x85，不能跳过型号校验。
+- `timedatectl status` 可检查时区、NTP 和同步状态。直连地址的 Cockpit 页面在登录后采用浏览器 IANA 时区，其他地址可点按钮同步。板端验证时区名，再调用 `timedatectl set-timezone`。客户端不提供系统时钟值。
+- 用户点「联网校时」或「立即校时」时，后台执行 `tspi-ctl timesync` 对应的固定操作。`control.py` 重启 `systemd-timesyncd`，最多等 25 秒，检查 `/run/systemd/timesync/synchronized` 的时间戳是否更新。`tspi-ctl status` 的 `busy`、`notice` 分别反映进度和结果。可用 `timedatectl timesync-status` 确认响应。旧同步标记或服务启动成功均不足以判定本次成功。
+
 ## 更新与恢复
 
 1. 编译机使用 `$HOME/.config/tspi-rk3566/firmware-signing.pem` 中的 Ed25519 私钥。文件权限为 0600，请单独保管离线备份。仓库只保存 `linux/update-public.key.txt`。丢失私钥后，现有设备无法验证新私钥签发的包，须通过可信整包重新部署信任公钥。
 2. `python3 -B linux/upgrade.py verify <目录>` 用于构建机校验。板上执行 `tspi-ctl verify` 后轮询 `tspi-ctl status` 的 `busy` 与 `update` 字段。检查签名、板型、长度、整包和分区摘要。成功校验本身不会安排重启。
 3. 经确认后，更新服务在 eMMC 的 `/userdata/.tspi-update` 写入一次性记录，recovery 核对介质、分区位置和长度，重新校验 TF 文件，再依次写入 rootfs、boot 并读回。不能通过把脚本或标记文件放在 TF 上启动更新。
 4. 若校验阶段停止，查看 `/userdata/.tspi-update/result.log` 和 `journalctl -b -u 'tspi-control@*'`。若已开始写入后中断或无法启动，请在能稳定供电的条件下使用已验证的 PC 整包恢复。PC 重刷覆盖 eMMC，先收集可恢复的日志和数据。
+5. `/data/img-update` 是唯一的固件目录。内核启动期间厂商脚本可能把同一张卡多次挂到 `/mnt/sdcard`。先核对所有挂载层的设备号、文件系统和根目录，只解除重复层，再只读重挂并核实挂载选项。其他设备、不同路径或子目录挂载均拒绝。成功日志末行为 `TSPI_UPDATE_VERIFIED`，写入前失败时原系统仍可启动。
+6. 手动备份通过 `backup.py` 在私有挂载命名空间组合系统文件，使用板内临时目录构建 ext4 并检查，拼接 64 MiB boot 和根镜像后写到卡上。校验通过才出现正式文件。原机 `/userdata/.tspi-update` 的备份记录绑定板卡和内容摘要。不要接受 TF 卡提供的校验记录。备份和配置含隐私，勿上传。
+7. 系统升级只更新 boot 和 rootfs。早期 recovery 不支持本版目录和恢复记录格式，初次部署应使用匹配的可信整包。维护前确认机器和分区布局、备份、供电、恢复路径。未核对写入日志及根分区身份前，不能凭 R1.2 字样或重连判定成功。
 
 ## 版本交付
 
