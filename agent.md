@@ -89,7 +89,7 @@ find "$frames" -maxdepth 1 -name 'screen-*.rgb' | wc -l
 
 ## 提交前核对
 
-- **文档**　功能变化同步 [README](README.md)、[功能表](docs/FEATURES.md)、[使用说明](docs/USAGE.md)和[验证记录](docs/VALIDATION.md)。页面或目录变化同步结构树。用实际渲染图更新 `docs/images/` 并标清模拟数据。物料以根目录 [BOM.md](BOM.md) 为准。新增或更换板件时核对厂商型号、立创商城料号、商品链接和单台用量，同步 README 摘要。套件随附配件避免重复计数。
+- **文档**　功能变化同步 [README](README.md)、[功能表](docs/FEATURES.md)、[使用说明](docs/USAGE.md)和[验证记录](docs/VALIDATION.md)。页面或目录变化同步结构树。用实际渲染图更新 `docs/images/` 并标清模拟数据。物料以根目录 [BOM.md](BOM.md) 为准。新增或更换板件时核对厂商型号、立创商城料号、商品链接和单台用量，同步 README 摘要。按指定料号维护，不因库存变化更换物料。套件随附配件避免重复计数。
 - **硬件**　修改 R6 时核对整壳与分件 STEP、六面 UV、定位图和加工包是否来自同一版。可在 Linux 运行 `(cd hardware/R6 && sha256sum -c SHA256SUMS)`。不要因软件版本改变而重命名外壳。
 - **许可**　项目原创内容使用 [MITNC-1.0](LICENSE)。保留版权和排除条款，第三方许可在 [licenses](firmware/tspi-terminal/licenses/)。不要用上游主分支的新版本覆盖已选版本。
 - **范围**　Git 只提交项目源码、测试、许可、文档、配图和外壳资料。SDK、固件、分卷、签名清单、私钥、现场凭据和原始日志留在本地。只暂存本次任务的文件，避免强制添加忽略项。

@@ -134,7 +134,7 @@
 | --- | --- | --- |
 | 泰山派 4G-USB HUB 扩展板 | 1 套 | [C22440611](https://item.szlcsc.com/24087156.html) |
 | 3.1 英寸 MIPI 触摸屏扩展板 | 1 片 | [C42388916](https://item.szlcsc.com/44319751.html) |
-| 泰山派 RK3566 2 GB + 16 GB 国际版 | 1 片 | [C54110288](https://www.lcsc.com/product-detail/C54110288.html) |
+| 泰山派 RK3566 2 GB + 16 GB | 1 套 | [C19273641](https://item.szlcsc.com/20558171.html) |
 
 厂商型号、配件范围和装配注意事项见根目录的 [BOM.md](BOM.md)。
 
