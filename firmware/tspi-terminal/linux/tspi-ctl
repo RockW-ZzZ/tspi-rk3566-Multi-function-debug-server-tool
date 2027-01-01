@@ -1,0 +1,7 @@
+#!/usr/bin/python3
+import json,socket,sys
+with socket.socket(socket.AF_UNIX) as s:
+    s.settimeout(4)
+    s.connect('/run/tspi/core.sock')
+    s.sendall((json.dumps(sys.argv[1:] or ['status'])+'\n').encode())
+    sys.stdout.buffer.write(s.makefile('rb').read())

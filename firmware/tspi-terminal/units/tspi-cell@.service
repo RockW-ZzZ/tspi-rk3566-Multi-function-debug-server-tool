@@ -1,0 +1,13 @@
+[Unit]
+Description=Handle manual cellular connection
+After=NetworkManager.service ModemManager.service
+[Service]
+ExecStart=/usr/local/libexec/tspi-cell
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+RuntimeMaxSec=38
+NoNewPrivileges=yes
+ProtectSystem=strict
+PrivateTmp=yes
+ProtectHome=yes

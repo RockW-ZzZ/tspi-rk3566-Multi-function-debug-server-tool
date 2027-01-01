@@ -1,0 +1,10 @@
+[Unit]
+Description=Cancel unconsumed TF update requests on normal boot
+After=local-fs.target
+Before=tspi-core.service
+ConditionPathIsMountPoint=/userdata
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -B /usr/local/libexec/tspi/upgrade.py clear
+[Install]
+WantedBy=multi-user.target

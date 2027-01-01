@@ -1,0 +1,20 @@
+[Unit]
+Description=TaiShan Pi USB Ethernet device
+Requires=sys-kernel-config.mount
+Wants=systemd-networkd.service
+After=sys-kernel-config.mount systemd-networkd.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+StateDirectory=tspi-otg
+ExecStart=/usr/bin/python3 -B /usr/local/libexec/tspi/otg.py start
+ExecStop=/usr/bin/python3 -B /usr/local/libexec/tspi/otg.py stop
+TimeoutStartSec=16
+RemainAfterExit=yes
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

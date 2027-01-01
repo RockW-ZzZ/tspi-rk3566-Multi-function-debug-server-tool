@@ -1,0 +1,12 @@
+[Unit]
+Description=Mount the identified SD data partition
+After=local-fs.target systemd-udev-trigger.service
+[Service]
+Type=oneshot
+StateDirectory=tspi-disk
+StateDirectoryMode=0700
+ExecStart=/usr/bin/python3 -B /usr/local/libexec/tspi/disk.py
+TimeoutStartSec=50
+RemainAfterExit=yes
+[Install]
+WantedBy=multi-user.target

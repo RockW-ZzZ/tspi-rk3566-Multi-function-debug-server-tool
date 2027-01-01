@@ -1,0 +1,13 @@
+[connection]
+id=tspi-ec20
+uuid=8a636749-abcf-43d0-8c07-9136d884b384
+type=gsm
+autoconnect=false
+metered=1
+[gsm]
+auto-config=true
+[ipv4]
+method=auto
+route-metric=1200
+[ipv6]
+method=ignore

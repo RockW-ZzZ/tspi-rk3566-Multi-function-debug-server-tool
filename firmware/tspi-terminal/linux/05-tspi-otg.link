@@ -1,0 +1,6 @@
+[Match]
+OriginalName=otg0
+
+[Link]
+NamePolicy=keep
+MACAddressPolicy=none

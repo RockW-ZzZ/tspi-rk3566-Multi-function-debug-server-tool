@@ -1,0 +1,10 @@
+[Unit]
+Description=Explicit EC20 data requests
+[Socket]
+ListenStream=/run/tspi-cell.sock
+Accept=yes
+SocketMode=0660
+SocketGroup=tspi
+MaxConnections=1
+[Install]
+WantedBy=sockets.target

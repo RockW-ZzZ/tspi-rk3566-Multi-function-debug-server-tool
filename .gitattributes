@@ -1,0 +1,16 @@
+* text=auto eol=lf
+*.png binary
+*.dtb binary
+*.part.* binary -delta
+*.xz binary -delta
+*.zip binary -delta
+*.pdf binary
+hardware/R6/** -text
+hardware/R6/**/*.step -whitespace linguist-generated=true
+hardware/R6/**/*.dxf -whitespace linguist-generated=true
+hardware/R6/Print_Notes.txt whitespace=cr-at-eol
+hardware/R6/UV_faces_mm.csv whitespace=cr-at-eol
+hardware/R6/SHA256SUMS text eol=lf
+
+**/src/font_*.c -whitespace linguist-generated=true
+**/licenses/*.txt -whitespace

@@ -1,0 +1,128 @@
+#!/usr/bin/python3
+import sys,os,pty,tempfile,unittest,struct,time,threading,importlib.util,pathlib,types
+from unittest.mock import patch
+sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[1]/'linux'))
+import disk,hub,serial,control,usbnet
+class Checks(unittest.TestCase):
+ def test_storage(self):
+    row=dict(kind='SD',disk='mmcblk0',size=63864569856,busy=False,cid='a'*32,parts=[('mmcblk0p1','exfat','EEDF-F04A')])
+    good=disk.select([row],None)
+    self.assertTrue(good)
+    for change in ({'kind':'MMC'},{'busy':True},{'size':16*1024**3},{'cid':'b'*32},{'parts':row['parts']*2},{'parts':[('mmcblk2p1','exfat','EEDF-F04A')]},{'parts':[('mmcblk0p1','swap','EEDF-F04A')]}):
+        self.assertIsNone(disk.select([dict(row,**change)],good[1]))
+    self.assertIsNone(disk.select([row,row],None))
+ def sample(self):
+    return dict(kind='SD',disk='mmcblk1',size=16*1024**3,busy=False,cid='a'*32,
+                parts=[('mmcblk1p1','exfat','EEDF-F04A')],ro=False,mounted=False,
+                seq='3',number='179:1',volume=15*1024**3,start=2048)
+ def test_manual_binding(self):
+    r=self.sample()
+    dev,bound=disk.select([r],None,True)
+    self.assertEqual(disk.select([r],None),(dev,bound))
+    large=dict(r,size=255748702720)
+    self.assertTrue(disk.select([large],None))
+    self.assertIsNone(disk.select([large],bound))
+    self.assertIsNone(disk.select([dict(large,mounted=True)],None))
+    self.assertEqual(disk.select([r],bound),(dev,bound))
+    old=dict(bound);old.pop('size')
+    self.assertIsNone(disk.select([r],old))
+    self.assertTrue(disk.select([dict(r,size=63864569856)],old))
+ def test_format_guards(self):
+    r=self.sample()
+    self.assertTrue(disk.can_format(r))
+    for change in (dict(kind='MMC'),dict(busy=True),dict(disk='sda'),dict(ro=True),
+                   dict(parts=r['parts']*2),dict(parts=[('mmcblk1p1','swap','')]),
+                   dict(parts=[('mmcblk0p1','','')]),dict(cid=''),dict(volume=0)):
+        self.assertFalse(disk.can_format(dict(r,**change)))
+    for change in (dict(seq='4'),dict(cid='b'*32),dict(number='179:4'),dict(start=1024)):
+        with patch.object(disk,'rows',return_value=[dict(r,**change)]),patch.object(disk.subprocess,'run') as run:
+            with self.assertRaises(ValueError):disk.format_card(disk.token(r))
+            run.assert_not_called()
+ def test_control(self):
+    with patch.object(control.disk,'manage') as manage,patch.object(control.subprocess,'run') as run:
+        for line in ('otg-on; reboot','mount /dev/mmcblk0','format '+'a'*24,'format '+'a'*24+' erase'):
+            with self.assertRaises(ValueError):control.execute(line)
+        manage.assert_not_called();run.assert_not_called()
+        control.execute('format '+'a'*24+' ERASE')
+        manage.assert_called_once_with('format','a'*24)
+ def test_panel(self):
+    h=hub.Hub()
+    h.status['otg']=dict(enabled=True,state='connected',address='192.168.7.2',peer='192.168.7.1',mode='rndis')
+    with patch.object(disk,'rows',return_value=[self.sample()]):h.status['card']=disk.info()
+    for n in range(8):
+        h.lines.append(str(n))
+        fields=hub.panel(h.cmd(['status'])).splitlines()
+        self.assertEqual(len(fields),50)
+        self.assertEqual(fields[32:37],['connected','192.168.7.2','192.168.7.1','rndis','1'])
+        self.assertEqual(fields[42:45], [disk.token(self.sample()),'1','1'])
+        self.assertRegex(fields[45],r'^\d{4}-\d\d-\d\d$')
+    h.log=True
+    for args in (['format',fields[42],'ERASE'],['format',fields[42]],['mount','bad'],['otg','start']):
+        with self.assertRaises(ValueError):h.cmd(args)
+ def test_lease(self):
+    reply=hub.json.dumps({'data':[[2,[],[192,168,7,1],[],[],100]]})
+    self.assertEqual(usbnet.lease(reply,99),'192.168.7.1')
+    self.assertFalse(usbnet.lease(reply,101))
+    self.assertFalse(usbnet.lease('{"data":[]}',0))
+ def test_labels(self):
+    self.assertEqual(hub.chip_name('1a86','55D3','','cdc_acm'),'CH343')
+    self.assertEqual(hub.chip_name('1a86','55d4','','cdc_acm'),'CH9102')
+    self.assertEqual(hub.chip_name('0403','6001','FT232R USB UART','ftdi_sio'),'FT232')
+    with patch.object(hub,'chip_name',side_effect=['CH343','FT232','CH9102']):
+        table=hub.labels(['ttyACM0','ttyUSB1','ttyUSB0'])
+    self.assertEqual(table,{'ttyUSB0':'usb0 CH343','ttyUSB1':'usb1 FT232','ttyACM0':'usb2 CH9102'})
+    h=hub.Hub()
+    h.status.update(ports=list(table),labels=table)
+    p=hub.panel(h.cmd(['status'])).splitlines()
+    self.assertEqual(p[22],'ttyUSB0,ttyUSB1,ttyACM0')
+    self.assertEqual(p[49],'usb0 CH343,usb1 FT232,usb2 CH9102')
+ def test_debug(self):
+    h=hub.Hub()
+    self.assertIn(1500000,hub.BAUD)
+    h.kernel.append('mmc: test')
+    h.lines.append('serial test')
+    self.assertEqual(h.cmd(['logs','kernel','panel'])['lines'],['mmc: test'])
+    self.assertEqual(h.cmd(['logs','serial'])['lines'],['serial test'])
+    with self.assertRaises(ValueError):h.cmd(['logs','bad'])
+ def test_update_guard(self):
+    h=hub.Hub()
+    with patch.object(hub,'media',return_value={'state':'mounted'}):
+        for args in (['upgrade','0'*64,'APPLY'],['verify','path'],['upgrade','ERASE']):
+            with self.assertRaises(ValueError):h.cmd(args)
+    with patch.object(hub,'media',return_value={'state':'missing'}):
+        with self.assertRaises(ValueError):h.cmd(['verify'])
+ def test_stream(self):
+    h=hub.Hub()
+    master,slave=pty.openpty()
+    h.port=serial.Serial(os.ttyname(slave),115200,timeout=0)
+    threading.Thread(target=h.receive,daemon=True).start()
+    os.write(master,b'SERIAL-IN\n')
+    for i in range(30):
+        if h.lines:break
+        time.sleep(.06)
+    self.assertIn("SERIAL-IN",h.cmd(['status'])['serial']['lines'])
+    for bad in (['hex','0'],['hex','GG'],['hex','FF','ttyUSB99']):
+        with self.assertRaises(ValueError):h.cmd(bad)
+    h.cmd(['hex','00AF1B',pathlib.Path(h.port.port).name])
+    self.assertEqual(os.read(master,3),b'\0\xaf\x1b')
+    for op,data,expected in [('tx','abc',b'abc'),('hex','01 00 FF',b'\1\0\xff')]:
+        h.cmd([op,data]);self.assertEqual(os.read(master,len(expected)),expected)
+    with self.assertRaises(ValueError):h.cmd(['files','../../etc'])
+    with self.assertRaises(ValueError):h.cmd(['up'])
+    with self.assertRaises(ValueError):h.cmd(['log','on'])
+    h.close();os.close(master);os.close(slave)
+ def test_restrict_ping(self):
+    with patch.object(hub,'wired',return_value={'gateway':'','up':False}),patch.object(hub,'run') as r:
+        h=hub.Hub();h.work('ping');r.assert_not_called()
+ def test_ec20(self):
+    with patch.object(hub,'run',side_effect=['/org/freedesktop/ModemManager1/Modem/2 [Quectel] EC20','{"modem":{"generic":{"state":"registered","signal-quality":{"value":73}}}}']):
+        m=hub.modem();self.assertTrue(m['present']);self.assertFalse(m['online']);self.assertEqual(m['signal'],73)
+ def test_ec20_qmi(self):
+    listing='/org/freedesktop/ModemManager1/Modem/0 [QUALCOMM INCORPORATED] QUECTEL Mobile Broadband Module'
+    for revision,expected in [('EC20CEFILGR08A03M1G',True),('EC25ABC',False),('EC200U',False),('',False)]:
+        desc=hub.json.dumps({'modem':{'generic':{'plugin':'quectel','revision':revision,'primary-port':'cdc-wdm0','state':'registered'}}})
+        with patch.object(hub,'run',side_effect=[listing,desc]):
+            self.assertEqual(hub.modem()['present'],expected)
+    with patch.object(hub,'run',side_effect=[listing+'\n'+listing.replace('/0','/1'),desc.replace('""','"EC20"'),desc.replace('""','"EC20"')]):
+        self.assertFalse(hub.modem()['present'])
+if __name__=='__main__':unittest.main()

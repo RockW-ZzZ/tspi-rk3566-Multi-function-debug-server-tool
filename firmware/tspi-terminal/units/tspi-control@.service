@@ -1,0 +1,11 @@
+[Unit]
+Description=Handle a local USB or TF request
+After=local-fs.target tspi-disk.service
+[Service]
+ExecStart=/usr/bin/python3 -B /usr/local/libexec/tspi/control.py
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+RuntimeMaxSec=900
+NoNewPrivileges=yes
+# Keep mounts visible to the host. Do not use PrivateTmp or ProtectSystem here.

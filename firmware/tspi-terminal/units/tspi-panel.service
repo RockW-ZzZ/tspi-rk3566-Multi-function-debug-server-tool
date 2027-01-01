@@ -1,0 +1,19 @@
+[Unit]
+Description=Taishan LVGL touch interface
+After=tspi-core.service systemd-udev-trigger.service
+Wants=tspi-core.service
+StartLimitIntervalSec=0
+[Service]
+User=tspi
+Group=tspi
+SupplementaryGroups=video input tspi-display
+ExecStart=/usr/local/libexec/tspi-panel
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictAddressFamilies=AF_UNIX
+[Install]
+WantedBy=multi-user.target

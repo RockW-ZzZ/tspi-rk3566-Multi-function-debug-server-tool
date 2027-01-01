@@ -1,0 +1,19 @@
+[Unit]
+Description=Taishan local device broker
+Wants=tspi-disk.service
+After=local-fs.target
+[Service]
+User=tspi
+Group=tspi
+SupplementaryGroups=dialout systemd-journal
+RuntimeDirectory=tspi
+RuntimeDirectoryMode=0750
+ExecStart=/usr/bin/python3 -B /usr/local/libexec/tspi/hub.py
+Restart=always
+RestartSec=3
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes
+UMask=0007
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,10 @@
+[Unit]
+Description=Local OTG and SD actions
+[Socket]
+ListenStream=/run/tspi-control.sock
+Accept=yes
+SocketMode=0660
+SocketGroup=tspi
+MaxConnections=1
+[Install]
+WantedBy=sockets.target

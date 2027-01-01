@@ -1,0 +1,11 @@
+# Sourced by recovery-apply. The RKFW base is not sector aligned.
+verify_span(){
+    local hash
+    hash=$(dd if="$1" bs=1048576 iflag=skip_bytes,count_bytes skip="$2" count="$3" | sha256sum)
+    [ "$(echo "$hash" | cut -d ' ' -f 1)" = "$4" ]
+}
+write_span(){
+    echo "Writing and checking $5"
+    dd if="$1" bs=1048576 iflag=skip_bytes,count_bytes skip="$2" count="$3" of="$5" conv=fsync,notrunc
+    verify_span "$5" 0 "$3" "$4"
+}

@@ -1,0 +1,13 @@
+#!/bin/sh
+# Activated per explicit request over a local, group-protected socket.
+set -eu
+read -r verb
+if [ "$verb" = up ];then
+    nic=$(/usr/bin/python3 -B /usr/local/libexec/tspi/hub.py --ec20-port)
+    case "$nic" in cdc-wdm*|ttyUSB*|wwan*) ;; *) echo NO_PORT; exit 0;; esac
+    nmcli -w 30 connection up id tspi-ec20 ifname "$nic" >/dev/null && echo OK || echo FAILED
+elif [ "$verb" = down ];then
+    nmcli -w 12 connection down id tspi-ec20 >/dev/null && echo OK || echo FAILED
+else
+    echo DENIED
+fi

@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>泰山派调试工作台</title><link rel="stylesheet" href="style.css"><script defer src="../base1/cockpit.js"></script><script defer src="app.js"></script></head>
+<body><main>
+<header><div class="identity"><svg width="48" height="48" viewBox="0 0 48 48"><rect width="48" height="48" rx="13" fill="#0c3736"/><path d="M6 26h9l4-12 7 22 5-16 3 6h8" stroke="#67edc1" stroke-linejoin="round" stroke-linecap="round" stroke-width="3" fill="none"/></svg>
+<div><h1>调试工作台</h1><small id="identity">TaiShan Pi · RK3566</small></div></div>
+<div class="group"><button id="refresh">刷新</button><button class="dark" id="terminal"><span>›_</span> 网页终端</button></div></header>
+<div class="band"><div><i id="led"></i><strong id="health">正在连接服务</strong></div><span id="stamp"></span></div>
+<section id="metrics"><article><small>可用内存</small><h2 id="ram">—</h2><meter id="ramMeter" max="1" value="0"></meter><small id="uptime"></small></article>
+<article><small>eMMC 可用空间</small><h2 id="root">—</h2><meter id="rootMeter" max="1" value="0"></meter><small id="os">Ubuntu Server 22.04</small></article>
+<article><small>TF 数据盘</small><h2 id="tf">—</h2><meter id="tfMeter" max="1" value="0"></meter><small id="tfText">开机自动挂载至 /data</small></article></section>
+<nav><button class="active" data-tab="desk">设备管理</button><button data-tab="serial">串口助手</button><button data-tab="disk">数据文件</button></nav>
+<div role="status" id="feedback" hidden></div>
+<section id="desk" class="cards">
+<article class="wide usb"><div>
+<h3>OTG 虚拟网卡 <b id="usbState">读取中</b></h3>
+<p id="usbHint">使用 Type-C 数据线连接电脑</p>
+<div class="line"><span>泰山派 IP</span><strong id="usbIP">—</strong></div>
+<div class="line"><span>电脑 IP · DHCP</span><strong id="pcIP">—</strong></div></div>
+<div><small>Windows PowerShell</small><code id="usbSSH">等待分配地址</code>
+<div class="group"><button id="usbOff" disabled>关闭 OTG</button><button id="rndis" hidden>开启 RNDIS</button><button id="ncm" hidden>开启 NCM</button></div>
+<small>关闭会断开 USB 连接。下次开机自动开启。</small></div></article>
+<article><h3>本地触摸屏<b id="panel">—</b></h3>
+<p>LVGL 9.0.0 · 480 × 800 · 3.1 英寸</p>
+<div class="line"><span>开机启动界面</span><strong id="boot">—</strong></div>
+<div class="line"><span>共享后台</span><strong id="core">—</strong></div>
+<div class="group"><button id="display">切换屏幕服务</button><button id="enable">切换自启</button></div><small>停止界面后，Web 和 SSH 仍可使用。</small></article>
+<article><h3>有线网络<b id="network">—</b></h3><p id="addr">—</p>
+<div class="line"><span>默认网关</span><strong id="gateway">—</strong></div>
+<div class="line"><span>平均延迟</span><strong id="latency">—</strong></div>
+<div class="group"><button id="ping">测试有线网关</button><button id="settings">网络设置 ↗</button></div><small>仅测试有线接口，不走蜂窝数据。</small></article>
+<article><h3>EC20 蜂窝网络<b id="modem">—</b></h3><p>按需拨号 · 开机不自动连接</p>
+<div class="line"><span>信号质量</span><strong id="signal">—</strong></div>
+<div class="line"><span>接口累计收发</span><strong id="usage">—</strong></div>
+<div class="group"><button id="dial">手动连接</button></div><small>计数可能在重连或重启时归零，以运营商账单为准。</small></article>
+<article><h3>服务器<b id="host">—</b></h3><p id="kernel">—</p>
+<div class="line"><span>北京时间</span><strong id="wallTime">—</strong></div>
+<div class="line"><span>系统负载 · 1 分钟</span><strong id="load">—</strong></div>
+<div class="line"><span>运行时间</span><strong id="elapsed">—</strong></div>
+<div class="group"><button id="services">管理服务 ↗</button><button id="logs">系统日志 ↗</button></div><small>Ubuntu Server 22.04 LTS · ARM64</small></article>
+</section>
+<section id="serial" hidden><article><h3>USB 串口<b id="serialState">—</b></h3>
+<div class="group"><select id="ports" aria-label="串口"></select><select id="baud" aria-label="波特率"></select><span>8N1</span><button id="open" class="dark">打开串口</button><button id="record">记录到 TF</button></div>
+<pre id="monitor"></pre><div class="group"><select id="format" aria-label="数据格式"><option value="tx">文本</option><option value="hex">HEX</option></select><input id="message" maxlength="512" placeholder="输入发送内容" aria-label="发送内容"><button id="send">发送</button></div>
+<small id="counts">—</small></article></section>
+<section id="disk" hidden><article><h3>TF 数据盘<b id="diskStatus">—</b></h3>
+<p id="sdHint">正在读取卡片</p>
+<div class="line"><span>目标分区</span><strong id="sdDev">—</strong></div>
+<div class="line"><span>卡号末 8 位</span><strong id="sdCID">—</strong></div>
+<div class="group"><button id="mountCard" class="dark" disabled>一键挂载</button><button id="eraseCard" class="danger" disabled>格式化为 exFAT</button></div>
+<small>挂载后会记住这张卡，下次开机自动挂载至 /data。格式化会清除目标分区的全部数据。</small></article>
+<article><h3>数据文件</h3><p>只读目录预览 · 每个目录最多显示 50 个常规文件</p><div class="group"><select id="folders" aria-label="目录"></select><button id="reload">读取目录</button><button id="storage">存储管理 ↗</button></div>
+<div id="fileList"></div><small>缺卡、只读或剩余空间不足 32 MiB 时暂停写日志，不回落到 eMMC。</small></article>
+<article><h3>TF 共享与系统更新</h3><p>在 Windows 文件资源管理器中输入以下路径，用户名为 nas。共享密码显示在触屏「TF 数据盘 → 网络共享」。</p>
+<code id="sharePath">—</code>
+<p>把同一版本的 update.img 和 update.json 复制到 firmware 目录。传输完成后校验签名和整包，最终更新需要在设备触屏确认。</p>
+<div class="line"><span>已校验固件</span><strong id="verified">—</strong></div>
+<div class="group"><button id="verifyImage" disabled>校验固件</button></div>
+<small>重装会重置系统盘和登录配置。请先备份，更新期间不要断电或拔卡。</small></article></section>
+<footer>TAISHAN PI <span>RK3566 &nbsp; / &nbsp; R1.2</span></footer></main></body></html>

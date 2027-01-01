@@ -1,0 +1,17 @@
+#!/bin/sh
+set -eu
+for entry in /sys/class/input/event*/device/name;do
+  [ -r "$entry" ] || continue
+  [ "$(cat "$entry")" = 'my touch screen' ] || continue
+  ev=$(basename "$(dirname "$(dirname "$entry")")")
+  [ -r "/dev/input/$ev" ] || continue
+  for screen in /sys/class/graphics/fb[0-9]*;do
+    [ -e "$screen/virtual_size" ] || continue
+    case "$(cat "$screen/virtual_size")" in 480,*) ;; *) continue;; esac
+    fd=/dev/$(basename "$screen")
+    [ -w "$fd" ] || continue
+    exec /usr/local/bin/tspi-ui "$fd" "/dev/input/$ev"
+  done
+done
+echo 'Waiting for 480x800 framebuffer and I2C touch' >&2
+exit 1

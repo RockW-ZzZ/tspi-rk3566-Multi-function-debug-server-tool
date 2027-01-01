@@ -1,0 +1,31 @@
+#!/bin/sh
+# Run inside the vendor's recovery ramdisk. Never interpret a TF file as code.
+set -eu
+state=/userdata/.tspi-update
+stock=/usr/sbin/tspi-stock-recovery
+if [ "$1" != start ]; then exec "$stock" "$@"; fi
+mounted() {
+    awk -v m="$1" -v n="$(cat /sys/class/block/"$2"/dev)" '$5==m && $3==n{good=1}END{exit !good}' /proc/self/mountinfo
+}
+[ "$(cat /sys/class/block/mmcblk0/device/type)" = MMC ] || exec "$stock" "$@"
+grep -qx PARTNAME=userdata /sys/class/block/mmcblk0p8/uevent || exec "$stock" "$@"
+if ! mounted /userdata mmcblk0p8; then
+    mount -t ext4 -o nosuid,nodev,noexec /dev/mmcblk0p8 /userdata || exec "$stock" "$@"
+fi
+if ! mounted /userdata mmcblk0p8 || [ -L "$state" ] || [ ! -f "$state/pending" ]; then
+    exec "$stock" "$@"
+fi
+mv "$state/pending" "$state/consumed"
+sync
+echo "TSPI: validating the staged TF image on eMMC"
+if /bin/bash /usr/sbin/tspi-apply "$state/consumed" >"$state/result.log" 2>&1; then
+    echo "TSPI: update verified, restarting"
+    sync
+    reboot -f
+else
+    echo "TSPI: update stopped, see /userdata/.tspi-update/result.log"
+    sync
+    if [ ! -e "$state/writing" ]; then reboot -f; fi
+    # Never start stock flashing or boot a partially written system.
+    while :; do sleep 60; done
+fi
