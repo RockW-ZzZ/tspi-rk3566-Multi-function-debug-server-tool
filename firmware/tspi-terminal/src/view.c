@@ -347,7 +347,7 @@ static void tiles(void){
 static void gauge(int x,int y,int w,int h,const char *label,int value,int color,const char *sensor,int mc){
     lv_obj_t *p=box(root,x,y,w,h,PANEL,EDGE,19,-1);
     int size=wide?114:130,cx=w/2-1,cy=wide?96:106;
-    C(p,label,24,WHITE,cx,23);
+    C(p,label,text_width(label,&font_24)>w-20?20:24,WHITE,cx,23);
     lv_obj_t *arc=lv_arc_create(p);
     lv_obj_remove_style_all(arc);
     lv_obj_remove_flag(arc,LV_OBJ_FLAG_CLICKABLE|LV_OBJ_FLAG_SCROLLABLE);
@@ -411,7 +411,7 @@ static void dashboard(void){
     tag(root,english()?183:150,17,72,34,"实时",GREEN,TEAL);
     R(root,*v[0]?v[0]:"--:--:--",29,WHITE,width-18,34);
     gauge(wide?12:14,wide?68:72,wide?188:220,wide?196:214,"CPU",m.cpu,BLUE,"SoC",m.soc_mc);
-    if(m.gpu_mhz>=0)snprintf(s,sizeof s,"GPU · %d MHz",m.gpu_mhz);
+    if(m.gpu_mhz>=0)snprintf(s,sizeof s,"GPU  %d MHz",m.gpu_mhz);
     else strcpy(s,"GPU");
     gauge(wide?210:246,wide?68:72,wide?188:220,wide?196:214,s,m.gpu,GREEN,"GPU",m.gpu_mc);
     int w=wide?378:452,step=wide?81:74;
