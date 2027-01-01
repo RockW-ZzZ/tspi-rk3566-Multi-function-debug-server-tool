@@ -59,7 +59,7 @@
 <div id="fileList"></div><small>缺卡、只读或剩余空间不足 32 MiB 时暂停写日志，不回落到 eMMC。</small></article>
 <article><h3>TF 共享与系统更新</h3><p>在 Windows 文件资源管理器中输入以下路径，用户名为 nas。共享密码显示在触屏「TF 数据盘 → 网络共享」。</p>
 <code id="sharePath">—</code>
-<p>把同一版本的 update.img 和 update.json 复制到 firmware 目录。传输完成后校验签名和整包，最终更新需要在设备触屏确认。</p>
+<p>将配套的 update.img 和 update.json 放入 TF 卡根目录的 img-update 文件夹。在系统设置的固件更新页可手动备份、更新或恢复。备份未加密，请妥善保管。</p>
 <div class="line"><span>已校验固件</span><strong id="verified">—</strong></div>
 <div class="group"><button id="verifyImage" disabled>校验固件</button></div>
 <small>重装会重置系统盘和登录配置。请先备份，更新期间不要断电或拔卡。</small></article></section>

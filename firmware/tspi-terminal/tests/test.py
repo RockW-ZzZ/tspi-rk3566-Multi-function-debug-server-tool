@@ -2,7 +2,7 @@
 import sys,os,pty,tempfile,unittest,struct,time,threading,importlib.util,pathlib,types
 from unittest.mock import patch
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[1]/'linux'))
-import disk,hub,serial,control,usbnet
+import disk,hub,serial,control,usbnet,backup,upgrade,errno,hashlib,json
 class Checks(unittest.TestCase):
  def test_storage(self):
     row=dict(kind='SD',disk='mmcblk0',size=63864569856,busy=False,cid='a'*32,parts=[('mmcblk0p1','exfat','EEDF-F04A')])
@@ -52,7 +52,7 @@ class Checks(unittest.TestCase):
     for n in range(8):
         h.lines.append(str(n))
         fields=hub.panel(h.cmd(['status'])).splitlines()
-        self.assertEqual(len(fields),50)
+        self.assertEqual(len(fields),53)
         self.assertEqual(fields[32:37],['connected','192.168.7.2','192.168.7.1','rndis','1'])
         self.assertEqual(fields[42:45], [disk.token(self.sample()),'1','1'])
         self.assertRegex(fields[45],r'^\d{4}-\d\d-\d\d$')
@@ -91,6 +91,40 @@ class Checks(unittest.TestCase):
             with self.assertRaises(ValueError):h.cmd(args)
     with patch.object(hub,'media',return_value={'state':'missing'}):
         with self.assertRaises(ValueError):h.cmd(['verify'])
+ def test_backup_capacity(self):
+    g=1024**3
+    self.assertEqual(backup.capacity(600<<20,2*g,2*g,'exfat'),g)
+    for args in ((g,g,5*g,'ext4'),(g,5*g,g,'exfat'),(4*g,10*g,10*g,'vfat')):
+        with self.assertRaises(OSError) as error:backup.capacity(*args)
+        self.assertEqual(error.exception.errno,errno.ENOSPC)
+ def test_backup_requests(self):
+    h=hub.Hub()
+    with patch.object(hub,'media',return_value={'state':'mounted'}):
+        for args in (['backup'],['backup','full'],['backup','system','ERASE'],['verify','../x']):
+            with self.assertRaises(ValueError):h.cmd(args)
+        h.log=True
+        with self.assertRaises(ValueError):h.cmd(['backup','full','SAVE'])
+    with patch.object(hub.socket,'socket') as sock:
+        sock.return_value.__enter__.return_value.makefile.return_value.readline.return_value=b'NOSPACE'
+        h.work('backup','system','SAVE')
+    self.assertGreater(h.status['space_alert'],0)
+    self.assertFalse(h.status['busy'])
+ def test_local_receipt(self):
+    with tempfile.TemporaryDirectory() as tmp:
+        p=pathlib.Path(tmp)
+        name='backup-20270101123456-s-1234abcd'
+        media=['a'*32,'b'*32]
+        img=p/(name+'.img')
+        img.write_bytes(b'abc')
+        with patch.object(upgrade,'DATA',p),patch.object(upgrade,'STATE',p),patch.object(upgrade,'state_dir'):
+            with self.assertRaises(FileNotFoundError):upgrade.rollback(name,media)
+            m=dict(media=media,name=name,bytes=3,sha256=hashlib.sha256(b'abc').hexdigest())
+            (p/(name+'.json')).write_text(json.dumps(m))
+            self.assertEqual(upgrade.rollback(name,media),m)
+            with self.assertRaises(ValueError):upgrade.rollback(name,media[::-1])
+            img.write_bytes(b'xyz')
+            with self.assertRaises(ValueError):upgrade.rollback(name,media)
+            with self.assertRaises(ValueError):upgrade.rollback('../'+name,media)
  def test_stream(self):
     h=hub.Hub()
     master,slave=pty.openpty()

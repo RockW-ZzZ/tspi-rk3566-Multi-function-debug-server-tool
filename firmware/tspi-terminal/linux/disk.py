@@ -6,7 +6,7 @@ SYS=Path('/sys/class/block')
 STATE=Path('/var/lib/tspi-disk')
 TARGET=Path('/data')
 ALLOWED={'vfat','exfat','ext4'}
-FOLDERS=('logs','firmware','reports','captures','scripts','downloads','projects','database','backup')
+FOLDERS=('logs','img-update','reports','captures','scripts','downloads','projects','database','backup')
 
 def valid(r):
     return (r['kind']=='SD' and re.fullmatch('mmcblk[0-9]+',r['disk']) and

@@ -2,11 +2,11 @@
 """Shared device state for LVGL and authenticated Cockpit sessions. No TCP listener."""
 import os,json,sys,socket,socketserver,time,threading,subprocess,re,collections,shutil,ipaddress
 from pathlib import Path
-import disk,usbnet
+import disk,usbnet,upgrade
 SOCKET='/run/tspi/core.sock'
 DATA=Path('/data')
 BAUD=(9600,19200,38400,57600,115200,230400,460800,921600,1500000)
-FOLDERS=('firmware','logs','reports','captures','scripts','downloads','projects','database','backup')
+FOLDERS=('img-update','logs','reports','captures','scripts','downloads','projects','database','backup')
 def run(*args,default='',timeout=3):
     try:return subprocess.check_output(args,stderr=subprocess.DEVNULL,timeout=timeout,text=True).strip()
     except (subprocess.SubprocessError,OSError,UnicodeError):return default
@@ -72,6 +72,15 @@ def modem():
             out['bytes']=sum(int(read(p/(k+'_bytes'),'0')) for k in ('rx','tx'))
             break
     return out
+def backups():
+    base=DATA/'img-update'
+    try:
+        if base.is_symlink() or not os.path.ismount(DATA):return []
+        with os.scandir(base) as files:
+            import heapq
+            return heapq.nlargest(12,(e.name[:-4] for e in files if
+                re.fullmatch(upgrade.BACKUP+r'\.img',e.name) and e.is_file(follow_symlinks=False)))
+    except OSError:return []
 def stats():
     mem={k:int(v) for k,v in re.findall(r'^(MemTotal|MemAvailable):\s*(\d+)',read('/proc/meminfo'),re.M)}
     disk=shutil.disk_usage('/')
@@ -135,7 +144,7 @@ class Hub:
         self.status={'net':{'name':'','address':'','gateway':'','speed':0,'up':False},
                      'cell':{'present':False,'online':False,'signal':None,'state':'unknown','bytes':None},
                      'otg':dict(enabled=False,state='starting',address='',peer='',mode='rndis'),
-                     'card':{'status':'absent'},'update':{},'ping':'','notice':'','busy':'','ports':[],'labels':{}}
+                     'card':{'status':'absent'},'update':{},'space_alert':0,'backups':[],'ping':'','notice':'','busy':'','ports':[],'labels':{}}
     def journal(self):
         while True:
             try:
@@ -148,7 +157,7 @@ class Hub:
             time.sleep(5)
     def devices(self):
         while True:
-            for key,fn in [('otg',lambda:usbnet.status(run,read)),('card',disk.info)]:
+            for key,fn in [('otg',lambda:usbnet.status(run,read)),('card',disk.info),('backups',backups)]:
                 try:val=fn()
                 except (OSError,ValueError,KeyError,subprocess.SubprocessError):
                     val={'status':'blocked'} if key=='card' else dict(enabled=False,state='failed',address='',peer='',mode='rndis')
@@ -218,7 +227,7 @@ class Hub:
                 result=found[1]+' ms' if found else '未响应'
                 self.status['ping']=result
                 self.status['notice']='网关 '+result
-            elif op in ('otg','mount','format','verify','upgrade'):
+            elif op in ('otg','mount','format','verify','upgrade','backup'):
                 line='otg-'+params[0] if op=='otg' else ' '.join([op,*params])
                 with socket.socket(socket.AF_UNIX) as c:
                     c.settimeout(901);c.connect('/run/tspi-control.sock')
@@ -228,8 +237,17 @@ class Hub:
                     found=re.fullmatch(r'OK (R[0-9.]+) ([a-f0-9]{64})',result)
                     if not found:raise ValueError('请检查固件和签名')
                     self.status['update']=dict(version=found[1],sha256=found[2])
-                    self.status['notice']='固件校验通过'
+                    if params:self.status['update']['backup']=params[0]
+                    self.status['notice']='备份校验通过' if params else '固件校验通过'
                     return
+                if op=='backup':
+                    if result=='NOSPACE':
+                        self.status['space_alert']=time.monotonic_ns()
+                        raise ValueError('空间不足，已终止备份')
+                    if result=='OK':
+                        self.status['backups']=backups()
+                        self.status['notice']='备份已保存并校验'
+                        return
                 if result!='OK':raise ValueError(result or '操作失败')
                 if op=='upgrade':
                     self.status['notice']='重启更新中'
@@ -257,14 +275,21 @@ class Hub:
             if op=='logs':
                 if params not in (['kernel'],['serial'],['kernel','panel'],['serial','panel']):raise ValueError('参数错误')
                 return {'lines':list(self.kernel if params[0]=='kernel' else self.lines)}
-            if op in ('otg','mount','format','verify','upgrade'):
+            if op in ('otg','mount','format','verify','upgrade','backup'):
                 if self.status['busy']:raise ValueError('已有操作正在运行')
-                if op in ('verify','upgrade'):
-                    if media()['state']=='missing':raise ValueError('请先挂载 TF 卡')
-                    if op=='verify' and params:raise ValueError('参数错误')
+                if op in ('verify','upgrade','backup'):
+                    state=media()['state']
+                    if state=='missing':raise ValueError('请先挂载 TF 卡')
+                    if op=='verify' and params and (len(params)!=1 or params[0] not in self.status['backups']):
+                        raise ValueError('参数错误')
+                    if op=='backup':
+                        if self.log:raise ValueError('请先停止记录')
+                        if state!='mounted':raise ValueError('数据盘不可写')
+                        if params not in (['system','SAVE'],['full','SAVE']):raise ValueError('参数错误')
                     if op=='upgrade':
                         if self.log:raise ValueError('请先停止记录')
                         if params!=[self.status['update'].get('sha256'),'APPLY']:raise ValueError('请重新校验固件')
+                        if 'backup' in self.status['update']:params.append(self.status['update']['backup'])
                     self.status['update']={}
                 elif op=='otg':
                     if params not in (['off'],['rndis'],['ncm']):raise ValueError('参数错误')
@@ -273,7 +298,7 @@ class Hub:
                     if (not card.get(op) or params!=[card.get('token')]+(['ERASE'] if op=='format' else [])):
                         raise ValueError('请重新确认 TF 卡')
                     if op=='format' and self.log:raise ValueError('请先停止记录')
-                self.status.update(busy=op,notice='校验中，请勿拔卡' if op in ('verify','upgrade') else '处理中')
+                self.status.update(busy=op,notice='校验中，请勿拔卡' if op in ('verify','upgrade') else '备份中，请勿拔卡' if op=='backup' else '处理中')
                 threading.Thread(target=self.work,args=(op,*params),daemon=True).start()
             elif op in ('ping','up','down'):
                 if self.status['busy']:raise ValueError('已有操作正在运行')
@@ -308,7 +333,7 @@ class Hub:
                 self.tx+=self.port.write(payload)
                 self.status['notice']='已发送'
             elif op=='log':
-                if self.status['busy'] in ('format','upgrade'):raise ValueError('请稍后操作')
+                if self.status['busy'] in ('format','upgrade','backup'):raise ValueError('请稍后操作')
                 if params not in (['on'],['off']):raise ValueError('日志参数无效')
                 if params==['on'] and not (self.port and media()['log_ok']):raise ValueError('请连接串口并检查数据盘')
                 self.log=params==['on']
@@ -336,6 +361,7 @@ def panel(d):
                    k.get('suffix',''),k.get('token',''),int(k.get('mount',False)),int(k.get('format',False))])
     values.extend([d['date'],int(d['synced']),d['update'].get('version',''),d['update'].get('sha256','')])
     values.append(','.join(d['labels'].get(dev,dev) for dev in d['ports'][:16]))
+    values.extend([','.join(d['backups']),d['update'].get('backup',''),d['space_alert']])
     return '\n'.join(re.sub(r'[\x00-\x1f\x7f]',' ',str(v))[:512] for v in values)+'\n'
 hub=Hub()
 class Request(socketserver.StreamRequestHandler):

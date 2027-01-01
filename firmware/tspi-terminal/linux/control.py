@@ -18,10 +18,14 @@ def execute(line):
             folder.mkdir(exist_ok=True)
             (folder/'mode').write_text(line[4:]+'\n')
             service('start')
-    elif line=='verify':
-        return upgrade.request()
-    elif re.fullmatch('upgrade [a-f0-9]{64} APPLY',line):
-        return upgrade.request(line.split()[1])
+    elif re.fullmatch(r'backup (system|full) SAVE',line):
+        import backup
+        return backup.create(line.split()[1])
+    elif re.fullmatch(r'verify( '+upgrade.BACKUP+')?',line):
+        return upgrade.request(name=line.split()[-1] if ' ' in line else 'update')
+    elif re.fullmatch(r'upgrade [a-f0-9]{64} APPLY( '+upgrade.BACKUP+')?',line):
+        args=line.split()
+        return upgrade.request(args[1],args[3] if len(args)==4 else 'update')
     elif re.fullmatch(r'mount [a-f0-9]{24}|format [a-f0-9]{24} ERASE',line):
         disk.manage(*line.split()[:2])
     else:
@@ -29,9 +33,12 @@ def execute(line):
 
 if __name__=='__main__':
     try:
-        line=sys.stdin.readline(96)
+        line=sys.stdin.readline(160)
         if not line.endswith('\n'):raise ValueError('拒绝请求')
         print(execute(line[:-1]) or 'OK')
+    except OSError as error:
+        print(error,file=sys.stderr)
+        print('NOSPACE' if error.errno in (28,27) else '操作失败，请检查设备')
     except ValueError as error:
         print(error,file=sys.stderr)
         print(str(error) if not str(error).isascii() else '操作失败')

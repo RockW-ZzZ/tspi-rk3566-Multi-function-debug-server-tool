@@ -1,13 +1,18 @@
 #!/bin/bash
 # The request is created only by the verified root service on eMMC.
 set -euo pipefail
-read -r mmcid cid dev fs whole bo bn bh ro rn rh extra < "$1"
+read -r mmcid cid dev fs whole bo bn bh ro rn rh name extra < "$1"
 [ -z "$extra" ]
 echo "$dev" | grep -Eq '^mmcblk1(p[0-9]+)?$'
 echo "$fs" | grep -Eq '^(ext4|exfat|vfat)$'
 for n in "$mmcid" "$cid";do echo "$n" | grep -Eq '^[a-f0-9]{32}$';done
 for n in "$whole" "$bh" "$rh";do echo "$n" | grep -Eq '^[a-f0-9]{64}$';done
-for n in "$bo" "$bn" "$ro" "$rn";do echo "$n" | grep -Eq '^[1-9][0-9]{0,10}$';done
+for n in "$bn" "$ro" "$rn";do echo "$n" | grep -Eq '^[1-9][0-9]{0,10}$';done
+case "$name" in
+    update) echo "$bo" | grep -Eq '^[1-9][0-9]{0,10}$' ;;
+    *) echo "$name" | grep -Eq '^backup-[0-9]{14}-[sf]-[a-f0-9]{8}$'
+       [ "$bo" = 0 ] && [ "$bn" = 67108864 ] && [ "$ro" = 67108864 ] || exit 1 ;;
+esac
 [ "$bn" -le 67108864 ] && [ "$((bo + bn))" -le "$ro" ] && [ "$rn" -le 12884901888 ] || exit 1
 [ "$(tr -d '\000' </proc/device-tree/model)" = 'TaiShan Pi RK3566 Debug Terminal 3.1' ]
 [ "$(cat /sys/class/block/mmcblk0/device/type)" = MMC ]
@@ -26,8 +31,8 @@ check_target 3 boot 32768 131072
 check_target 6 rootfs 491520 25165824
 . /usr/sbin/tspi-transfer
 mount_tf
-image="$tf_root/firmware/update.img"
-[ ! -L "$tf_root/firmware" ]
+image="$tf_root/img-update/$name.img"
+[ ! -L "$tf_root/img-update" ]
 [ ! -L "$image" ]
 [ -f "$image" ]
 echo "Checking image $whole"

@@ -26,7 +26,7 @@ LV_FONT_DECLARE(font_36)
 #define MUTE 0x1C3046
 #define RED 0xFFA282
 #define col(v) lv_color_hex(v)
-static const char * const titles[]={"调试工作台","串口助手","网络测试","系统更新","远程终端","服务器","工业协议","文件管理","系统设置","TF 数据盘","EC20 蜂窝网络","确认拨号","OTG 虚拟网卡","关闭 OTG","格式化 TF 卡","系统日志","确认系统更新","网络共享","HEX 发送","屏幕旋转","系统资源","语言"};
+static const char * const titles[]={"调试工作台","串口助手","网络测试","固件更新","远程终端","服务器","工业协议","文件管理","系统设置","TF 数据盘","EC20 蜂窝网络","确认拨号","OTG 虚拟网卡","关闭 OTG","格式化 TF 卡","系统日志","确认系统更新","网络共享","HEX 发送","屏幕旋转","系统资源","语言","手动备份","恢复固件"};
 static const char digits[]="0123456789ABCDEF";
 static char tx_hex[33],tx_dev[32];
 static int tx_size;
@@ -72,10 +72,13 @@ bool ui_due(uint32_t elapsed,bool released){
 enum {PING_GW=100,CONNECT,DISCONNECT,OPEN,CLOSE,LOGGER,NEXT_PORT,NEXT_RATE,
       USB_OFF,USB_RNDIS,USB_NCM,MOUNT_CARD,FORMAT_CARD,VERIFY,APPLY,
       LOG_KERNEL,LOG_SERIAL,LOG_PAUSE,LOG_OLDER,LOG_NEWER,
-      HEX_CLEAR,HEX_BACK,HEX_WRITE,KEEP_ANGLE,UNDO_ANGLE,ANGLE_0,ANGLE_90,ANGLE_180,ANGLE_270,SET_ZH,SET_EN,HEX_KEY=200};
+      HEX_CLEAR,HEX_BACK,HEX_WRITE,KEEP_ANGLE,UNDO_ANGLE,ANGLE_0,ANGLE_90,ANGLE_180,ANGLE_270,SET_ZH,SET_EN,ONLY_OS,WITH_FILES,SAVE_IMAGE,NEXT_IMAGE,VERIFY_IMAGE,DISMISS_SPACE,HEX_KEY=200};
 enum {USB_STATE=32,USB_IP,PC_IP,USB_MODE,USB_ENABLED,SD_STATE,SD_DEV,SD_FS,SD_MB,
-      SD_CID,SD_TOKEN,SD_MOUNT,SD_FORMAT,DATE_STR,SYNCED,VERSION,HASH,PORT_NAMES,FIELDS};
+      SD_CID,SD_TOKEN,SD_MOUNT,SD_FORMAT,DATE_STR,SYNCED,VERSION,HASH,PORT_NAMES,BACKUPS,VERIFIED_BACKUP,SPACE_ALERT,FIELDS};
 static char port_names[16][32];
+static int flash_parent=HOME,backup_mode,backup_count;
+static char backup_names[12][40],selected[40],seen_alert[24],confirm_name[40];
+static int space_popup;
 static char confirmed[65],log_buffer[50000],log_rows[2048][86];
 static int log_count,log_offset,paused,serial_source;
 static char raw[8192], *v[FIELDS], devs[16][32], command[128], hint[92], target[25];
@@ -109,6 +112,18 @@ static void refresh(void){
     p=v[PORT_NAMES];
     for(int i=0;i<ndev;i++){
         char *name=strsep(&p,",");snprintf(port_names[i],32,"%.31s",name&&*name?name:devs[i]);
+    }
+    backup_count=0;p=v[BACKUPS];
+    int found=0;
+    while(p && backup_count<12){
+        char *s=strsep(&p,",");
+        if(strlen(s)!=32 || strspn(s,"abcdefghijklmnopqrstuvwxyz0123456789-")!=32)continue;
+        if(!strcmp(s,selected))found=1;
+        strcpy(backup_names[backup_count++],s);
+    }
+    if(!found)snprintf(selected,sizeof selected,"%s",backup_count?backup_names[0]:"");
+    if(*v[SPACE_ALERT] && strcmp(v[SPACE_ALERT],"0") && strcmp(v[SPACE_ALERT],seen_alert)){
+        snprintf(seen_alert,sizeof seen_alert,"%.23s",v[SPACE_ALERT]);space_popup=1;
     }
     if(sel>=ndev)sel=0;
     logon=atoi(v[21]);has=atoi(v[11]);online=atoi(v[12]);
@@ -504,8 +519,18 @@ static void detail(void){
     const char *state=card==1?"已挂载":card==2?"只读":"未挂载";
     int busy=*v[5]!=0;
     int can_format=atoi(v[SD_FORMAT])&&!logon&&!busy&&strlen(v[SD_TOKEN])==24;
-    title(titles[page==CONFIRM?CELL:page],page==CONFIRM?CELL:page==CELL?NET:
-          page==ERASE||page==SHARE?STORAGE:page==OTG_STOP?OTG:page==ROTATION?(preview>=0?UNDO_ANGLE:SETTINGS):page==LOGS?SETTINGS:page==UPDATE?FLASH:page==HEX_SEND?UART:HOME);
+    if(space_popup){
+        int x=wide?400:240,y=wide?240:400;
+        lv_obj_t *p=box(root,x-220,y-148,440,296,PANEL,RED,20,-1);
+        C(p,"空间不足，已终止备份",29,RED,219,48);
+        C(p,"请检查 TF 卡和系统临时空间",20,WHITE,219,102);
+        C(p,"已有备份不受影响",20,DIM,219,143);
+        button(x-195,y+42,390,80,"知道了",DISMISS_SPACE,1);
+        return;
+    }
+    title(page==UPDATE&&*confirm_name?"确认恢复":titles[page==CONFIRM?CELL:page],
+          page==FLASH?flash_parent:page==BACKUP||page==RESTORE?FLASH:page==CONFIRM?CELL:page==CELL?NET:
+          page==ERASE||page==SHARE?STORAGE:page==OTG_STOP?OTG:page==ROTATION?(preview>=0?UNDO_ANGLE:SETTINGS):page==LOGS?SETTINGS:page==UPDATE?(*confirm_name?RESTORE:FLASH):page==HEX_SEND?UART:HOME);
     switch(page){
     case ROTATION:rotation_page();break;
     case UART:{
@@ -625,7 +650,7 @@ static void detail(void){
     case SERVER:case SETTINGS:
         snprintf(a,sizeof a,"%d MiB",atoi(v[14]));snprintf(b,sizeof b,"%.2f GiB",atoi(v[15])/1024.0);
         snprintf(c,sizeof c,"%d min",atoi(v[16]));
-        row(142,"系统","Ubuntu 22.04  /  R1.2",WHITE,-1);
+        row(142,page==SETTINGS?"固件更新":"系统","Ubuntu 22.04  /  R1.2",page==SETTINGS?BLUE:WHITE,page==SETTINGS?FLASH:-1);
         if(page==SETTINGS){
             snprintf(c,sizeof c,"%s  %s",v[DATE_STR],v[0]);
             row(244,"北京时间",c,WHITE,-1);
@@ -644,27 +669,53 @@ static void detail(void){
         }else{footer(0,2,"网页终端",SSH,0);footer(1,2,"系统日志",LOGS,1);}
         break;
     case LOGS:logs();break;
-    case FLASH:case UPDATE:{
-        int ready=card&&!busy&&!logon&&strlen(v[HASH])==64;
-        row(142,"TF 数据盘",state,card?GREEN:AMBER,STORAGE);
-        row(244,"目标版本",*v[VERSION]?v[VERSION]:"未校验",ready?GREEN:DIM,-1);
-        if(page==FLASH){
-            C(root,"将两个文件复制到 TF 卡",24,WHITE,wide?597:240,wide?127:393);
-            C(root,"/data/firmware",24,BLUE,wide?597:240,wide?179:447);
-            C(root,"update.img  +  update.json",24,WHITE,wide?597:240,wide?231:495);
-            C(root,logon?"请先停止记录":"仅支持本机签名固件",20,DIM,wide?597:240,wide?288:558);
-            footer(0,2,"校验固件",card&&!busy?VERIFY:-1,card&&!busy&&!ready);
-            footer(1,2,"系统更新",ready?UPDATE:-1,ready);
+    case FLASH:case UPDATE:case BACKUP:case RESTORE:{
+        int restore=page==RESTORE || (page==UPDATE && *confirm_name);
+        const char *id=restore?(page==UPDATE?confirm_name:selected):"";
+        int ready=card&&!busy&&!logon&&strlen(v[HASH])==64&&!strcmp(id,v[VERIFIED_BACKUP])&&(!restore||*id);
+        int x=wide?597:240;
+        row(142,"TF 数据盘",state,card?GREEN:AMBER,busy?-1:STORAGE);
+        if(page==BACKUP){
+            snprintf(a,sizeof a,"%.2f GiB",atoi(v[8])/1024.0);
+            row(244,"可用空间",card?a:"--",WHITE,-1);
+            C(root,"是否备份用户数据",24,WHITE,x,wide?116:390);
+            int y=wide?155:435,w=wide?184:220,l=wide?406:14;
+            button(l,y,w,77,"仅系统",busy?-1:ONLY_OS,backup_mode==1);
+            button(l+w+12,y,w,77,"含用户数据",busy?-1:WITH_FILES,backup_mode==2);
+            C(root,backup_mode==2?"包含用户文件、网络和共享密码":"不含个人目录、网络和共享密码",20,DIM,x,wide?267:560);
+            C(root,"备份未加密，请妥善保管",20,AMBER,x,wide?309:603);
+            int ok=card==1&&!busy&&!logon&&backup_mode;
+            footer(0,2,"取消",FLASH,0);
+            footer(1,2,"开始备份",ok?SAVE_IMAGE:-1,ok);
         }else{
-            snprintf(a,sizeof a,"SHA256  %.16s",v[HASH]);
-            C(root,a,20,BLUE,wide?203:240,wide?298:377);
-            C(root,"将重装系统并清除系统盘数据",24,RED,wide?597:240,wide?136:447);
-            C(root,"请先备份设置和文件",24,WHITE,wide?597:240,wide?192:506);
-            C(root,"更新中请勿断电或拔卡",20,AMBER,wide?597:240,wide?248:552);
-            footer(0,1,"取消",FLASH,1);
-            button(wide?406:14,wide?306:589,wide?382:452,wide?76:88,"确认重启更新",ready&&!strcmp(confirmed,v[HASH])?APPLY:-1,0);
+            row(244,"目标版本",ready?v[VERSION]:"未校验",ready?GREEN:DIM,-1);
+            if(page==FLASH){
+                C(root,"TF 卡根目录",24,WHITE,x,wide?120:385);
+                C(root,"/img-update",29,BLUE,x,wide?172:440);
+                C(root,"update.img  +  update.json",24,WHITE,x,wide?227:500);
+                C(root,"仅支持本机签名固件",20,DIM,x,wide?283:556);
+                footer(0,3,"手动备份",!busy?BACKUP:-1,0);
+                footer(1,3,"恢复固件",!busy?RESTORE:-1,0);
+                footer(2,3,ready?"系统更新":"校验固件",ready?UPDATE:card&&!busy?VERIFY:-1,card&&!busy);
+            }else if(page==RESTORE){
+                C(root,"/img-update",24,BLUE,x,wide?120:387);
+                C(root,*id?(id[22]=='f'?"含用户数据":"仅系统"):"未找到备份",24,WHITE,x,wide?171:435);
+                C(root,*id?id:"--",20,DIM,x,wide?222:498);
+                C(root,"只能恢复本机在此卡上的备份",20,AMBER,x,wide?279:561);
+                footer(0,2,"下一份备份",backup_count>1&&!busy?NEXT_IMAGE:-1,0);
+                footer(1,2,ready?"恢复固件":"校验备份",ready?UPDATE:card&&*id&&!busy?VERIFY_IMAGE:-1,card&&*id&&!busy);
+            }else{
+                snprintf(a,sizeof a,"SHA256  %.16s",v[HASH]);
+                C(root,a,20,BLUE,wide?203:240,wide?298:377);
+                C(root,restore?id:"将重装系统并清除系统盘数据",restore?20:24,restore?BLUE:RED,x,wide?136:447);
+                C(root,restore?"恢复将覆盖当前系统和用户文件":"请先备份设置和文件",24,restore?RED:WHITE,x,wide?192:506);
+                C(root,"更新中请勿断电或拔卡",20,AMBER,x,wide?248:552);
+                footer(0,1,"取消",restore?RESTORE:FLASH,1);
+                button(wide?406:14,wide?306:589,wide?382:452,wide?76:88,restore?"确认重启恢复":"确认重启更新",ready&&!strcmp(confirmed,v[HASH])?APPLY:-1,0);
+            }
         }
-        if(page==FLASH)C(root,*hint?hint:v[23],20,AMBER,wide?400:240,wide?352:636);break;}
+        if(page!=UPDATE)C(root,*hint?hint:logon?"请先停止记录":v[23],20,AMBER,wide?400:240,wide?357:651);
+        break;}
     case SSH:case PROTOCOL:
         C(root,page==SSH?"局域网网页终端":"Modbus RTU",29,WHITE,wide?400:240,wide?141:242);
         C(root,page==SSH?"使用电脑浏览器访问":"请在网页串口页发送十六进制帧",20,AMBER,wide?400:240,wide?199:314);
@@ -810,10 +861,30 @@ void update_ui(void){
     case LOG_OLDER:paused=1;if(log_count-log_offset>log_lines())log_offset+=log_lines();next=LOGS;break;
     case LOG_NEWER:paused=1;log_offset=log_offset>log_lines()?log_offset-log_lines():0;next=LOGS;break;
     case LOG_PAUSE:paused=!paused;next=LOGS;break;
+    case FLASH:if(page==HOME||page==SETTINGS)flash_parent=page;break;
+    case BACKUP:if(page!=BACKUP)backup_mode=0;break;
+    case DISMISS_SPACE:space_popup=0;next=BACKUP;break;
+    case ONLY_OS:case WITH_FILES:backup_mode=next==ONLY_OS?1:2;next=BACKUP;break;
+    case SAVE_IMAGE:
+        if(backup_mode)snprintf(command,sizeof command,"[\"backup\",\"%s\",\"SAVE\"]\n",backup_mode==2?"full":"system");
+        backup_mode=0;next=BACKUP;break;
+    case NEXT_IMAGE:
+        for(int i=0;i<backup_count;i++)if(!strcmp(selected,backup_names[i])){
+            strcpy(selected,backup_names[(i+1)%backup_count]);break;
+        }
+        next=RESTORE;break;
+    case VERIFY_IMAGE:
+        if(*selected)snprintf(command,sizeof command,"[\"verify\",\"%s\"]\n",selected);
+        next=RESTORE;break;
     case VERIFY:strcpy(command,"[\"verify\"]\n");next=FLASH;break;
-    case UPDATE:if(page!=UPDATE)snprintf(confirmed,sizeof confirmed,"%.64s",v[HASH]);break;
+    case UPDATE:
+        if(page!=UPDATE){
+            snprintf(confirmed,sizeof confirmed,"%.64s",v[HASH]);
+            snprintf(confirm_name,sizeof confirm_name,"%.39s",v[VERIFIED_BACKUP]);
+        }
+        break;
     case APPLY:
-        if(*confirmed&&!strcmp(confirmed,v[HASH]))
+        if(*confirmed&&!strcmp(confirmed,v[HASH])&&!strcmp(confirm_name,v[VERIFIED_BACKUP]))
             snprintf(command,sizeof command,"[\"upgrade\",\"%s\",\"APPLY\"]\n",confirmed);
         confirmed[0]=0;next=FLASH;break;
     case USB_OFF:case USB_RNDIS:case USB_NCM:
@@ -846,6 +917,6 @@ void update_ui(void){
         resources_sample(NULL);
     }
     if(next!=ROTATION || preview<0)refresh();
-    draw_page(next);
+    draw_page(space_popup?BACKUP:next);
 }
 int ui_pending(void){return pending>=0;}

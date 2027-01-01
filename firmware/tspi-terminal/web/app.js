@@ -55,7 +55,7 @@ function render(d){
  txt("usbSSH",u.address?"ssh nas@"+u.address:tr("等待分配地址"));
  txt("wallTime",d.date+" "+d.clock+" · "+(d.synced?tr("已同步"):tr("等待同步")));
  txt("sharePath",card?"\\\\"+(u.peer?u.address:n.address||u.address||"tspi-terminal.local")+"\\TF":tr("请先挂载 TF 卡"));
- txt("verified",d.busy==="verify"?tr("校验中，请稍候"):d.update.version?d.update.version+" · "+d.update.sha256.slice(0,16):tr("未校验"));
+ txt("verified",d.busy==="verify"?tr("校验中，请稍候"):d.update.version?(d.update.backup||d.update.version)+" · "+d.update.sha256.slice(0,16):tr("未校验"));
  $("verifyImage").disabled=!card||!!d.busy;
  txt("usbHint",u.mode.toUpperCase()+tr(" · 使用 Type-C 数据线直连电脑"));
  $("usbOff").hidden=!u.enabled;$("rndis").hidden=$("ncm").hidden=u.enabled;
@@ -137,7 +137,7 @@ document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
  document.querySelectorAll("nav button").forEach(t=>{t.classList.toggle('active',t===b);$(t.dataset.tab).hidden=b!==t});
  liveScreen.sync()
 });
-opts("folders",["firmware","logs","reports","captures","scripts","downloads","projects","database","backup"]);
+opts("folders",["img-update","logs","reports","captures","scripts","downloads","projects","database","backup"]);
 opts("baud",["9600","19200","38400","57600","115200","230400","460800","921600","1500000"]);$("baud").value="115200";
 $("format").value="hex";$("message").placeholder=tr("HEX · 例如 01 03 00 FF");
 $("format").onchange=()=>{$("message").placeholder=$("format").value==="hex"?tr("HEX · 例如 01 03 00 FF"):tr("输入发送内容")};

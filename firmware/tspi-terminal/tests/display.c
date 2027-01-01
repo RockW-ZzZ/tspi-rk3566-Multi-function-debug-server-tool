@@ -62,7 +62,12 @@ int main(void){
         CHECK(!tap(50,146,key,true)&&page==HOME);
         CHECK(choose(RESOURCES)&&page==RESOURCES);
         CHECK(tap(70,166,ui_token(),true)&&page==HOME&&!ui_pending());
-        CHECK(choose(SETTINGS)&&choose(LANGUAGE));
+        CHECK(choose(SETTINGS)&&choose(FLASH)&&choose(BACKUP));
+        CHECK(!choose(SAVE_IMAGE)&&choose(ONLY_OS)&&backup_mode==1);
+        CHECK(choose(WITH_FILES)&&backup_mode==2);
+        space_popup=1;update_ui();CHECK(hits==1&&choose(DISMISS_SPACE)&&!space_popup);
+        CHECK(choose(FLASH)&&choose(RESTORE)&&choose(FLASH)&&choose(SETTINGS));
+        CHECK(choose(LANGUAGE));
         lv_tick_inc(11000);update_ui();CHECK(page==LANGUAGE&&english());
         CHECK(choose(SET_ZH)&&page==SETTINGS&&!english());
         CHECK(choose(HOME)&&choose(STORAGE)&&choose(SHARE));

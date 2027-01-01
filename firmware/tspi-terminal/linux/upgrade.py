@@ -6,7 +6,8 @@ import disk
 
 MODEL='TaiShan Pi RK3566 Debug Terminal 3.1'
 PUBLIC=Path(__file__).with_name('update-public.key.txt')
-DATA=Path('/data/firmware')
+DATA=Path('/data/img-update')
+BACKUP=r'backup-[0-9]{14}-[sf]-[a-f0-9]{8}'
 STATE=Path('/userdata/.tspi-update')
 LAYOUT={'boot':(0x8000,64<<20),'rootfs':(0x78000,12<<30)}
 def require(ok):
@@ -94,15 +95,35 @@ def source():
     require(fs in disk.ALLOWED and re.fullmatch('mmcblk1(p[0-9]+)?',dev))
     return [(disk.SYS/'mmcblk0/device/cid').read_text().strip(),r['cid'],dev,fs]
 
-def request(expected=None):
+def state_dir():
+    STATE.mkdir(mode=0o700,exist_ok=True)
+    require(not STATE.is_symlink() and STATE.stat().st_uid==0 and STATE.stat().st_mode & 0o077==0)
+    require(not any((STATE/n).exists() for n in ('writing','pending','pending.new')))
+
+def data_dir():
+    require(DATA.is_dir() and not DATA.is_symlink() and DATA.stat().st_dev==DATA.parent.stat().st_dev)
+
+def rollback(name,media):
+    # Receipts stay on eMMC. A file supplied on the share cannot authorize an unsigned restore.
+    require(re.fullmatch(BACKUP,name))
+    state_dir()
+    record=json.loads((STATE/(name+'.json')).read_bytes())
+    require(record['media']==media[:2] and record['name']==name)
+    with os.fdopen(os.open(DATA/(name+'.img'),os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK),'rb') as f:
+        st=os.fstat(f.fileno())
+        require(stat.S_ISREG(st.st_mode) and st.st_size==record['bytes'])
+        require(digest(f,0,st.st_size)==record['sha256'])
+    return record
+
+def request(expected=None,name='update'):
     before=source()
-    meta=verify(DATA)
+    data_dir()
+    meta=verify(DATA) if name=='update' else rollback(name,before)
     require(before==source())
     if expected is None:return 'OK '+meta['version']+' '+meta['sha256']
     require(meta['sha256']==expected)
-    STATE.mkdir(mode=0o700,exist_ok=True)
-    require(not STATE.is_symlink() and STATE.stat().st_uid==0 and STATE.stat().st_mode & 0o077==0)
-    fields=before+[meta['sha256']]+meta['parts']['boot']+meta['parts']['rootfs']
+    state_dir()
+    fields=before+[meta['sha256']]+meta['parts']['boot']+meta['parts']['rootfs']+[name]
     tmp=STATE/'pending.new'
     with tmp.open('x') as stream:stream.write(' '.join(map(str,fields))+'\n')
     pending=STATE/'pending'
