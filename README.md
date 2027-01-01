@@ -3,13 +3,15 @@
 > [!WARNING]
 > **目前所有版本均为 UI 测试版本，不具备完整功能。** 包括 R1.1、R1.2 及当前主分支。部分页面用于验证交互，部分操作仅通过模拟测试。请勿将测试版用于生产或依赖它保存唯一一份数据。
 
-用立创泰山派 1M、3.1 英寸 MIPI 触屏和 4G-HUB 扩展板搭建便携调试终端。可以在板上查看串口和系统日志，用一根 Type-C 数据线连接 Windows，也可以从电脑管理 TF 卡中的调试文件。
+**本项目完全使用 GPT 模型维护。** 代码、测试和文档的维护流程见 [AI 维护指南](agent.md)。本项目的原创内容采用 [MITNC-1.0](#项目许可)。
+
+用立创泰山派 1M、3.1 英寸 MIPI 触屏和 4G-USB HUB 扩展板搭建便携调试终端。可以在板上查看串口和系统日志，用一根 Type-C 数据线连接 Windows，也可以从电脑管理 TF 卡中的调试文件。
 
 **当前开发基线**　R1.2 · Ubuntu Server 22.04.5 ARM64 · Linux 6.1.141 · LVGL 9.0.0
 
 **验证硬件**　RK3566 · 2 GB 内存 · 16 GB eMMC · 256 GB exFAT TF 卡 · 480 × 800 触屏
 
-[功能清单](#功能清单) · [UI 页面结构](#ui-页面结构) · [上手使用](#上手使用) · [外壳渲染图](#外壳渲染图) · [仓库目录结构](#仓库目录结构) · [验证记录](docs/VALIDATION.md)
+[功能清单](#功能清单) · [UI 页面结构](#ui-页面结构) · [上手使用](#上手使用) · [外壳渲染图](#外壳渲染图) · [物料清单](BOM.md) · [仓库目录结构](#仓库目录结构) · [验证记录](docs/VALIDATION.md)
 
 ## UI 渲染图
 
@@ -99,7 +101,7 @@
 
 ## 上手使用
 
-1. **先看系统版本。** 本仓库提供源码、文档和外壳加工资料。固件、签名清单和分卷仅本地归档，未发布 GitHub Release。当前主分支的旋转和资源屏保已单独部署到测试板，原 R1.2 归档整包未包含这两项改动。
+1. **先看系统版本。** 本仓库提供源码、文档和外壳加工资料。固件、签名清单和分卷仅本地归档，未发布 GitHub Release。旋转和资源屏保已部署到测试板，并打入新的 R1.2 本地候选整包。原 R1.2 归档整包不含这两项改动。两个整包版本号相同，须按[验证记录](docs/VALIDATION.md)区分，勿混用签名清单。
 2. **Windows 直连。** 用数据线连接 OTG 口，电脑网卡保持自动获取 IPv4。首页点 OTG，确认板端 `192.168.7.2`、电脑 `192.168.7.1`。PowerShell 执行 `ssh nas@192.168.7.2`，或打开[网页工作台](https://192.168.7.2:9090/tspi)。首次连接核对身份并修改初始口令。
 3. **调整屏幕。** 在「系统设置 → 屏幕旋转」选择方向，点「保留方向」。点「系统资源」可主动查看屏保。只有首页会自动进入，轻触屏幕即可返回。
 4. **访问 TF 卡。** 先挂载，再打开「TF 数据盘 → 网络共享」。Windows 文件资源管理器输入 `\\192.168.7.2\TF`，使用 `nas` 和屏幕上的独立共享密码。
@@ -124,14 +126,27 @@
 
 外壳单独编号为 **R6**，裸壳尺寸约 96 × 67 × 44.664 mm。图中屏幕内容用于外观示意，实际界面见上方 UI 渲染图。装壳前先插 TF 卡。请在加工前核对屏窗、接口和装配间隙，实物装配尚未完成验证。
 
-[整壳 STEP](hardware/R6/TSPI_R6_Shell.step) · [分件 STEP](hardware/R6/01_STEP) · [六面 UV 文件](hardware/R6/03_UV) · [打印与 UV 加工包](hardware/R6/TSPI-31-R6-Print-UV.zip) · [加工说明](hardware/R6/README.md) · [物料清单（待补充）](docs/BOM.md)
+[整壳 STEP](hardware/R6/TSPI_R6_Shell.step) · [分件 STEP](hardware/R6/01_STEP) · [六面 UV 文件](hardware/R6/03_UV) · [打印与 UV 加工包](hardware/R6/TSPI-31-R6-Print-UV.zip) · [加工说明](hardware/R6/README.md)
+
+## 物料清单
+
+| 主要板件 | 单台用量 | 立创商城料号 |
+| --- | --- | --- |
+| 泰山派 4G-USB HUB 扩展板 | 1 套 | [C22440611](https://item.szlcsc.com/24087156.html) |
+| 3.1 英寸 MIPI 触摸屏扩展板 | 1 片 | [C42388916](https://item.szlcsc.com/44319751.html) |
+| 泰山派 RK3566 2 GB + 16 GB 国际版 | 1 片 | [C54110288](https://www.lcsc.com/product-detail/C54110288.html) |
+
+厂商型号、配件范围和装配注意事项见根目录的 [BOM.md](BOM.md)。
 
 ## 仓库目录结构
 
 ```text
 tspi-rk3566-Multi-function-debug-server-tool/
 ├── README.md                       项目入口、功能状态与页面导航
-├── LICENSE                         项目许可
+├── BOM.md                          主要板件、单台用量与立创商城料号
+├── agent.md                        GPT 维护指南与验证流程
+├── AGENTS.md                       Codex 自动读取的维护入口
+├── LICENSE                         MITNC-1.0 项目许可
 ├── .gitattributes                  文本换行与二进制文件规则
 ├── .gitignore                      排除 SDK、固件、缓存和私有文件
 ├── docs/
@@ -140,8 +155,7 @@ tspi-rk3566-Multi-function-debug-server-tool/
 │   ├── USAGE.md                    安装、直连、调试和升级
 │   ├── MAINTENANCE.md              维护与故障排查
 │   ├── BUILD.md                    编译、签名与本地归档
-│   ├── VALIDATION.md               实板和模拟验证记录
-│   └── BOM.md                      物料清单占位
+│   └── VALIDATION.md               实板和模拟验证记录
 ├── firmware/
 │   ├── git-nas/                    复用的 Cockpit 配置
 │   ├── phase2/                     打包清单与外设配置
@@ -166,3 +180,13 @@ tspi-rk3566-Multi-function-debug-server-tool/
 [编译说明](docs/BUILD.md) · [维护与恢复](docs/MAINTENANCE.md) · [第三方许可](firmware/tspi-terminal/licenses) · [项目许可](LICENSE)
 
 SDK、官方资料、签名私钥及现场配置均不入库。`output/`、`release/` 和 `temp/` 仅用于本地构建与验证。
+
+## 项目许可
+
+本项目有权授权的原创代码、文档和外壳设计采用 [MIT + NO CLAUDE License（MITNC-1.0）](LICENSE)，标识为 `LicenseRef-MITNC-1.0`。这是一份源码可用许可，未获 OSI 开源认证。
+
+- 符合许可条件的使用者可以使用、修改、分发和销售。许可第 2 条明确排除 Anthropic, PBC 及条款定义的相关方。
+- 复制或分发全部或实质部分时，请保留版权声明、许可声明和第 2 条。再分发、再许可及衍生作品须继续遵守该条款。详细条件以仓库中的 [LICENSE](LICENSE) 为准。
+- 既有版本请查阅对应提交的许可文件。第三方组件继续适用各自条款，包括 [LVGL](firmware/tspi-terminal/licenses/LVGL.txt) 和 [Noto Sans SC](firmware/tspi-terminal/licenses/NotoSansSC-OFL.txt)。
+
+[MITNC-1.0 上游原文](https://github.com/the-shop/mitnc/blob/ae1b101db4b537710ae8634c95a265a903932d22/versions/MITNC-1.0/LICENSE)

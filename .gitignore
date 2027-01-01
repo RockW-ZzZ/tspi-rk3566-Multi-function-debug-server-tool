@@ -62,6 +62,7 @@ transfer.sha256
 **/*-credentials*
 **/gem12-ssh.md
 **/agent.md
+!/agent.md
 **/.ssh/
 **/.venv/
 **/.idea/
