@@ -1,7 +1,7 @@
 """Validate the documentation inventory and bilingual dashboard gallery from the repo root."""
 from pathlib import Path
 from urllib.parse import unquote
-import re,struct,subprocess
+import json,re,struct,subprocess
 
 ROOT=Path(__file__).resolve().parents[1]
 def read(file):
@@ -23,6 +23,15 @@ def verify():
             assert target.is_relative_to(ROOT) and target.exists(),f"{doc} has an invalid link to {path}"
     previews=ROOT/"docs/images"
     required=set()
+    web=Path("firmware/tspi-terminal/web")
+    labels=re.findall(r'<button[^>]*data-tab="[^"]+"[^>]*>([^<]+)</button>',read(web/"index.html"))
+    translations=json.loads(read(web/"en.json"))
+    assert labels and len(labels)==len(set(labels)), "Expected distinct Web tabs"
+    def check_web(section,lang):
+        expected=labels if lang=="zh" else [translations.get(k,k) for k in labels]
+        rows=re.findall(r"^\| ([^|]+?) \|",section,re.M)
+        assert rows[2:]==expected, f"Missing or misplaced {lang} Web tabs: {rows[2:]} vs {expected}"
+    check_web(read("docs/FEATURES.md").split("## Web 管理功能\n",1)[1].split("\n#",1)[0],"zh")
     for lang,doc in [("zh","README.md"),("en","readme_en.md")]:
         content=read(doc)
         suffix="-en" if lang=="en" else ""
@@ -35,10 +44,13 @@ def verify():
         names.add(f"web-home-{lang}.png")
         assert set(re.findall(r'docs/images/([\w.-]+\.png)',content))==names,doc
         assert re.findall(r'^\| (\d) · ',content,re.M)==list("123456789"),doc
+        title,section=("功能清单","Web 管理功能") if lang=="zh" else ("Features","Web features")
+        features=content.split("## "+title+"\n",1)[1].split("\n## ",1)[0]
+        check_web(features.split("### "+section+"\n",1)[1].split("\n#",1)[0],lang)
         assert "@@DEFAULT@@" not in content
         required.update(names)
     assert {p.name for p in previews.iterdir() if p.is_file()}==required
-    print(f"{len(docs)} Markdown files, bilingual menus, local links and {len(required)} UI previews OK")
+    print(f"{len(docs)} Markdown files, bilingual menus, {len(labels)} Web tabs, local links and {len(required)} UI previews OK")
 
 if __name__=="__main__":
     verify()

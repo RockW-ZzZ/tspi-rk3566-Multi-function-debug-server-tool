@@ -11,7 +11,11 @@ The tool combines a TaiShan Pi 1M, a 3.1-inch MIPI touch display and a 4G USB hu
 
 **R1.2 test platform** · RK3566 · 2 GB RAM · 16 GB eMMC · 256 GB exFAT TF card · 480 × 800 LCD · Ubuntu Server 22.04.5 ARM64 · Linux 6.1.141 · LVGL 9.0.0
 
-## Features by home menu
+## Features
+
+Browse by [touchscreen menu](#touchscreen-menu) or [Web tab](#web-features).
+
+### Touchscreen menu
 
 | Menu | Controls and behavior | Verification |
 | --- | --- | --- |
@@ -22,10 +26,24 @@ The tool combines a TaiShan Pi 1M, a 3.1-inch MIPI touch display and a 4G USB hu
 | 5 · Docker | Inspect containers, read logs, start, stop or restart them. The Web console gives administrators access to the local Engine API. | Verified on the board and in Edge. |
 | 6 · Protocols | Guidance for sending Modbus RTU frames manually through Serial. | Automatic polling and decoding are pending. |
 | 7 · Files | Use large eMMC and TF card buttons or open Shared folder. Copy and paste across volumes, confirm deletions and see permission errors. Existing names cannot be overwritten. | Tested on both volumes. |
-| 8 · Resources | CPU and GPU use, temperature, GPU frequency, memory, eMMC, TF, live network rates and uptime. Opens after 60 idle seconds on Home. Touch anywhere to return. | Idle entry tested on hardware. Return gesture tested in simulation. |
+| 8 · Resources | CPU and GPU utilization, SoC and GPU temperatures refreshed every second to one decimal place, GPU frequency, memory, eMMC, TF, live network rates and uptime. Opens after 60 idle seconds on Home. Touch anywhere to return. | Idle entry tested on hardware. Return gesture tested in simulation. |
 | 9 · Settings | Local time with seconds, automatic and manual time sync, three themes, four orientations, language, TF mounting and formatting, system logs, firmware updates, manual backups and restore. | Theme persistence, sync, an earlier R1.2 TF installation and a system backup were tested. A full restore is pending. |
 
 Choose English within ten seconds at boot or use Settings → Language. The default is Chinese. Long labels scroll automatically. Menu cards keep their size and scroll vertically when needed. The Home OTG and TF cards open adapter details and the card directory.
+
+### Web features
+
+After [signing in](#web-management-and-first-use), check available memory, eMMC space and TF storage at the top of the dashboard. You can refresh the status or open the Web shell from any tab.
+
+| Web tab | Features | Access and limits |
+| --- | --- | --- |
+| Devices | Check host, kernel, load, uptime and display status. Sync the clock, adopt the browser time zone or open services and logs. | Starting or stopping the display and changing autostart require administrative access. Web and SSH remain available when the display stops. |
+| Networks | Inspect interfaces, gateway and traffic. Run ping, latency, public and LAN speed tests. Manage OTG modes and EC20 dialing. | Open the screen mirror to scan and join Wi-Fi. Turning OTG off disconnects the USB session. |
+| Tailscale | Authorize via the official sign-in page. Check version, virtual IP, device name and online peer count. Control inbound access, stop the service or sign out. | Requires administrative access. Stopping preserves the login. Signing out requires new authorization. |
+| Screen | Mirror the device, click, scroll, pause, resume and wake the screensaver. Clicks follow display rotation. | Requires the display service. Actions affect the board. The Samba password and login QR code are masked. |
+| Serial | Choose a USB port by chip and baud rate, open or close it, send text or HEX, monitor incoming data and byte counts, and toggle logging. | The display and browser share a port. Logging requires a writable TF card. |
+| Data files | Inspect TF partitions, card identity, mount status and share paths. Mount, format as exFAT, preview folders and verify firmware. | Formatting requires the final four card ID digits and erases the partition. The preview is read-only. Use Screen → Files to copy or delete, and Settings → Firmware for installation, backup or restore. |
+| Docker | Inspect containers, images, networks, volumes and logs. Start, stop, restart and delete resources. Use templates or send requests to the Engine API. | Requires administrative access and gives control of the host. See [Web management](#web-management-and-first-use). |
 
 ## English UI renders
 
@@ -139,15 +157,7 @@ The dashboard shows live board data with English selected for this browser previ
 4. **Join a tailnet.** Scan the panel QR code or open the official login link on the Tailscale tab with Cockpit administrative access. First login blocks inbound connections. Change passwords and review access policies before allowing remote access. Turning Tailscale off stops the service, disables autostart and retains the login. The built-in TUN driver stays available. Signing out requires a new login. No subnet or exit routes are advertised by the UI.
 5. **Manage storage.** Use Settings → TF card to mount or format a card. Formatting erases it. Open `\\192.168.7.2\TF` in Windows Explorer as `nas` using the password shown under Files → Shared folder. Save a backup before installing anything.
 
-| Web tab | Actions |
-| --- | --- |
-| Device management | System information, time sync, display service, autostart and Web terminal |
-| Networks | Wired and Wi-Fi status, OTG, EC20, ping, speed tests and a shortcut to the screen |
-| Tailscale | Login, virtual address, device and peer status, inbound access, stop and sign out |
-| Screen | Mirror, pause, resume, click and scroll. Shared passwords and login QR codes are masked. |
-| Serial | Select port and baud rate, monitor traffic, send data and control TF logging |
-| Data files | TF directories, share details and firmware checks |
-| Docker | Containers, images, networks, volumes and direct JSON requests to the local Engine API |
+See [Web features](#web-features) for the seven tabs and their permissions.
 
 **Docker administrators can control the entire host.** Use Cockpit administrative access only on trusted networks. The workbench uses the local Unix socket. It does not expose a Docker TCP listener.
 

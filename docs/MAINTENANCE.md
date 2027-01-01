@@ -93,7 +93,7 @@ systemctl is-active tspi-panel
 
 方向存放于 `/var/lib/tspi-panel/rotation`。服务通过 systemd 的 `StateDirectory` 获得写权限，保持 `ProtectSystem=strict`。仅确认后才原子替换配置。文件缺失或内容异常时采用 0°。如无法触控，可以经 SSH 执行 `echo 0 | sudo tee /var/lib/tspi-panel/rotation`，然后执行 `sudo systemctl restart tspi-panel`。
 
-资源页使用 `/proc/stat`、`/proc/meminfo`、`/proc/net/dev`、根文件系统统计和后台的 TF 挂载信息。GPU 优先读取 `/sys/class/devfreq/fde60000.gpu/load`，失败后读设备的 `utilisation`。更换内核或板型后要核对这些路径和接口名。新出现的网卡和计数回绕期间跳过该接口的一次差值。
+资源页使用 `/proc/stat`、`/proc/meminfo`、`/proc/net/dev`、根文件系统统计和后台的 TF 挂载信息。GPU 优先读取 `/sys/class/devfreq/fde60000.gpu/load`，失败后读设备的 `utilisation`。温度在 `/sys/class/thermal/thermal_zone*/type` 中识别 `soc-thermal`、`gpu-thermal`，从各自的 `temp` 读取毫摄氏度并显示一位小数。按传感器名称核对，不依赖编号。更换内核或板型后要核对这些路径和接口名。新出现的网卡和计数回绕期间跳过该接口的一次差值。
 
 ## 实板检查
 
