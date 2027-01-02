@@ -231,13 +231,37 @@ Full PC installation overwrites eMMC. Keep another copy of valuable data. Use th
 
 For UART flashing, place `esp32s3.bin` or the ESP-IDF directory, `ch584m.bin` / `.hex`, or `ch585.bin` / `.hex` in the same folder. Select the matching chip and review the file before confirming. See the [usage guide](docs/USAGE.md) and [test record](docs/VALIDATION.md) for constraints.
 
-## R6 enclosure and parts
+## R7 enclosure and parts
 
-<table><tr><td><img src="hardware/R6/r6-front.png" width="420" alt="Front view"></td><td><img src="hardware/R6/r6-lan.png" width="420" alt="Ethernet side"></td></tr></table>
+**R7 is the current enclosure.** The cap has a sound opening near the antenna edge for MIC2 on the 3.1-inch display board. The bore widens from Ø2.20 mm outside to Ø4.20 mm inside. The dark gray MIC label and orange ring are UV printed directly on the cap.
 
-![R6 housing assembly](hardware/R6/r6-parts.png)
+<table>
+<tr><th>R7 · Front and air intake</th><th>R7 · Microphone opening and direct UV print</th></tr>
+<tr>
+<td><img src="hardware/R7/r7-front.png" width="430" alt="R7 Front and air intake"></td>
+<td><img src="hardware/R7/r7-mic.png" width="430" alt="R7 Microphone opening and direct UV print"></td>
+</tr>
+</table>
 
-The enclosure is approximately 96 × 67 × 44.66 mm. The [16-item BOM](BOM.md) lists LCSC C22440611, C42388916 and C19273641. Mount the 30 × 30 × 7 mm fan with four M3 × 15 mm flat-head screws and four M3 hex nuts. Connect the fan to the header's 5V and GND pins. See the [assembly PDF](hardware/R6/TSPI_R6_Assembly_Manual.pdf), [STEP model](hardware/R6/TSPI_R6_Shell.step) and [UV files](hardware/R6/README.md).
+<details>
+<summary>Ethernet side and exploded view</summary>
+
+<img src="hardware/R7/r7-lan.png" width="430" alt="R7 Rear ports and Ethernet">
+<img src="hardware/R7/r7-parts.png" width="430" alt="R7 Cap, frame and base">
+
+</details>
+
+| Use case | Files | What to print |
+| --- | --- | --- |
+| New R7 build | [Full print and UV package](hardware/R7/TSPI-31-R7-Print-UV.zip) | One cap, one base and one frame, with six UV faces |
+| Upgrade an existing R6 | [R7 cap upgrade](hardware/R7/TSPI-31-R7-Upgrade.zip) | Replace only the cap. Use the R7 artwork for both cap faces. Reuse the frame, base, fan and fasteners. |
+| R6 archive | [R6 files](hardware/R6/README.md) · [R6 print package](hardware/R6/TSPI-31-R6-Print-UV.zip) | Reprint or compare the original enclosure without the microphone opening. |
+
+[Assembly guide](hardware/R7/TSPI_R7_Assembly_Manual.pdf) · [Shell STEP](hardware/R7/TSPI_R7_Shell.step) · [Part STEPs](hardware/R7/01_STEP) · [UV drawings](hardware/R7/03_UV) · [UV placement](hardware/R7/R7_UV_Position.pdf) · [Fabrication notes and checksums](hardware/R7/README.md)
+
+The bare enclosure measures 96 × 67 × 44.664 mm. Insert the microSD card before closing the case. MIC2 faces the main board. Keep cables and tape clear of the sound path around the rear edge of the display board. The screen in the render is illustrative. Physical fit, microphone pickup and fan noise still need testing on an assembled unit.
+
+The [16-item BOM](BOM.md) lists LCSC C22440611, C42388916 and C19273641. Mount the 30 × 30 × 7 mm fan with four M3 × 15 mm flat-head screws and four M3 hex nuts. Connect the fan to the header's 5V and GND pins.
 
 ## Repository layout
 
@@ -259,7 +283,8 @@ firmware/
     agent-deps.sh            Install and verify OpenCode 2.7.0 and Codex CLI 0.180.0 for ARM64
     voice-deps.sh            Install mixed-language recognition, runtime libraries and Unicode fonts
     *.sh terminal.config     Build scripts and kernel options
-hardware/R6/                 STEP, UV print files and assembly guide
+hardware/R7/                 Current enclosure with microphone opening, STEP, UV and cap upgrade
+hardware/R6/                 Archived enclosure without the microphone opening
 tools/                       Frame export, documentation checks and local recovery
 ```
 

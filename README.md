@@ -296,24 +296,33 @@ sudo /usr/local/libexec/tspi/share.py reset  # 重新生成 Samba 密码
 
 ## 外壳渲染图
 
+**当前版 R7** 在上盖靠近天线的一侧为 3.1 英寸屏幕板的麦克风 MIC2 增加了收音孔。外侧孔径为 Ø2.20 mm，内侧渐扩至 Ø4.20 mm。深灰色 MIC 和橙色圆环直接印在上盖上。
+
 <table>
-<tr><th>R6 正面与进风端</th><th>R6 后侧与网口端</th></tr>
+<tr><th>R7 · 正面与进风端</th><th>R7 · 麦克风开孔和 UV 直印标识</th></tr>
 <tr>
-<td><img src="hardware/R6/r6-front.png" width="430" alt="R6 外壳屏窗、前 USB 槽和进风格栅"></td>
-<td><img src="hardware/R6/r6-lan.png" width="430" alt="R6 后侧天线、OTG、USB 和网口位置"></td>
+<td><img src="hardware/R7/r7-front.png" width="430" alt="R7 正面与进风端"></td>
+<td><img src="hardware/R7/r7-mic.png" width="430" alt="R7 麦克风开孔和 UV 直印标识"></td>
 </tr>
 </table>
 
 <details>
-<summary>查看上盖、中框和底座的分件渲染图</summary>
+<summary>查看网口侧与三件式外壳分解图</summary>
 
-<img src="hardware/R6/r6-parts.png" width="550" alt="R6 三件式外壳分解图">
+<img src="hardware/R7/r7-lan.png" width="430" alt="R7 后侧天线与网口">
+<img src="hardware/R7/r7-parts.png" width="430" alt="R7 上盖、中框和底座分解图">
 
 </details>
 
-外壳单独编号为 **R6**，裸壳尺寸约 96 × 67 × 44.664 mm。图中屏幕内容用于外观示意，实际界面见上方 UI 渲染图。装壳前先插 TF 卡。请在加工前核对屏窗、接口和装配间隙，实物装配尚未完成验证。
+| 用途 | 加工文件 | 选用说明 |
+| --- | --- | --- |
+| 首次制作 R7 | [全套打印与 UV 加工包](hardware/R7/TSPI-31-R7-Print-UV.zip) | 上盖、底座和一体中框各 1 件，配套六面 UV 图纸 |
+| 已有 R6，增加收音孔 | [R7 上盖升级包](hardware/R7/TSPI-31-R7-Upgrade.zip) | 只换上盖，保留中框、底座、风扇及五金。上盖顶面和后沿均使用 R7 图纸 |
+| R6 归档 | [R6 原版资料](hardware/R6/README.md) · [R6 加工包](hardware/R6/TSPI-31-R6-Print-UV.zip) | 无麦克风孔，供原版复打或比对 |
 
-[装配手册 PDF](hardware/R6/TSPI_R6_Assembly_Manual.pdf) · [整壳 STEP](hardware/R6/TSPI_R6_Shell.step) · [分件 STEP](hardware/R6/01_STEP) · [六面 UV 文件](hardware/R6/03_UV) · [打印与 UV 加工包](hardware/R6/TSPI-31-R6-Print-UV.zip) · [加工说明](hardware/R6/README.md)
+[装配手册 PDF](hardware/R7/TSPI_R7_Assembly_Manual.pdf) · [整壳 STEP](hardware/R7/TSPI_R7_Shell.step) · [分件 STEP](hardware/R7/01_STEP) · [六面 UV 图纸](hardware/R7/03_UV) · [UV 定位图](hardware/R7/R7_UV_Position.pdf) · [加工说明与校验清单](hardware/R7/README.md)
+
+裸壳尺寸为 96 × 67 × 44.664 mm。合壳前先插入 TF 卡，检查屏窗和接口间隙。MIC2 位于屏幕板背面，排线和胶带应避开孔下方及板边的收音通路。图中屏显为示意，实际装配、拾音和风扇底噪仍需样机验证。
 
 ## 物料清单
 
@@ -323,7 +332,7 @@ sudo /usr/local/libexec/tspi/share.py reset  # 重新生成 Samba 密码
 | 3.1 英寸 MIPI 触摸屏扩展板 | 1 片 | [C42388916](https://item.szlcsc.com/44319751.html) |
 | 泰山派 RK3566 2 GB + 16 GB | 1 套 | [C19273641](https://item.szlcsc.com/20558171.html) |
 
-全套共 16 项。另有 EC20、TF 卡、39 Pin 同向排线、IPEX 转 SMA 线、4G 和 Wi-Fi 天线、5 V 风扇、铜柱和紧固件。风扇使用 4 颗 M3 × 15 mm 平头螺丝和 4 个 M3 六角螺母。单台数量见 [BOM.md](BOM.md)，装配顺序见 [R6 装配手册](hardware/R6/TSPI_R6_Assembly_Manual.pdf)。
+全套共 16 项。另有 EC20、TF 卡、39 Pin 同向排线、IPEX 转 SMA 线、4G 和 Wi-Fi 天线、5 V 风扇、铜柱和紧固件。风扇使用 4 颗 M3 × 15 mm 平头螺丝和 4 个 M3 六角螺母。单台数量见 [BOM.md](BOM.md)，装配顺序见 [R7 装配手册](hardware/R7/TSPI_R7_Assembly_Manual.pdf)。
 
 ## 仓库目录结构
 
@@ -362,10 +371,12 @@ tspi-rk3566-Multi-function-debug-server-tool/
 │   │   ├── voice-deps.sh           安装混合语音模型、运行库与 Unicode 字库
 │   │   └── *.sh、terminal.config   板级配置、编译、安装和打包
 │   └── *.sh、nas.config            基础工作区、安装与恢复配置
-├── hardware/R6/
-│   ├── 01_STEP/                    上盖、底座、中框
-│   ├── 03_UV/                      六个表面的直印 DXF
-│   └── 整壳 STEP、装配手册、定位 PDF、加工包与校验清单
+├── hardware/
+│   ├── R7/                         当前版，新增屏幕板麦克风收音孔
+│   │   ├── 01_STEP/                上盖、底座、中框
+│   │   ├── 03_UV/                  六个表面的直印 DXF
+│   │   └── 整壳 STEP、装配手册、定位图、全套包、上盖升级包与校验清单
+│   └── R6/                         无麦克风孔的原版外壳归档
 └── tools/                          固件分卷还原、双语渲染图导出、文档检查
 ```
 

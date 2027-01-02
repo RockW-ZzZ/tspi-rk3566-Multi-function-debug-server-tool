@@ -1,6 +1,6 @@
 # 泰山派 RK3566 调试工具物料清单
 
-[R6 外壳装配](hardware/R6/README.md) · [装配手册](hardware/R6/TSPI_R6_Assembly_Manual.pdf) · [文档维护](agent.md)
+[R7 外壳装配](hardware/R7/README.md) · [装配手册](hardware/R7/TSPI_R7_Assembly_Manual.pdf) · [文档维护](agent.md)
 
 按组装一台调试工具列出 16 项物料。前三项可点击立创商城料号查看商品和随附配件。其余项目按规格选购，未指定料号。
 
@@ -25,10 +25,11 @@
 
 ## 选型与装配
 
-- [R6 外壳装配手册（PDF）](hardware/R6/TSPI_R6_Assembly_Manual.pdf)按现用 M3 × 15 mm 平头螺丝和 M3 螺母固定风扇。试装检查螺尾和板组间隙。风扇正极接排针 5V，负极接 GND。
+- [R7 外壳装配手册（PDF）](hardware/R7/TSPI_R7_Assembly_Manual.pdf)按现用 M3 × 15 mm 平头螺丝和 M3 螺母固定风扇。试装检查螺尾和板组间隙。风扇正极接排针 5V，负极接 GND。
 - 主板套件含 1 片泰山派 RK3566 开发板，配置为 2 GB 内存和 16 GB eMMC。
 - 屏幕使用 480 × 800 的 3.1 英寸 MIPI 触摸屏。装配前核对屏幕、触摸和扩展板的排线及方向。
 - 核对套件内附排线和紧固件，按单台用量补齐。两条 IPEX 转 SMA 转接线分别用于 4G 和 Wi-Fi 天线。使用 EC20 拨号还需准备适用的 SIM 卡。
-- R6 外壳未留独立 TF 卡孔，需使用 TF 卡时请在合壳前插入。外壳打印件、供电、线材和其他附件的采购信息待补充。
+- R7 上盖为屏幕板自带的 MIC2 开孔，无需另购麦克风。已有 [R6 外壳](hardware/R6/README.md)时只需更换[上盖](hardware/R7/TSPI-31-R7-Upgrade.zip)。
+- R7 外壳未留独立 TF 卡孔，需使用 TF 卡时请在合壳前插入。外壳打印件、供电、线材和其他附件的采购信息待补充。
 
-[项目首页](README.md) · [R6 外壳与加工资料](hardware/R6/README.md) · [使用说明](docs/USAGE.md)
+[项目首页](README.md) · [R7 外壳与加工资料](hardware/R7/README.md) · [使用说明](docs/USAGE.md)

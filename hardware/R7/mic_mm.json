@@ -1,0 +1,102 @@
+{
+  "source": "d9_MIC2",
+  "microphone_center_xyz": [
+    -11.74135,
+    19.06905,
+    38.08998
+  ],
+  "cut_top_view_mm": [
+    40.26,
+    59.5
+  ],
+  "from_rear": 7.5,
+  "through_diameter": 2.2,
+  "straight_depth": 1.8,
+  "underside_diameter": 4.2,
+  "interior_web_to_window": 1.4,
+  "material_removed_mm3": 35.359275,
+  "clearance_ink_to_hole_nominal": 0.9,
+  "clearance_as_polygon": 0.8994,
+  "sleeve": "open cavity, no seal",
+  "checked_diameter": 2.0,
+  "bore_bounds_diameter_zmin_zmax": [
+    [
+      2.2,
+      42.314,
+      44.114
+    ],
+    [
+      4.2,
+      38.88,
+      42.314
+    ]
+  ],
+  "passage_probe_near": [
+    [
+      "probe0",
+      "cap",
+      0.0999
+    ],
+    [
+      "probe2",
+      "d9_MIC2",
+      0.1
+    ],
+    [
+      "probe1",
+      "d9_MIC2",
+      0.35
+    ],
+    [
+      "probe1",
+      "m12_C28",
+      0.3566
+    ],
+    [
+      "probe1",
+      "cap",
+      1.14
+    ],
+    [
+      "probe1",
+      "m0_Board",
+      1.15
+    ],
+    [
+      "probe2",
+      "m12_C28",
+      1.35
+    ],
+    [
+      "probe2",
+      "m42_C132",
+      1.4254
+    ],
+    [
+      "probe1",
+      "m42_C132",
+      1.486
+    ],
+    [
+      "probe0",
+      "frame",
+      1.5
+    ],
+    [
+      "probe2",
+      "d0_Board",
+      1.6
+    ],
+    [
+      "probe1",
+      "d0_Board",
+      1.85
+    ],
+    [
+      "probe1",
+      "m312_R103",
+      1.9762
+    ]
+  ],
+  "probe_interference": false
+}

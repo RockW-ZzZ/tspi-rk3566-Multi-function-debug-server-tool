@@ -11,6 +11,14 @@ hardware/R6/**/*.dxf -whitespace linguist-generated=true
 hardware/R6/Print_Notes.txt whitespace=cr-at-eol
 hardware/R6/UV_faces_mm.csv whitespace=cr-at-eol
 hardware/R6/SHA256SUMS text eol=lf
+hardware/R7/** -text
+hardware/R7/**/*.step -whitespace linguist-generated=true
+hardware/R7/**/*.dxf -whitespace linguist-generated=true
+hardware/R7/Print_Notes.txt whitespace=cr-at-eol
+hardware/R7/UV_faces_mm.csv whitespace=cr-at-eol
+hardware/R7/mic_mm.json whitespace=cr-at-eol
+hardware/R7/SHA256SUMS text eol=lf
+hardware/R7/README.md text eol=lf
 
 **/src/font_*.c -whitespace linguist-generated=true
 **/licenses/*.txt -whitespace
