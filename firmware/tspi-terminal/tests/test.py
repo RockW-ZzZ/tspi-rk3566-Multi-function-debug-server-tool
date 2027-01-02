@@ -123,6 +123,64 @@ class Checks(unittest.TestCase):
             self.assertEqual(auth.read_bytes(),before)
             app.handle(dict(op='forget'))
             self.assertFalse((agent.STATE/profile['ref']).exists())
+ def test_endpoint_inventory(self):
+    import agent
+    with tempfile.TemporaryDirectory() as tmp:
+        root=pathlib.Path(tmp)
+        with patch.multiple(agent,HOME=root,STATE=root/'s',PROFILE=root/'s/profiles.json'),\
+             patch.object(agent.cloud_asr,'load',return_value={'model':'speech','url':'https://voice.invalid','key':'voice-test'}),\
+             patch.object(agent.balances,'load',return_value={'fan':{'key':'balance-test'}}):
+            api=agent.Runner()
+            a=dict(op='save',uid='new',mode='custom',url='https://one.invalid',model='one',key='first-test',
+                   name='test one',context=65536,max=4096,input=['text'],output=['text'])
+            api.handle(a)
+            first=agent.load()['profiles']['custom']
+            b=dict(a,url='https://two.invalid',model='two',key='second-test')
+            status=api.handle(b)
+            for raw in ('first-test','second-test','voice-test','balance-test'):
+                self.assertNotIn(raw,json.dumps(status))
+                self.assertNotIn(raw,agent.PROFILE.read_text())
+                self.assertIn(raw,json.dumps(agent.inventory(agent.load())))
+            selected=api.handle(dict(op='activate',uid=first['uid']))
+            self.assertEqual(selected['profiles']['custom']['model'],'one')
+            with self.assertRaises(agent.Invalid):api.handle(dict(b,uid=first['uid'],key=''))
+            with self.assertRaises(agent.Invalid):api.handle(dict(a,key=''))
+            api.handle(dict(a,uid=first['uid'],model='one-edited',key=''))
+            self.assertEqual(agent.load()['profiles']['custom']['ref'],first['ref'])
+            self.assertEqual(len(agent.inventory(agent.load())['records']),2)
+            api.handle(dict(op='forget',uid=first['uid']))
+            with self.assertRaises(agent.Invalid):api.handle(dict(op='activate',uid=first['uid']))
+            self.assertEqual(agent.inventory(agent.load())['records'][0]['key'],'second-test')
+            self.assertFalse((agent.STATE/first['ref']).exists())
+ def test_legacy_shared_ref(self):
+    import agent
+    with tempfile.TemporaryDirectory() as tmp:
+        root=pathlib.Path(tmp)
+        with patch.multiple(agent,HOME=root,STATE=root/'s',PROFILE=root/'s/profiles.json'):
+            state=agent.STATE
+            state.mkdir()
+            ref='1'*24
+            (state/ref).write_text('shared-test')
+            agent.persist({'mode':'custom','profiles':{'custom':dict(model='old',url='https://one.invalid/v1',ref=ref)}})
+            (root/'.codex').mkdir()
+            (root/'.codex/config.toml').write_text('model_provider="tspi"\nmodel="old"\n[model_providers.tspi]\nbase_url="https://one.invalid/v1"\n[model_providers.tspi.auth]\nargs = ["'+str(state/ref)+'"]\n')
+            self.assertEqual(agent.inventory(agent.load())['records'][0]['uid'],'original')
+            agent.forget_custom(agent.load(),'original')
+            self.assertEqual(agent.inventory(agent.load())['codex']['key'],'shared-test')
+            self.assertTrue((state/ref).exists())
+ def test_private_login_detail(self):
+    import agent
+    with tempfile.TemporaryDirectory() as tmp,patch.object(agent,'HOME',pathlib.Path(tmp)):
+        base=agent.HOME/'.local/share/opencode'
+        base.mkdir(parents=True)
+        (base/'auth.json').write_text(json.dumps({'openai':{'type':'oauth','access':'access-test','refresh':'hidden'}}))
+        self.assertEqual(agent.login_detail('openai'),{'login':'access-test'})
+        with self.assertRaises(agent.Invalid):agent.login_detail('../other')
+        self.assertEqual(agent.login_detail('codex'),{'login':''})
+        (agent.HOME/'.codex').mkdir()
+        (agent.HOME/'.codex/auth.json').write_text(json.dumps({'tokens':{'access_token':'sample-token','refresh_token':'hidden'}}))
+        self.assertEqual(agent.login_detail('codex'),{'login':'sample-token'})
+        self.assertNotIn('access-test',json.dumps(agent.public({'mode':'openai','profiles':{}})))
  def test_agent_v2_launch(self):
     import agent
     data={'mode':'openai','profiles':{'openai':{'model':'example','effort':'high'}}}
@@ -168,6 +226,7 @@ class Checks(unittest.TestCase):
             c.execute("create table credential (integration_id,active,value,time_updated)")
             c.execute("insert into credential values ('openai',null,?,1)",(json.dumps({'type':'oauth','access':'private-test'}),))
         status=agent.official()
+        self.assertEqual(agent.login_detail('openai'),{'login':'private-test'})
         self.assertEqual(status['openai'],'oauth')
         self.assertNotIn('private-test',str(status))
  def test_codex_summary(self):

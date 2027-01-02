@@ -28,10 +28,8 @@ def read_json(path):
 
 def load():
     data=read_json(PROFILE)
-    custom=data.get('profiles',{}).get('custom')
-    if custom and re.fullmatch('[a-f0-9]{24}',custom.get('ref','')):
-        try:custom['key']=(STATE/custom['ref']).read_text()
-        except OSError:custom['key']=''
+    for _,p in custom_rows({'profiles':data.get('profiles',{})}):
+        p['key']=secret_value(p.get('ref',''))
     return dict(mode=data.get('mode','opencode'),profiles=data.get('profiles',{}))
 
 def persist(data):
@@ -222,19 +220,131 @@ def sessions():
         except sqlite3.Error:pass
     return sorted(rows,key=lambda r:r['time'],reverse=True)[:30]
 
-def save(data,mode,p):
+def custom_rows(data):
+    for slot,p in data['profiles'].items():
+        if slot=='custom' or slot.startswith('custom:'):
+            yield slot,p
+
+def find_custom(data,uid):
+    if uid=='new':return None,{}
+    if uid is None:return 'custom',data['profiles'].get('custom',{})
+    for slot,p in custom_rows(data):
+        if p.get('uid','original')==uid:return slot,p
+    raise Invalid('profile')
+
+def select_custom(data,slot):
+    profiles=data['profiles']
+    chosen=profiles.pop(slot)
+    old=profiles.get('custom')
+    if old:profiles['custom:'+old.get('uid','original')]=old
+    profiles['custom']=chosen
+    data['mode']='custom'
+
+def secret_value(ref):
+    if not isinstance(ref,str) or not re.fullmatch('[a-f0-9]{24}',ref):return ''
+    try:
+        path=STATE/ref
+        if not path.is_symlink() and path.is_file() and path.stat().st_size<=4096:
+            return path.read_text()
+    except (OSError,UnicodeError):pass
+    return ''
+
+def codex_reference():
+    # Recognize only the local file-backed provider used by this device. Never execute auth commands.
+    try:
+        path=HOME/'.codex/config.toml'
+        if path.stat().st_size>1048576:return ''
+        text=path.read_text('utf-8')
+    except (OSError,UnicodeError):return ''
+    provider,url,_=codex_settings()
+    if not url or not valid_id(provider):return ''
+    section=''
+    for line in text.splitlines():
+        line=line.strip()
+        if line.startswith('['):section=line.split(']',1)[0][1:]
+        if section!='model_providers.'+provider+'.auth':continue
+        m=re.fullmatch(r'args\s*=\s*\[\s*"'+re.escape(str(STATE))+r'/([a-f0-9]{24})"\s*\]',line)
+        if m:return m[1]
+    return ''
+
+def release_key(data,p):
+    ref=p.get('ref','')
+    if not re.fullmatch('[a-f0-9]{24}',ref) or any(ref==q.get('ref') for _,q in custom_rows(data)):return
+    if ref!=codex_reference():(STATE/ref).unlink(missing_ok=True)
+
+def inventory(data):
+    """Explicit per-user Web view only. Do not attach secrets to status or task responses."""
+    records=[]
+    for slot,p in custom_rows(data):
+        records.append(dict(uid=p.get('uid','original'),name=p.get('name',''),model=p['model'],
+                       url=p['url'],key=p.get('key',''),active=slot=='custom' and data['mode']=='custom'))
+    provider,url,model=codex_settings()
+    ref=codex_reference()
+    codex=dict(model=model,url=url,key=secret_value(ref),provider=provider)
+    asr=cloud_asr.load()
+    bills={k:dict(url=v.get('url',balances.URL[k]),key=v['key']) for k,v in balances.load().items() if k in balances.URL}
+    return dict(records=records,codex=codex,bills=bills,asr={k:asr.get(k,'') for k in ('url','key','model')})
+
+def save(data,mode,p,uid=None,name=''):
     import secrets
     STATE.mkdir(parents=True,mode=0o700,exist_ok=True)
     if STATE.is_symlink():raise Invalid('storage')
-    old=data['profiles'].get(mode,{})
-    if mode=='custom':
+    profiles=data['profiles']
+    if mode!='custom':
+        profiles[mode]=p
+        data['mode']=mode
+        persist(data)
+        return
+    slot,old=find_custom(data,uid)
+    if not old and sum(1 for _ in custom_rows(data))>=100:raise Invalid('full')
+    if not isinstance(name,str) or len(name)>64 or not name.isprintable():raise Invalid('profile')
+    p.update(uid=old.get('uid','original') if old else secrets.token_hex(8),name=name.strip())
+    reuse=old and p['key']==old.get('key') and old.get('ref') and p['url']==old['url']
+    if reuse:p['ref']=old['ref']
+    else:
         p['ref']=secrets.token_hex(12)
         with os.fdopen(os.open(STATE/p['ref'],os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600),'w') as f:f.write(p['key'])
-    data['profiles'][mode]=p
-    data['mode']=mode
+    slot=slot or 'custom:'+p['uid']
+    profiles[slot]=p
+    select_custom(data,slot)
+    try:persist(data)
+    except OSError:
+        if not reuse:(STATE/p['ref']).unlink(missing_ok=True)
+        raise
+    release_key(data,old)
+
+def forget_custom(data,uid):
+    slot,p=find_custom(data,uid)
+    if not p:raise Invalid('profile')
+    del data['profiles'][slot]
+    if slot=='custom':
+        if data['mode']=='custom':data['mode']='opencode'
+        # Keep a saved profile available for editing, but never switch active accounts on deletion.
+        first=next(custom_rows(data),None)
+        if first:data['profiles']['custom']=data['profiles'].pop(first[0])
     persist(data)
-    if mode=='custom' and re.fullmatch('[a-f0-9]{24}',old.get('ref','')):
-        (STATE/old['ref']).unlink(missing_ok=True)
+    release_key(data,p)
+
+def login_detail(provider):
+    """One login selected by its owner. Never return refresh tokens, cookies or an auth document."""
+    if provider=='codex':
+        login=read_json(HOME/'.codex/auth.json')
+        value=login.get('OPENAI_API_KEY') or (login.get('tokens') or {}).get('access_token')
+    elif provider in OFFICIAL:
+        base=HOME/'.local/share/opencode'
+        login=read_json(base/'auth.json').get(provider,{})
+        db=base/'opencode.db'
+        if db.is_file():
+            try:
+                c=sqlite3.connect(db.as_uri()+'?mode=ro',uri=True,timeout=.2)
+                try:
+                    row=c.execute('select value from credential where integration_id=? and coalesce(active,1)=1 order by time_updated desc limit 1',(provider,)).fetchone()
+                    if row:login=json.loads(row[0])
+                finally:c.close()
+            except (ValueError,sqlite3.Error):pass
+        value=login.get('access') if login.get('type')=='oauth' else login.get('key')
+    else:raise Invalid('profile')
+    return dict(login=value if isinstance(value,str) and len(value)<=32768 else '')
 
 def codex_settings():
     """Read only the model and active provider URL. Do not run config auth commands."""
@@ -256,6 +366,11 @@ def codex_settings():
     model=settings.get(('','model'),'')
     return provider,settings.get(('model_providers.'+provider,'base_url'),''),model if valid_id(model) else ''
 
+def profile_identity(data):
+    mode=data['mode']
+    p=data['profiles'].get(mode,{})
+    return mode,p.get('uid','original'),p.get('url'),p.get('ref')
+
 def screen_source(engine,data):
     if engine=='codex':
         provider,url,name=codex_settings()
@@ -269,6 +384,9 @@ def screen_models(source,data):
     if url:
         p=data['profiles'].get('custom',{})
         # Only use an already configured credential against its exact endpoint.
+        if engine=='codex':
+            ref=codex_reference()
+            if ref:p=next((q for _,q in custom_rows(data) if q.get('ref')==ref),{})
         if p.get('url','').rstrip('/')!=url:raise Invalid('manual')
         return models(url,p.get('key',''))
     if engine=='codex':
@@ -455,26 +573,30 @@ class Runner:
         data=load()
         mode=job.get('mode')
         op=job.get('op')
+        uid=job.get('uid')
         if op=='models':
-            return {'models':models(*credential(job,data['profiles'].get('custom',{})))}
+            return {'models':models(*credential(job,find_custom(data,uid)[1]))}
         if op in ('balance_save','balance_query','balance_remove'):
             try:balances.action(job)
             except ValueError as e:raise Invalid(str(e)) from None
         elif op in ('asr_save','asr_remove'):
             try:cloud_asr.configure(job)
             except ValueError as e:raise Invalid(str(e)) from None
-        elif op in ('save','switch','forget'):
+        elif op in ('save','switch','forget','activate'):
             if self.proc:raise Invalid('busy')
-            if op=='forget':
-                old=data['profiles'].pop('custom',{})
-                if data['mode']=='custom':data['mode']='opencode'
+            if op=='forget':forget_custom(data,uid)
+            elif op=='activate':
+                slot,p=find_custom(data,uid)
+                if not p:raise Invalid('profile')
+                select_custom(data,slot)
                 persist(data)
-                if re.fullmatch('[a-f0-9]{24}',old.get('ref','')):(STATE/old['ref']).unlink(missing_ok=True)
             elif op=='switch':
                 if mode not in OFFICIAL:raise Invalid('mode')
                 data['mode']=mode
                 persist(data)
-            else:save(data,mode,validate(job,data['profiles'].get(mode,{})))
+            else:
+                old=find_custom(data,uid)[1] if mode=='custom' else {}
+                save(data,mode,validate(job,old),uid,job.get('name',''))
             self.last={'state':'idle','answer':'','id':''}
         elif op=='run':self.start(job,data)
         elif op=='cancel':self.cancel()
@@ -490,9 +612,19 @@ def serve():
     panel_jobs={key:Runner(key) for key in ('opencode','codex')}
     def handle(job):
         if not isinstance(job,dict) or job.get('op')!='screen':
+            change=isinstance(job,dict) and job.get('op') in ('save','switch','forget','activate')
+            panel=panel_jobs['opencode']
+            if change:
+                if panel.proc:raise Invalid('busy')
+                before=profile_identity(load())
             result=runner.handle(job)
+            if change:
+                for worker in panel_jobs.values():worker.catalog=ModelCatalog()
+                if before!=profile_identity(load()):
+                    panel.last={'state':'idle','answer':'','id':''}
+                    (STATE/'panel-opencode.json').unlink(missing_ok=True)
             if 'sessions' in result:
-                result['panel_tasks']={key:{k:worker.last[k] for k in ('id','state')} for key,worker in panel_jobs.items()}
+                result['panel_tasks']={key:{k:worker.last.get(k,'') for k in ('id','state','model')} for key,worker in panel_jobs.items()}
             return result
         key=job.get('engine')
         if key not in panel_jobs:raise Invalid('engine')
@@ -641,7 +773,14 @@ def main():
     os.umask(0o077)
     if sys.argv[1:]==['--tspi-serve']:serve()
     elif sys.argv[1:]==['--tspi-api']:
-        try:print(json.dumps(call(sys.stdin.buffer.read(65536))))
+        try:
+            raw=sys.stdin.buffer.read(65536)
+            job=json.loads(raw)
+            # These explicit views run as the signed-in Cockpit user, outside the shared agent socket.
+            if job.get('op')=='inventory':reply=inventory(load())
+            elif job.get('op')=='login_detail':reply=login_detail(job.get('provider'))
+            else:reply=call(raw)
+            print(json.dumps(reply))
         except Exception:print('{"error":"offline"}')
     elif sys.argv[1:]==['--chat'] or (len(sys.argv)==1 and panel_terminal()):chat()
     else:

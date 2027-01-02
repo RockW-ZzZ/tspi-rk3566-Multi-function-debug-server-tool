@@ -34,7 +34,16 @@ main:has(#iot:not([hidden]),#aiView:not([hidden])) #metrics{display:none}
 #aiView .aiTypes{margin:12px 0;gap:16px}
 #aiAnswer{white-space:pre-wrap;overflow-wrap:anywhere;max-height:480px;overflow:auto;line-height:1.7}
 #aiAnswer:not(:empty){padding:14px;background:#f0f7f6;border-radius:10px}
-#aiMessage{color:#905023}
+#aiMessage,.aiWarning{color:#905023}
+.aiRecord,#aiTokenBox{background:#f3f8f8;padding:12px 16px;border:1px solid #d6e4e6;margin:12px 0;border-radius:10px;min-width:0}
+.aiRecord .group{margin:0 0 8px;align-items:center}
+.aiRecord strong{flex:1 1 215px;overflow-wrap:anywhere}
+.aiRecord button,#aiTokenBox button{min-height:34px;padding:5px 12px}
+.aiRecord div:not(.group){display:grid;grid-template-columns:40px minmax(0,1fr);gap:5px;align-items:baseline;padding-top:4px}
+.aiRecord code,#aiToken{display:block;user-select:all;overflow-wrap:anywhere;white-space:pre-wrap;font:14px/1.55 monospace;color:#103d41;background:transparent;padding:0}
+#aiToken{margin-bottom:10px}
+#aiEditor{scroll-margin-top:16px}
+#aiView .group{flex-wrap:wrap}
 #aiView .line{display:flex;flex-wrap:wrap;gap:8px;color:#285462;font-variant-numeric:tabular-nums}
 #aiLedger,#codexLedger{max-height:420px;overflow:auto}
 #aiView .line code{overflow-wrap:anywhere}

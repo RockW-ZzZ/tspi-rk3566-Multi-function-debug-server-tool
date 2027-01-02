@@ -97,6 +97,16 @@
 <div id="aiAnswer" aria-live="polite"></div>
 </article>
 <article>
+<h3>已配置的模型</h3>
+<p class="aiWarning">本页明文显示 API Key。请勿在共享屏幕时打开，离开本页将清除显示内容。</p>
+<div class="group"><button id="aiAdd" class="dark">新增接口</button><button id="aiReload">刷新配置</button></div>
+<div id="aiRecords"></div>
+<h3>官方登录</h3>
+<small>点选账号查看当前访问令牌。请勿复制给他人。</small>
+<div id="aiLogins" class="group"></div>
+<div id="aiTokenBox" hidden><code id="aiToken"></code><button id="aiConceal">隐藏令牌</button></div>
+</article>
+<article id="aiEditor">
 <h3>模型配置</h3>
 <div class="group"><button id="aiChat">恢复 ChatGPT</button><button id="aiZen">恢复 Zen</button><button id="aiGo">恢复 Go</button></div>
 <small id="aiAuth"></small>
@@ -107,8 +117,9 @@
 </div>
 <div id="aiCustom" hidden>
 <div class="mbGrid">
+<label class="mbWide">接口备注<input id="aiName" maxlength="64" autocomplete="off"></label>
 <label class="mbWide">API URL<input id="aiUrl" type="url" autocomplete="off" spellcheck="false" maxlength="512"></label>
-<label class="mbWide">API Key<input id="aiKey" type="password" autocomplete="new-password" maxlength="4096"></label>
+<label class="mbWide">API Key<input id="aiKey" type="text" autocomplete="off" spellcheck="false" maxlength="4096"></label>
 <label>上下文长度<input id="aiContext" type="number" min="2" max="10000000"></label>
 <label>最大输出<input id="aiMax" type="number" min="1" max="10000000"></label>
 <div class="mbWide"><label class="aiToggle"><input id="aiNone" type="checkbox">此接口无需密钥</label><small id="aiSecret"></small></div>
@@ -130,7 +141,7 @@
 <label class="mbWide">API URL<input id="asrUrl" type="url" autocomplete="off" spellcheck="false" maxlength="512"></label>
 <label>模型名称<input id="asrModel" maxlength="160" autocomplete="off" spellcheck="false"></label>
 <label>认证方式<select id="asrAuth"><option value="bearer">Bearer</option><option value="api-key">api-key</option></select></label>
-<label class="mbWide">API Key<input id="asrKey" type="password" autocomplete="new-password" maxlength="512"></label>
+<label class="mbWide">API Key<input id="asrKey" type="text" autocomplete="off" spellcheck="false" maxlength="512"></label>
 <small class="mbWide" id="asrSecret"></small>
 </div>
 <small>使用 HTTPS 和兼容 Chat Completions 的音频输入接口。请勿把密钥放在 URL 中。</small>
@@ -140,11 +151,12 @@
 <article>
 <h3>余额查询</h3>
 <div id="billRows"></div>
+<div id="billKeys"></div>
 <div class="mbGrid">
 <label>服务商<select id="billProvider"><option value="fan">APIKEY.FAN</option><option value="mimo">MiMo</option><option value="deepseek">DeepSeek</option><option value="custom">自定义</option></select></label>
 <label class="mbWide">查询地址<input id="billUrl" type="url" autocomplete="off" maxlength="512" spellcheck="false"></label>
 <label>认证方式<select id="billAuth"><option value="bearer">Bearer</option><option value="api-key">api-key</option></select></label>
-<label class="mbWide">API Key<input id="billKey" type="password" autocomplete="new-password" maxlength="512"></label>
+<label class="mbWide">API Key<input id="billKey" type="text" autocomplete="off" spellcheck="false" maxlength="512"></label>
 <label>余额字段<input id="billPath" placeholder="data.balance" maxlength="128"></label>
 <label>单位<input id="billUnit" placeholder="CNY" maxlength="16"></label>
 </div>
