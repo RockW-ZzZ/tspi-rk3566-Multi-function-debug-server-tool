@@ -322,6 +322,18 @@ class Checks(unittest.TestCase):
         self.assertFalse(b.public()['deepseek']['saved'])
         b.action(dict(job,provider='fan'))
         self.assertEqual(b.public()['fan']['url'],b.URL['fan'])
+        import io
+        reply=io.BytesIO(b'{"code":0,"data":{"balance":"17.31","display_currency":"CNY"}}')
+        with patch.object(b.urllib.request,'build_opener') as build:
+            build.return_value.open.return_value=reply
+            b.fetch('fan',b.load()['fan'])
+            req=build.return_value.open.call_args.args[0]
+            self.assertEqual(req.get_method(),'GET')
+            self.assertEqual(req.get_header('Accept'),'application/json')
+            self.assertEqual(req.get_header('User-agent'),'tspi-balance/1.2')
+            self.assertEqual(req.get_header('Authorization'),'Bearer fixture-secret')
+            self.assertEqual(b.public()['fan']['amount'],'17.31 CNY')
+            b.cache.pop('fan')
         b.action(dict(job,op='balance_remove'))
         self.assertFalse(b.public()['custom']['saved'])
  def test_agent_limits(self):

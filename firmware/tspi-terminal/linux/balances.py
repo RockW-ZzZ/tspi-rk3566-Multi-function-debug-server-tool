@@ -53,7 +53,8 @@ def fetch(name,cfg):
     result=dict(state='failed')
     try:
         auth={'api-key':cfg['key']} if cfg['auth']=='api-key' else {'Authorization':'Bearer '+cfg['key']}
-        req=urllib.request.Request(cfg['url'],headers=auth)
+        req=urllib.request.Request(cfg['url'],headers={**auth,'Accept':'application/json',
+                                                     'User-Agent':'tspi-balance/1.2'})
         opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
         with opener.open(req,timeout=8) as resp:
             value=parse(name,json.loads(resp.read(65536),parse_float=str),cfg)
