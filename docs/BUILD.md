@@ -39,9 +39,10 @@ ctest --test-dir "$X/build/host" --output-on-failure
 
 另需 ARM64 交叉工具链、qemu-aarch64-static、已配置的 binfmt、rsync、cpio、设备树工具、u-boot-tools、文件系统工具、SDK 构建依赖及足够的磁盘空间。脚本使用隔离挂载和 chroot。请确认 `sudo -n` 在编译机上可用。
 
-## OpenCode 与文件查看器
+## OpenCode、Codex 与文件查看器
 
-- `install.sh` 调用 `agent-deps.sh`，从 npm 获取固定的 `opencode-linux-arm64@1.19.6`。在 `$W/agent-debs` 缓存下载包，校验归档和解包后程序的 SHA-256，再复制到根文件系统。更新版本时同步校验值、`licenses/opencode-LICENSE.txt` 和会话数据库兼容性。板上不需要 Node.js。
+- `install.sh` 调用 `agent-deps.sh` 从 npm 获取 `@opencode/cli-linux-arm64@2.7.0` 和 `@openai/codex@0.180.0-linux-arm64`。下载缓存在 `$W/agent-debs`。核对归档及原生程序的 SHA-256。保留 Codex 的完整目录布局、辅助程序、资源及许可，检查 `/usr/local/bin/codex` 的相对链接。升级时同步校验值、安装路径、许可、CLI 参数和数据库兼容测试。板上无需 Node.js。
+- 根文件系统和测试虚拟机的 ext4 镜像改为 2560 MiB，eMMC 的 12 GiB 根分区起始位置和容量保持不变。打包前检查 `root/home/nas` 没有 OpenCode 配置、第三方密钥、Codex 用户目录和会话。
 - 确认 `/usr/local/bin/opencode` 指向 `../libexec/tspi/agent.py`，真实二进制位于同目录的 `opencode-bin`。启用 `tspi-agent.socket` 并检查 `nas` 可调用。构建不导入任何用户的配置、历史或授权文件。
 - 通过 `tools/browser_debs.py` 把 `python3-pil`、`python3-defusedxml`、`poppler-utils`、`catdoc` 和 `ffmpeg` 的 ARM64 依赖加入根文件系统。检查文泉驿字体、`pdfinfo`、`pdftoppm`、`ffprobe` 及 `ffmpeg`。打包前核对根分区容量、软件包清单、签名和隔离运行结果。
 

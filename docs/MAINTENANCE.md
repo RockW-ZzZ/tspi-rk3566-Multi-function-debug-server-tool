@@ -37,14 +37,16 @@
 
 实板一次 Xvfb 窗口采集处理 1,224,960 字节。连续 25 次测得中位耗时约 26 ms，P95 约 32 ms。当前 WebKit 关闭硬件加速，LVGL 浏览页的更新间隔为 220 ms，即使页面已加载，每秒也只能更新约 4.5 次。按住触屏时还会跳过重绘，拖动比点击更明显。排查时用本地静态页区分网络等待与绘制延迟，分别记录屏幕抓帧和 UI 刷新间隔。此次测量未调节刷新策略。
 
-## OpenCode 与语音输入评估
+## OpenCode、Codex 与语音输入评估
 
-**选型**　采用 [OpenCode 1.19.6](https://github.com/anomalyco/opencode/releases/tag/v1.19.6) 的 Linux ARM64 程序。[多服务商配置](https://opencode.ai/docs/providers/) 可复用现有官方授权，命令行 JSON 事件便于对接网页。备选的 [Codex CLI](https://github.com/openai/codex) 也有 ARM64 构建。[Pi](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/README.md) 的常规 npm 安装还需 Node.js 环境。当前只随固件安装 OpenCode。
+**终端工具**　板载 [OpenCode 2.7.0](https://github.com/anomalyco/opencode/releases/tag/v2.7.0) 和 [Codex CLI](https://developers.openai.com/codex/cli/) 0.180.0。用 Cockpit「终端」的 PTY 打开完整 TUI。OpenCode 另外提供小屏对话、网页任务与用量统计。两种工具分别管理授权和会话。
 
-- **入口**　`/usr/local/bin/opencode` 指向 `linux/agent.py`。无参数且连接本地 `tspi-work.service` 的 PTY 时进入文本模式。原生界面会在初始化时清屏并隐藏光标，弱算力设备可空白十几秒。见到 `You>` 即可输入。用 `--chat` 检查小屏模式，`--tui` 检查原生模式，`--version` 检查程序路径。板上已有交互会话时在独立 PTY 复现，避免重启工作服务。
+- **入口**　`/usr/local/bin/opencode` 指向 `linux/agent.py`。无参数且连接本地 `tspi-work.service` 的 PTY 时进入文本模式。SSH 与网页终端使用原生 TUI。用 `--chat`、`--tui` 和 `--version` 分别检查模式和版本。V2 默认复用后台服务，启动器用 `--standalone` 隔离当前配置，避免不同服务和权限互相影响。已有交互会话时在独立 PTY 复现。
 - **网页**　Cockpit 以登录用户调用 `opencode --tspi-api`，请求从标准输入送入。检查 `systemctl status tspi-agent.socket`、`journalctl -b -u tspi-agent.service` 和 `/run/tspi-agent.sock` 的所有者及权限。仅允许 `nas` 访问，不开放额外 TCP 监听。网页与小屏文本模式各自启动只读任务。需要命令或编辑时用原生终端逐次授权。
-- **凭据**　`~/.local/state/tspi-agent` 目录权限 0700。第三方配置位于 `profiles.json`，密钥另存 0600 明文文件。自定义模式隔离 XDG 目录。官方授权仍在 `~/.local/share/opencode/auth.json`，恢复操作切换 OpenCode 服务商，不读取 Codex CLI 登录文件。切换配置不删除历史会话。用临时 HOME 和模拟服务验证，禁止将密钥、授权二维码和任务内容写入公开日志。
-- **统计**　面板只显示最近 30 个顶层会话的摘要。读取两套 `opencode.db` 的 `session`、`message`，升级 CLI 时核对表结构。网页当前任务由进程追踪，其他会话按最近消息和更新时间推断。长时间无更新时可能显示空闲，缺失的 Token 数按零显示。
+- **凭据**　`~/.local/state/tspi-agent` 目录权限 0700。第三方配置位于 `profiles.json`，密钥另存 0600 明文文件。自定义模式隔离 XDG 目录。官方授权检查旧版 `auth.json` 和 `~/.local/share/opencode/opencode.db` 中的 `credential`，只向网页返回登录类型。按[官方迁移说明](https://opencode.ai/docs/migrate-v1/)检查配置和权限，授权命令用 `opencode auth login openai` 等位置参数。切换配置不删除历史会话。
+- **统计**　面板显示最近 30 个顶层会话。V2 的 `session_v2` 与 `session_message` 可能和 V1 的 `session`、`message` 同时存在。优先显示 V2，用会话 ID 排除已迁移条目，保留尚未迁移的 V1 记录。当前网页任务由进程追踪，其他会话结合空闲结果和消息时间判定。长期无更新可能显示空闲。缺失的 Token 数按零显示。
+- **升级与回退**　暂停新任务，确认没有执行中的请求或 CLI，再备份两个用户数据目录中的数据库、WAL、授权文件和旧程序，备份仅留在本机且限管理员访问。替换程序后核对旧会话数及输入、输出、思考、缓存读取字段。回退前另外导出升级后的会话，配对还原 V1 程序和 V1 数据库，避免 V1 写入已升级的数据库。
+- **Codex**　`/usr/local/bin/codex` 指向原生 ARM64 软件包。保持程序、命令辅助进程、沙箱及资源目录的相对路径。运行 `codex --version` 后在 Cockpit 检查启动页、键盘输入、调整终端大小和退出。自定义模型需要兼容 Responses API。可依照[配置参考](https://developers.openai.com/codex/config-reference/)用 `auth.command` 读取用户私有密钥文件。不要将凭据或包含地址的设备配置复制到开发机、仓库、镜像模板或截图。
 
 **语音输入可行性**　实板可见 RK809 录音通道和 `/dev/snd/pcmC0D0c`，内核支持 USB 音频。尚未验证板载麦克风、接线、增益和噪声。建议先在管理页通过 [getUserMedia](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia) 在可信 HTTPS 环境申请电脑或手机的麦克风授权。按住说话，将录音交给独立语音识别服务，先显示转写结果，由用户编辑和确认后才提交任务。板端可接 USB 麦克风，离线识别需另测实时率、内存和温升。模型声明音频输入能力不能保证提供转写接口。[Skydive 官方说明](https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows) 面向电脑上的 ChatGPT 应用，本固件未集成该功能。
 

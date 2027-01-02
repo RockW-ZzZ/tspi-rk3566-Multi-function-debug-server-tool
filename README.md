@@ -64,7 +64,7 @@ Used tspi RK3566, paired with the Lc 3.1-inch MIPI screen and the Lc 4G-HUB expa
 | 屏幕 | 同步实板画面，点击、滚动、暂停、继续或唤醒屏保。旋转后点击位置同步调整 | 需要触屏服务运行。共享密码和授权二维码会被遮挡。点击虚拟键鼠不会向电脑发送输入 |
 | 串口助手 | 按芯片名选择串口，设置波特率，打开或关闭端口，收发文本或 HEX，查看收发计数，启停 TF 记录 | 与触屏共用串口。记录需要可写的 TF 卡 |
 | 物联网 | Modbus RTU 主站读写、完整 HEX 帧解析、模拟从机启停、预置及监视寄存器。支持 03、04、06、10、七种类型与可选字节序 | 登录后可用。与触屏共用串口和模拟寄存器，写入需确认。解析无需接线 |
-| AI | 配置 OpenCode 的服务地址、密钥、模型、上下文、输出上限、输入输出类型和思考强度。拉取模型，切回官方账户，新建、继续或停止任务，查看会话和 Token | 使用 `nas` 登录。Web 任务只读 `~/AI`，官方登录与第三方配置分开保存。密钥保存在板上，勿放入截图及仓库 |
+| AI | 配置 OpenCode 的服务地址、密钥、模型、上下文、输出上限、输入输出类型和思考强度。拉取模型，切回官方账户，新建、继续或停止任务，查看会话和 Token。网页终端支持 OpenCode 和 Codex 完整 TUI | 使用 `nas` 登录。Web 任务只读 `~/AI`，官方登录与第三方配置分开保存。密钥保存在板上，勿放入截图及仓库 |
 | 数据文件 | 查看分区、卡号、挂载状态及共享路径，一键挂载、格式化为 exFAT、预览目录和校验固件 | 格式化需输入卡号末四位，会清空分区。目录预览只读，复制和删除请到「屏幕 → 文件管理」，更新、备份和恢复请到「系统设置 → 固件更新」 |
 | Docker | 管理容器、镜像、网络和卷，查看日志和详情，启停、重启或删除资源，使用模板或直接发送 Engine API 请求 | 需要管理员权限，操作可影响整台主机。详见 [Docker 管理员接口](#docker-管理员接口) |
 
@@ -167,6 +167,9 @@ flowchart TB
     work --> agent["tspi-agent · 会话与配置"]
     web --> agent --> oc["OpenCode CLI / SQLite"]
     tty --> oc
+    web --> shellai["Cockpit 网页终端"]
+    shellai --> oc
+    shellai --> codex["Codex CLI"]
     udev["USB 存储热插拔"] --> usb["tspi-usb@ · 每个分区独立挂载"]
     usb --> fs
     work -->|容器操作| ctl["tspi-control · 按需启动"]
@@ -194,7 +197,7 @@ flowchart TB
 | 物联网 | `tspi-modbus.socket` 按需启动 Modbus RTU 进程，独占所选串口，主站和模拟从机互斥 | `src/modbus.inc`、`web/modbus.js`、`linux/modbus.py` |
 | 浏览器 | `tspi-browser.socket` 按需启动独立 WebKitGTK 和 Xvfb 服务，使用锁定账号 `tspi-browser`，下载保存至 eMMC | `src/browser.inc`、`linux/browser.py` |
 | 文件与终端 | `tspi-work.socket` 按需启动普通用户服务，用 Linux 权限控制文件读写。终端运行交互式 Bash | `linux/workbench.py`、`workfiles.py`、`usbdrive.py`、`viewer.py` |
-| AI 助手 | `tspi-agent.socket` 以 `nas` 身份管理任务和统计，终端与 Web 共用 OpenCode 1.19.6 | `src/ai.inc`、`linux/agent.py`、`web/agent.js` |
+| AI 助手 | `tspi-agent.socket` 以 `nas` 身份管理任务和统计，触屏和 Web 共用 OpenCode 2.7.0，网页终端另含 Codex CLI 0.180.0 | `src/ai.inc`、`linux/agent.py`、`web/agent.js` |
 | 系统操作 | `tspi-control.socket` 按请求启动特权服务。校验参数后处理挂载、校时、容器、固件等操作 | `linux/control.py`、`disk.py`、`backup.py`、`upgrade.py` |
 | Web 工作台 | Cockpit 负责登录、管理员认证和网页终端。自定义工作台提供九个页签 | `web/index.html`、`app.js`、`network.js`、`screen.js`、`modbus.js`、`agent.js`、`engine.js` |
 | 容器 | Docker Engine、containerd、runc，开机启动。触屏控制现有容器，网页提供管理员 API | `desktop-deps.sh`、`linux/engine.py` |
@@ -245,7 +248,7 @@ sudo /usr/local/libexec/tspi/share.py reset  # 重新生成 Samba 密码
 2. **登录**　首次访问时核对设备与 HTTPS 证书。使用上表的 `nas` 和实际系统密码登录。若进入 Cockpit 概览，在侧栏选择「调试工作台 / Workbench」。
 3. **取得管理权限**　执行 Docker 管理等操作前，点 Cockpit 顶栏的「被限制的访问」，按提示认证。看到「管理员权限」后回到「Docker」，点「连接管理接口」。完成后可在顶栏退出管理权限并注销。
 
-**使用 AI**　用 `nas` 登录，在工作台「AI」配置模型。屏幕终端输入 `opencode`，见到 `You>` 后输入问题，`/exit` 返回 Bash。小屏和网页采用只读对话。需要完整交互时在 SSH 使用 `opencode`，或显式运行 `opencode --tui`。详见[模型与登录说明](docs/USAGE.md#ai)。
+**使用 AI**　用 `nas` 登录，点「AI → 网页终端」，输入 `opencode` 或 `codex`，即可使用对应的完整交互界面。板载小屏输入 `opencode` 默认进入文本模式，`/exit` 返回 Bash。小屏文本模式和网页任务框仅提供只读工具。模型配置与 Token 统计面向 OpenCode，Codex 使用独立配置。详见[配置和使用说明](docs/USAGE.md#ai)。
 
 各页签的操作和权限见 [Web 管理功能](#web-管理功能)。
 
@@ -333,7 +336,7 @@ tspi-rk3566-Multi-function-debug-server-tool/
 │   │   ├── hid-module.sh           用配套内核构建 USB HID 功能模块
 │   │   ├── tailscale-deps.sh       ARM64 组网组件与出厂服务状态
 │   │   ├── desktop-deps.sh         Docker 与终端依赖安装
-│   │   ├── agent-deps.sh           固定版本的 OpenCode ARM64 安装与校验
+│   │   ├── agent-deps.sh           安装并校验 OpenCode V2 与 Codex ARM64
 │   │   └── *.sh、terminal.config   板级配置、编译、安装和打包
 │   └── *.sh、nas.config            基础工作区、安装与恢复配置
 ├── hardware/R6/

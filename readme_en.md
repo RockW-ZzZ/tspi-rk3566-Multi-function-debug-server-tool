@@ -58,7 +58,7 @@ After [signing in](#web-management-and-first-use), check available memory, eMMC 
 | Screen | Mirror the device, click, scroll, pause, resume and wake the screensaver. Clicks follow display rotation. | Requires the display service. Actions affect the board. The Samba password and login QR code are masked. Mirrored taps cannot send USB keystrokes or mouse input. |
 | Serial | Choose a USB port by chip and baud rate, open or close it, send text or HEX, monitor incoming data and byte counts, and toggle logging. | The display and browser share a port. Logging requires a writable TF card. |
 | IoT | Run a Modbus RTU master, decode a HEX frame or simulate a slave. Read and write using 03, 04, 06 or 10. Set and monitor registers, select a type and change byte order. | Uses the same device and register banks as the panel. Confirm writes. Frame parsing works offline. |
-| AI | Set a provider URL and key, fetch or enter a model, set context and output limits, modalities and reasoning effort. Switch back to official accounts. Start, continue or stop a task and inspect token counts. | Sign in as `nas`. Web tasks have read-only tools scoped to `~/AI`. Custom credentials stay on the board, separate from official logins. |
+| AI | Set a provider URL and key, fetch or enter a model, set context and output limits, modalities and reasoning effort. Switch back to official accounts. Start, continue or stop a task and inspect token counts. Web shell supports full OpenCode and Codex TUIs. | Sign in as `nas`. Web tasks have read-only tools scoped to `~/AI`. Custom credentials stay on the board, separate from official logins. |
 | Data files | Inspect TF partitions, card identity, mount status and share paths. Mount, format as exFAT, preview folders and verify firmware. | Formatting requires the final four card ID digits and erases the partition. The preview is read-only. Use Screen → Files to copy or delete, and Settings → Firmware for installation, backup or restore. |
 | Docker | Inspect containers, images, networks, volumes and logs. Start, stop, restart and delete resources. Use templates or send requests to the Engine API. | Requires administrative access and gives control of the host. See [Web management](#web-management-and-first-use). |
 
@@ -139,6 +139,9 @@ flowchart TB
     work --> agent["tspi-agent · sessions and settings"]
     web --> agent --> oc["OpenCode CLI / SQLite"]
     console --> oc
+    web --> shellai["Cockpit Web shell"]
+    shellai --> oc
+    shellai --> codex["Codex CLI"]
     udev["USB hotplug"] --> usb["tspi-usb@ per volume"]
     usb --> files
     ui --> network["tspi-network.socket"]
@@ -196,7 +199,7 @@ The dashboard shows live board data with English selected for this browser previ
 
 See [Web features](#web-features) for the nine tabs and their permissions.
 
-**Using AI** Sign in as `nas` and configure a model in **AI**. In the panel terminal run `opencode`, type at `You>` and use `/exit` to return to Bash. Web and panel chat use read-only tools. For the full interface use `opencode` over SSH or `opencode --tui`. Existing OpenAI, OpenCode Zen and Go credentials remain separate from custom settings. See the [login and configuration guide in Chinese](docs/USAGE.md#ai).
+**Using AI** Sign in as `nas` and open **AI → Web shell**. Run `opencode` or `codex` for the full interactive terminal interface. On the panel, `opencode` opens text chat by default. Use `/exit` to return to Bash. Panel chat and tasks submitted from the AI form use read-only tools. The provider settings and token counters apply to OpenCode. Codex has its own configuration. See the [configuration guide in Chinese](docs/USAGE.md#ai).
 
 **Docker administrators can control the entire host.** Use Cockpit administrative access only on trusted networks. The workbench uses the local Unix socket. It does not expose a Docker TCP listener.
 
@@ -231,7 +234,7 @@ firmware/
     units/                   systemd units
     web/                     Cockpit console and translation dictionary
     tests/ tools/ licenses/  Tests, asset generation and third-party notices
-    agent-deps.sh            Install and verify OpenCode 1.19.6 for ARM64
+    agent-deps.sh            Install and verify OpenCode 2.7.0 and Codex CLI 0.180.0 for ARM64
     *.sh terminal.config     Build scripts and kernel options
 hardware/R6/                 STEP, UV print files and assembly guide
 tools/                       Frame export, documentation checks and local recovery

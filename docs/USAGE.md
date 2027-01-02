@@ -135,18 +135,24 @@ timedatectl timesync-status
 | 屏幕「终端」 | 打开 Bash，输入 `opencode`，等待 `You>`。输入一行问题按 Enter。看到 `Working...` 表示正在处理。长回答按 Enter 翻页，输入 `q` 跳过余下内容。用 `/status` 看配置，`/new` 新建对话，`Ctrl+C` 取消，`/exit` 回到 shell |
 | 网页「AI」 | 填写任务，点「新会话」，有回复后可继续当前会话。点「停止」终止网页任务。切换服务前先停止或等任务结束。网页一次执行一个任务 |
 | 屏幕「AI」 | 查看当前服务、网页任务状态和最近 30 个会话，翻页看每个会话的输入、输出、思考、缓存读取 Token。缺失字段按零显示，不能用这些数值核算费用。底栏可跳至终端 |
-| SSH 或网页终端 | 输入 `opencode` 进入完整交互界面，可按提示批准命令与编辑。任一终端可用 `opencode --chat` 强制文本对话或 `opencode --tui` 强制原生界面。小屏原生启动可能暂时空白 |
+| SSH 或网页终端 | 在「AI」点「网页终端」，或从 Cockpit 左栏进入「终端」。输入 `opencode` 或 `codex` 打开完整原生 TUI。`opencode --chat` 强制文本对话，`opencode --tui` 强制原生模式 |
 
 小屏文本对话和网页任务的工具限于读取 `/home/nas/AI` 内的文件。切换配置后建议新建对话。官方登录、第三方配置和历史会话都属于当前 Linux 用户。
 
-**恢复官方登录**
+**网页终端的两种 CLI**
+
+- `opencode` 使用 OpenCode 2.7.0，沿用「AI」页保存的当前服务和模型。启动后按 `Ctrl+P` 查看命令面板。升级前的历史会话和 Token 保留。修改配置后重新启动原生界面。
+- `codex` 使用 Codex CLI 0.180.0。首次使用可按提示登录，或在当前用户的 `~/.codex/config.toml` 中单独配置支持 Responses API 的服务。参阅[官方配置说明](https://developers.openai.com/codex/config-reference/)。固件不预设第三方地址和密钥。若使用同一密钥文件，删除或重新保存 OpenCode 的第三方配置会更换该文件，须同步更新 Codex 引用。OpenCode 的统计页不记录 Codex 会话。
+- 完整 TUI 可请求执行命令和修改文件。先进入目标工作目录，例如 `cd ~/AI`，再启动工具并核对授权提示。「AI」页的任务输入框仍只启动 OpenCode 只读任务。浏览器窗口过窄时可收起 Cockpit 左栏或减小终端字号。
+
+**恢复 OpenCode 官方登录**
 
 在「网页终端」或 SSH 用 `nas` 执行相应命令并按提示授权。之后在「AI」点「恢复 ChatGPT」「恢复 Zen」或「恢复 Go」。首次使用或登录失效仍要完成授权。
 
 ```sh
-opencode auth login -p openai
-opencode auth login -p opencode
-opencode auth login -p opencode-go
+opencode auth login openai
+opencode auth login opencode
+opencode auth login opencode-go
 ```
 
 切换服务保留 OpenCode 里的原有登录，独立安装的 Codex CLI 登录文件不参与切换。「删除第三方配置」清除保存的第三方配置和密钥，历史会话仍保留。密钥在设备上按用户权限保存为明文。带用户数据的备份未加密，可能包含凭据与会话，请妥善保管。
