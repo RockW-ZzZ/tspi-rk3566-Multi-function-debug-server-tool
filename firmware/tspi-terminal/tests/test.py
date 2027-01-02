@@ -64,6 +64,37 @@ class Checks(unittest.TestCase):
             self.assertEqual(modbus.reply(r,bank.serve(r,7),kind,order),[value,value])
     with self.assertRaisesRegex(ValueError,'alignment'):modbus.request(1,3,0,1,'double',0,'')
     with self.assertRaisesRegex(ValueError,'mismatch'):modbus.request(1,16,0,2,'uint16',0,'8')
+ def test_panel_opencode(self):
+    import agent,io
+    with patch.object(agent.sys.stdin,'isatty',return_value=True),patch.object(agent.sys.stdout,'isatty',return_value=True):
+        for group,expected in [('tspi-work.service',True),('sshd.service',False),('tspi-work.service-other',False)]:
+            with patch.object(pathlib.Path,'read_text',return_value='0::/system.slice/'+group+'\n'):
+                self.assertEqual(agent.panel_terminal(),expected)
+    def answer(self,job,data,terminal=False):
+        calls.append((job['session'],terminal))
+        self.last=dict(id='ses_example',state='done',answer='demo\x1b[2J\nreply')
+    calls=[]
+    with patch('sys.argv',['opencode']),patch.object(agent,'panel_terminal',return_value=True),\
+         patch('sys.stdout',new_callable=io.StringIO) as buf,patch.object(agent.signal,'signal'),\
+         patch.object(agent,'load',return_value={'mode':'custom','profiles':{'custom':{'model':'tiny'}}}),\
+         patch('builtins.input',side_effect=['/status','one','two','/new','three','/exit']),\
+         patch.object(agent.Runner,'start',answer):
+        agent.main()
+        self.assertIn('OpenCode',buf.getvalue())
+        self.assertIn('reply',buf.getvalue())
+        self.assertNotIn('\x1b',buf.getvalue())
+        self.assertEqual(calls,[('',True),('ses_example',True),('',True)])
+    with patch('sys.argv',['opencode','--tui']),patch.object(agent,'load',return_value={'mode':'opencode','profiles':{}}),\
+         patch.object(agent.os,'execve') as native:
+        agent.main()
+        self.assertEqual(native.call_args.args[1],['opencode'])
+ def test_panel_paging(self):
+    import agent,io
+    with patch('sys.stdout',new_callable=io.StringIO) as out,patch('shutil.get_terminal_size',return_value=(20,5)),\
+         patch('builtins.input',return_value='q') as more:
+        agent.show_answer('中'*40+'\nend')
+        self.assertEqual(out.getvalue().splitlines(),['中'*9]*3)
+        more.assert_called_once()
  def test_agent(self):
     import agent
     with tempfile.TemporaryDirectory() as tmp:

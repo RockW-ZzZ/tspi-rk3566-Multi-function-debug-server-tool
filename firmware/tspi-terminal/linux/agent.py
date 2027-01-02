@@ -200,7 +200,7 @@ class Runner:
         self.proc=None
         self.last={'state':'idle','answer':'','id':''}
         self.stop=False
-    def start(self,job,data):
+    def start(self,job,data,terminal=False):
         with self.lock:
             if self.proc:raise Invalid('busy')
             prompt=job.get('prompt')
@@ -208,7 +208,7 @@ class Runner:
             mode=data['mode']
             p=data['profiles'].get(mode,{})
             if mode!='custom' and not official().get(mode):raise Invalid('login')
-            args=[BIN,'run','--format','json','--title','TSPI Web']
+            args=[BIN,'run','--format','json','--title','TSPI Terminal' if terminal else 'TSPI Web']
             sid=job.get('session','')
             if sid:
                 if sid!=self.last['id'] or self.last.get('mode')!=mode:raise Invalid('session')
@@ -318,14 +318,91 @@ def panel():
         rows.append(' '.join(str(r[k]) for k in ('id','time','input','output','reasoning','cache','state')))
     return '\n'.join(rows)
 
+def panel_terminal():
+    # Only the LCD shell runs in this service. Do not change SSH or Cockpit.
+    if not sys.stdin.isatty() or not sys.stdout.isatty():return False
+    try:return any('tspi-work.service' in line.split('/') for line in Path('/proc/self/cgroup').read_text().splitlines())
+    except OSError:return False
+
+def show_answer(answer):
+    import unicodedata,shutil
+    used=0
+    for line in answer.expandtabs(4).splitlines():
+        row=''
+        cells=0
+        cols,rows=shutil.get_terminal_size()
+        for ch in line+'\n':
+            if ch!='\n' and not ch.isprintable():continue
+            width=2 if unicodedata.east_asian_width(ch) in ('W','F') else 1
+            if ch=='\n' or cells+width>=cols:
+                if used>=max(1,rows-2):
+                    if input('Enter / q > ').strip().lower()=='q':return
+                    used=0
+                    cols,rows=shutil.get_terminal_size()
+                print(row)
+                used+=1
+                row=''
+                cells=0
+            row+=ch
+            cells+=width
+
+def chat():
+    print('OpenCode | /help /exit',flush=True)
+    runner=Runner()
+    sid=''
+    profile=None
+    def hangup(*_):
+        runner.cancel()
+        raise SystemExit()
+    signal.signal(signal.SIGHUP,hangup)
+    def info(data):
+        current=data['mode']
+        print(current,'|',data['profiles'].get(current,{}).get('model') or 'default')
+        if current!='custom' and not official().get(current):
+            print('Set Web > AI or exit & run')
+            print('opencode auth login -p '+current)
+    info(load())
+    while True:
+        try:
+            prompt=input('You> ').strip()
+            if prompt in ('/exit','/quit'):return
+            if not prompt:continue
+            data=load()
+            if profile!=data:
+                profile=data
+                sid=''
+            if prompt=='/new':
+                sid=''
+                print('New chat')
+            elif prompt=='/status':info(data)
+            elif prompt.startswith('/'):
+                print('Read-only | ~/AI\n/new /status /exit\nCtrl+C: cancel')
+            else:
+                runner.start({'prompt':prompt,'session':sid},data,terminal=True)
+                print('Working... Ctrl+C stops',flush=True)
+                while runner.proc is not None:time.sleep(.1)
+                sid=runner.last['id']
+                if runner.last['answer']:show_answer(runner.last['answer'])
+                if runner.last['state']!='done':print('Failed. Check Web > AI and network.')
+        except Invalid as e:
+            if str(e)=='login':info(data)
+            else:print('Error:',e)
+        except KeyboardInterrupt:
+            runner.cancel()
+            print('\nCancelled')
+        except EOFError:return
+        except OSError:print('Check workspace and OpenCode.')
+
 def main():
     os.umask(0o077)
     if sys.argv[1:]==['--tspi-serve']:serve()
     elif sys.argv[1:]==['--tspi-api']:
         try:print(json.dumps(call(sys.stdin.buffer.read(65536))))
         except Exception:print('{"error":"offline"}')
+    elif sys.argv[1:]==['--chat'] or (len(sys.argv)==1 and panel_terminal()):chat()
     else:
         data=load()
+        if sys.argv[1:]==['--tui']:sys.argv.pop()
         if sys.argv[1:2]==['auth']:
             env=os.environ.copy()
             env['OPENCODE_DISABLE_AUTOUPDATE']='1'
