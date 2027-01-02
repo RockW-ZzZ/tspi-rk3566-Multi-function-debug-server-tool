@@ -20,7 +20,7 @@ cmake --build "$X/build/host" -j4
 ctest --test-dir "$X/build/host" --output-on-failure
 ```
 
-构建时通过 `tools/compile_language.py` 把 `web/en.json` 编译为 `english.inc`，网页读取同一份词表。主机上的六个 CTest 用例覆盖页面布局、双语文案、HEX 键盘、旋转与屏保、语言选择与屏幕镜像、资源采样。旋转测试通过本地事件文件模拟触摸，捕获虚拟键鼠报告核对位移、滚轮、拖动、组合键及按键释放。屏幕镜像测试要求远程点击不生成输入。测试无需连接真实电脑。用 `tspi_ui --render` 在当前目录输出两种语言、三种配色、四个方向的 35 页 RGB888 帧，共 840 张，建议先切换到空临时目录，预留至少 1 GiB。英文文件带 `-en`，米白与粉色分别追加 `-ivory`、`-pink`，例如 `screen-00-90-en-pink.rgb`。在有 Pillow 的 Python 3.9 及以上环境运行 `python3 tools/export_panels.py /path/to/frames`，同时更新 12 张首页菜单 PNG。另在实板切换中文和英文后，分别截取 Cockpit 工作台的「设备管理」主内容，存为 `docs/images/web-home-zh.png` 和 `docs/images/web-home-en.png`。预览目录只保留这 14 张图。文件名无角度后缀时为 0°，90° 和 270° 按 800 × 480 读取，其余按 480 × 800 读取。截图为转正后的逻辑画面，实际帧缓冲始终为 480 × 800。不要提交包含现场凭据、网络标识和日志的截图。
+构建时通过 `tools/compile_language.py` 把 `web/en.json` 编译为 `english.inc`，网页读取同一份词表。主机上的六个 CTest 用例覆盖页面布局、双语文案、HEX 键盘、旋转与屏保、语言选择与屏幕镜像、资源采样。旋转测试通过本地事件文件模拟触摸，捕获虚拟键鼠报告核对位移、滚轮、拖动、组合键及按键释放。屏幕镜像测试要求远程点击不生成输入。测试无需连接真实电脑。用 `tspi_ui --render` 在当前目录输出两种语言、三种配色、四个方向的 41 页 RGB888 帧，共 984 张，建议先切换到空临时目录，预留至少 1.2 GiB。英文文件带 `-en`，米白与粉色分别追加 `-ivory`、`-pink`，例如 `screen-00-90-en-pink.rgb`。在有 Pillow 的 Python 3.9 及以上环境运行 `python3 tools/export_panels.py /path/to/frames`，同时更新 12 张首页菜单 PNG。另在实板切换中文和英文后，分别截取 Cockpit 工作台的「设备管理」主内容，存为 `docs/images/web-home-zh.png` 和 `docs/images/web-home-en.png`。预览目录只保留这 14 张图。文件名无角度后缀时为 0°，90° 和 270° 按 800 × 480 读取，其余按 480 × 800 读取。截图为转正后的逻辑画面，实际帧缓冲始终为 480 × 800。不要提交包含现场凭据、网络标识和日志的截图。
 
 只更新已安装 R1.2 的触屏程序时，可参考[面板维护](MAINTENANCE.md)，无需重装系统。原归档镜像及其签名清单保持不变。
 
@@ -48,7 +48,9 @@ ctest --test-dir "$X/build/host" --output-on-failure
 
 ## 完整镜像
 
-安装阶段运行 `desktop-deps.sh`，使用根文件系统的 Ubuntu ARM64 软件包索引下载 Docker 和 python3-pyte 依赖，按 SHA-256 检查后在隔离环境中安装。编译主机需包含 curl、可用的 ARM64 chroot 和 sudo。当前内核未开启 NF_TABLES，镜像使用 iptables-legacy 和 ip6tables-legacy。不要向工作区复制实机 Docker 数据或用户凭据。
+安装阶段运行 `desktop-deps.sh`，使用根文件系统的 Ubuntu ARM64 软件包索引下载 Docker、python3-pyte、ethtool 和 mobile-broadband-provider-info，按 SHA-256 检查后在隔离环境中安装。编译主机需包含 curl、可用的 ARM64 chroot 和 sudo。当前内核未开启 NF_TABLES，镜像使用 iptables-legacy 和 ip6tables-legacy。不要向工作区复制实机 Docker 数据或用户凭据。
+
+同一脚本调用 `tools/browser_debs.py` 解析 WebKitGTK 4.0、GTK 3、Xvfb、Xauth、python3-gi-cairo、libXtst 与中文字体依赖。下载缓存留在编译工作区 `browser-debs/`，根据目标 APT 索引的大小和 SHA-256 校验，再用 `--no-download` 安装。确认 `/home/nas/Downloads/Browser`、`tspi-browser.socket`、`tspi-modbus.socket` 和 `tspi-ethernet.service` 已就绪，Modbus RTU 沿用 python3-serial。固件内须有运营商数据库 `/usr/share/mobile-broadband-provider-info/serviceproviders.xml`。
 
 终端字形已包含在源码中。重新生成时在 `$X` 执行 `python3 tools/terminal_fonts.py /usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf /path/to/lv_font_conv.js`。DejaVu Sans Mono 使用 Debian 2.37 版，工具核对字体摘要。新增字库后重新运行 CMake 配置。UI 中文字形另由 `tools/fonts.py` 管理。
 

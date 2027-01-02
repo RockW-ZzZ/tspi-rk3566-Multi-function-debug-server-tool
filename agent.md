@@ -26,7 +26,7 @@
 
 | 维护对象 | 内容与同步触发条件 |
 | --- | --- |
-| [README.md](README.md) 与 [readme_en.md](readme_en.md) | 中英文功能清单分为触屏十个菜单和 Web 七个页签，按实际显示顺序列出。Web 页签名取自 `web/index.html` 和 `web/en.json`，标明管理员权限和需要转到屏幕操作的功能。两种语言的入口、操作、状态、账号、Web 页签、系统软件、目录树和许可证一致。UI 图片各用对应语言，外壳共用同一套图。两份说明互链。 |
+| [README.md](README.md) 与 [readme_en.md](readme_en.md) | 中英文功能清单分为触屏十一个菜单和 Web 七个页签，按实际显示顺序列出。Web 页签名取自 `web/index.html` 和 `web/en.json`，标明管理员权限和需要转到屏幕操作的功能。两种语言的入口、操作、状态、账号、Web 页签、系统软件、目录树和许可证一致。UI 图片各用对应语言，外壳共用同一套图。两份说明互链。 |
 | [功能说明](docs/FEATURES.md) 与 [使用说明](docs/USAGE.md) | 路径、按钮、默认行为、输入格式、失败提示、前提和数据风险。按屏幕和 Web 实际操作复核。 |
 | [构建](docs/BUILD.md) 与 [维护](docs/MAINTENANCE.md) | 依赖、脚本、内核选项、服务、权限、刷写、故障定位和恢复流程。修改部署方式或服务接口时同步。 |
 | [验证记录](docs/VALIDATION.md) | 记录当前源码提交、固件摘要、是否刷入、模拟与实板范围和未覆盖项。替换过期结论，保留影响当前升级的事实。 |
@@ -49,12 +49,14 @@
 | 屏幕和触控 | `linux/tspi-panel` 寻找帧缓冲和输入设备，`src/main.c` 驱动刷新，`src/rotation.c` 旋转像素与坐标 | `units/tspi-panel.service`、`tests/rotation.c`，同时验证 16 位和 32 位帧缓冲、行跨度、局部刷新 |
 | 资源屏保 | `src/resources.c` 采样，`src/view.c` 负责空闲计时、显示和唤醒 | `tests/resources.c` 和 `tests/rotation.c`，检查 GPU 节点缺失、网卡热插拔、计数器重置、TF 缺卡 |
 | 串口、HEX 和日志 | `linux/hub.py` 管理端口、芯片名、收发与日志，`src/view.c` 处理键盘 | `web/app.js`、`tests/keypad.c`、`tests/test.py`，保持设备路径和显示名称分离，避免占用蜂窝模块串口 |
+| 物联网 | `src/modbus.inc`、`linux/modbus.py`、`tspi-modbus.socket` | 主从串口互斥。改动后检查 CRC、异常帧、广播无响应、四种功能码、字节序、地址边界和伪终端回环。外接设备写入应单独确认 |
+| 浏览器 | `src/browser.inc`、`linux/browser.py`、`tools/browser_debs.py`、`tspi-browser.socket` | 用独立服务账户运行 WebKitGTK。核对主页、网址输入、历史去重与 100 条上限、下载权限和重名保护。禁止提交访问记录及下载文件 |
 | 双语与滚动 | `web/en.json`、`tools/compile_language.py`、`src/language.c`、`src/view.c` 的 `span()` | `tests/language.py` 校验中英文覆盖，`tests/display.c` 检查倒计时、滚动及输入 |
 | 终端与文件 | `src/console.inc`、`src/work.inc`、`linux/workbench.py`、`linux/workfiles.py` | 修改后检查 USB 键位、四档字号与 PTY 行列、退出清屏、旧文件标识、跨盘复制和权限弹窗 |
 | Docker | `desktop-deps.sh`、`linux/engine.py`、`web/engine.js` | 网页管理员直接使用本机 API，触屏仅使用固定操作。保持认证检查，使用专用测试容器，完成后清理 |
 | 网页屏幕 | `src/mirror.c`、`linux/tspi-ctl screen`、`web/screen.js` | 验证缩放、旋转、过期点击、暂停、断连、屏保唤醒和密码遮挡。仅经 Cockpit 登录会话和本地套接字访问 |
 | 网页与后台 | `web/`、`linux/tspi-ctl`、`linux/hub.py`、`units/tspi-core.service` | 网页通过 Cockpit 已认证会话调用 CLI。面板退出后后台仍须可用 |
-| OTG、联网和校时 | `linux/otg.py`、`usbnet.py`、`05-tspi-otg.*`、`tspi-cell`、`80-tspi-time.conf` | RNDIS/NCM、DHCP、SSH、联网时间同步及断网恢复。EC20 默认不拨号 |
+| OTG、联网和校时 | `linux/otg.py`、`usbnet.py`、`05-tspi-otg.*`、`tspi-cell`、`80-tspi-time.conf` | RNDIS/NCM、DHCP、SSH、联网时间同步及断网恢复。EC20 默认不拨号。维护 APN 数据库和接口统计。`linux/tspi-ethernet` 只调整板载百兆口的协商范围 |
 | 虚拟键鼠 | `src/hid.inc`、`hid-module.sh`、`linux/otg.py`、`units/tspi-panel.service` | 保留网卡接口顺序，键鼠只接收本机触屏输入。测试四向手势、修饰键、退出释放、镜像隔离和网卡回退 |
 | USB 存储 | `linux/90-tspi-usb.rules`、`units/tspi-usb@.service`、`linux/usbdrive.py`、`linux/workfiles.py`、`src/work.inc` | 仅匹配 USB 块设备。保留挂载身份复核、旧句柄失效、只读提示和卸载确认。USB 分区与 eMMC、TF 卡和网络共享文件夹同栏，按卷标、设备型号、分区名依次取名，容量独立一行。检查长卷标滚动、竖屏横滑、横屏竖滑及 Web 滚轮。同步 `install.sh`、`pack.sh` 和测试 |
 | TF 卡、共享与更新 | `linux/disk.py`、`share.py`、`control.py`、`backup.py`、`upgrade.py`、`recovery-*` | `units/`、`install.sh`、`recovery-overlay.sh`、`pack.sh`。后端、菜单、签名校验及 recovery 读取位置应一致 |
@@ -69,14 +71,14 @@
 
 - **界面**　物理屏幕为 480 × 800。0° 和 180° 用竖屏，90° 和 270° 用 800 × 480 横屏。触摸目标至少 72 × 72 像素，不能重叠或越界。切换后预览 15 秒，确认才写入 `/var/lib/tspi-panel/rotation`。取消、超时或写入失败应恢复原方向。
 - **语言**　开机 10 秒未选进入中文，设置页手动切换不超时。语言写入 `/run/tspi-panel/language`，确认的方向单独保存在持久目录。新增文案同步英文词表和字库，数字、原始数据与命令保留原文。为相邻控件分配明确的文字宽度，长文本滚动不应被周期刷新反复重置。
-- **屏保**　首页依次排列系统资源、虚拟键鼠和系统设置。仅首页无操作 60 秒自动进入，资源页约每秒更新一次。首次触摸任意位置只返回上一页，吞掉本次按压直到松手。CPU 和网速基于相邻采样差值。SoC 与 GPU 温度按 thermal zone 类型识别，以摄氏度显示一位小数，检查编号变化、读取失败和无效值。GPU 读数缺失时显示 `--`，真实的 0% 仍要显示。
+- **屏保**　首页最后四项依次为浏览器、虚拟键鼠、系统设置和系统资源。仅首页无操作 60 秒自动进入，资源页约每秒更新一次。首次触摸任意位置只返回上一页，吞掉本次按压直到松手。CPU 和网速基于相邻采样差值。SoC 与 GPU 温度按 thermal zone 类型识别，以摄氏度显示一位小数，检查编号变化、读取失败和无效值。GPU 读数缺失时显示 `--`，真实的 0% 仍要显示。
 - **时间**　触屏与网页均使用板端时间并显示到秒。保留自动 NTP、手动 `timesync` 以及独立的 `timezone`。校时成功必须有新同步记录，测试无网络、重复点击和时区切换。不要让客户端直接写系统时钟。
 - **通信**　面板和 CLI 连接 `/run/tspi/core.sock`。普通请求用单行 JSON 数组，`panel` 响应按行定位，当前为 76 个字段。修改字段时同步更新 `linux/hub.py` 的 `panel()`、`src/view.c` 的索引与 `FIELDS`、`tests/test.py` 的 `test_panel`。涉及公共状态时核对网页。特权操作走 `control.py` 的固定指令，保持参数校验。
 - **串口**　屏幕默认 HEX，接受 0–9 和 A–F，每次 1–16 字节。空输入、奇数位、关闭或更换端口后禁止错误发送。内核消息和外接 USB-UART 采集的 DEBUG 输出要明确区分。
 - **存储**　TF 挂载点为 `/data`。保留设备类型、卡身份、绑定、令牌和确认检查。Samba 首次生成 8 位随机数字口令，旧设备迁移一次，重启保持不变。验证新旧口令、前导零和失败重试。网络、文件管理和系统设置下的 TF 卡管理统一使用「网络共享文件夹」。密码页 45 秒后返回原入口，文件管理保留目录和页码。不要把口令传给网页、普通状态接口、日志或截图。更新文件为同一轮构建的 `/data/img-update/update.img` 与 `update.json`。备份仅手动执行，包含用户数据必须明确选择。备份无加密，禁止把它们或板内校验记录提交到 Git。
 
-- **虚拟键鼠**　触控板和屏幕键盘在「系统设置」前，共用 OTG 的 UDC，网卡优先。匹配内核构建 `usb_f_hid.ko`，禁止写死 hidg 序号。实机验证避免在用户桌面自动输入，用隔离环境验证非空报告。记录 Windows 枚举、Ubuntu 软件测试和物理直连各自的范围。
-- **菜单**　保留首页卡片和设置行尺寸。新增项超出高度后放入可纵向滚动的菜单，固定页头和底栏。同步测试手指滚动、网页滚轮、过期画面拒绝、刷新后保持位置及横竖屏。
+- **虚拟键鼠**　触控板和屏幕键盘在「系统设置」前，共用 OTG 的 UDC，网卡优先。匹配内核构建 `usb_f_hid.ko`，禁止写死 hidg 序号。实机验证避免在用户桌面自动输入，用隔离环境验证非空报告。核对本机输入预览、隐藏和清空、组合键锁定，以及镜像遮挡。记录 Windows 枚举、Ubuntu 软件测试和物理直连各自的范围。
+- **菜单**　竖屏每行三列，首页所有卡片和「系统设置」一致（144 × 135），横屏保持 252 × 90。新增项超出高度后放入可纵向滚动的菜单，固定页头和底栏。同步测试手指滚动、网页滚轮、过期画面拒绝、刷新后保持位置及横竖屏。
 - **外接烧录**　入口在首页第三格。检查 `linux/isp.py`、`isp-deps.sh`、面板与后台。CH584M 和 CH585 分开选择、分开核对芯片 ID。设备型号和待写文件须与实际目标一致。泰山派自身的固件更新在「系统设置」下方。
 - **外壳**　[装配手册](hardware/R6/TSPI_R6_Assembly_Manual.pdf)采用当前清单。风扇规格 30 × 30 × 7 mm，排针 5V 和 GND，M3 × 20 mm 平头螺丝固定。不要沿用旧图册的风扇螺丝长度。
 
@@ -99,9 +101,9 @@ cmake --build "$X/build/host" -j4
 ctest --test-dir "$X/build/host" --output-on-failure
 ```
 
-- 当前基线为 42 个 Python 测试和 6 个 CTest 用例。新增功能同时增加正常、异常和返回路径的测试。依赖缺失或跳过的测试要单列。
+- 当前基线为 47 个 Python 测试和 6 个 CTest 用例。新增功能同时增加正常、异常和返回路径的测试。依赖缺失或跳过的测试要单列。
 - 改动文字时检查 `tools/fonts.py` 的字符收集范围。使用 Noto Sans SC 可变字体、fontTools 和 lv_font_conv 重新生成 `src/font_*.c`。图标由 `tools/icons.cjs` 生成，在 `firmware/tspi-terminal` 运行。不要直接手改生成的字模或像素数组。
-- 改 UI 后在空临时目录渲染。当前 35 页 × 4 方向 × 2 种语言 × 3 种配色共 840 个 RGB888 文件，约 923 MiB，英文文件名追加 `-en`，米白和粉色再追加 `-ivory` 或 `-pink`。无角度后缀为 0°，另外三个方向有角度后缀。至少查看受影响页面的横竖屏、长文本、断网、无卡及禁用状态。触摸区域测试不能发现所有文字截断。
+- 改 UI 后在空临时目录渲染。当前 41 页 × 4 方向 × 2 种语言 × 3 种配色共 984 个 RGB888 文件，约 1081 MiB，英文文件名追加 `-en`，米白和粉色再追加 `-ivory` 或 `-pink`。无角度后缀为 0°，另外三个方向有角度后缀。至少查看受影响页面的横竖屏、长文本、断网、无卡及禁用状态。触摸区域测试不能发现所有文字截断。
 
 ```bash
 mkdir -p "$P/temp"
@@ -120,7 +122,7 @@ find "$frames" -maxdepth 1 -name 'screen-*.rgb' | wc -l
 
 ## 尚待实板复核
 
-当前优先核对整包冷启动、四向手指触控、三类外接芯片实刷和备份回退。按任务需要复核有线网口初始化超时、真实 USB 串口芯片识别及收发、EC20 拨号和网页管理。对 TF 格式化和 recovery 写入，模拟结果与真实介质验证分开记录。详见[验证记录](docs/VALIDATION.md)。
+当前优先核对整包冷启动、四向手指触控、三类外接芯片实刷和备份回退。复核百兆持续传输时 RX CRC 增量、真实 USB 串口与 RS-485 仪表收发，以及 EC20 流量计数。实测蜂窝数据须遵守用户给定的流量预算，结束后核对接口增量及断开状态。对 TF 格式化和 recovery 写入，模拟结果与真实介质验证分开记录。详见[验证记录](docs/VALIDATION.md)。
 
 ## 提交前核对
 

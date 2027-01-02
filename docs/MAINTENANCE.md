@@ -23,6 +23,14 @@
 
 修改界面字段时同步维护 `hub.panel`、`view.c` 和 `tests/test.py` 的字段数量与顺序。新增汉字后用 `tools/fonts.py`、Noto Sans SC 可变字体、fontTools 和 lv_font_conv 重新生成字形，再执行[构建与测试](BUILD.md)。修改芯片识别时核对真实 VID/PID、产品名及驱动，保留原设备路径和蜂窝串口排除规则。
 
+## 物联网与浏览器
+
+- **Modbus RTU**　`src/modbus.inc` 通过 `/run/tspi-modbus.sock` 调用 `linux/modbus.py`。服务以 `tspi` 和附加组 `dialout` 运行，仅允许串口列表中的设备。EC20 的 AT 端口会被过滤。无可用串口时仍能解析帧、预置和监视模拟寄存器。模拟从机在切换页面后继续工作，先在页面停止，再用串口助手或烧录程序。
+- **定位串口问题**　检查 `journalctl -b -u tspi-modbus.service`、端口占用、站号、波特率、校验位及停止位。超时先核对收发接线、RS-485 转换器方向和终端匹配。CRC 错误检查帧边界和串口配置，写单个或多个寄存器的回显必须匹配。返回 `exception 01/02/03` 分别检查功能码、地址和数量或数值。用例覆盖虚拟串口、超时和错误响应。现场先读已知寄存器，再经授权写入专用测试地址。
+- **字节序**　每个数值先以大端编码，按配置交换字内字节、逆序排列 16 位寄存器或同时执行两者，解析时做逆变换。模拟的保持寄存器和输入寄存器区各 65,536 个 16 位字。进程退出后清空。
+- **浏览器**　`src/browser.inc` 通过本地套接字向独立账户 `tspi-browser` 下的 WebKitGTK 请求画面。排查 `systemctl status tspi-browser.socket` 和 `journalctl -b -u tspi-browser.service`，确认 Xvfb、GTK、中文字体、系统时间及域名解析。无下载时退出页面或连续 120 秒未收到请求，进程会退出，按需再次启动。
+- **下载与隐私**　服务将 `/home/nas/Downloads/Browser` 绑定到专用工作目录的 `Downloads`，目录归 `tspi-browser:nas`，权限 2770。检查空间、权限和是否有 3 个在途下载。最终文件由 nas 组读取，不能覆盖同名文件。历史保存在 `/var/lib/tspi-browser/history.json`，通过界面清空。避免把历史和下载文件写入公共构建或测试日志。
+
 ## 终端、文件和容器服务
 
 - 板端 `tspi-work.socket` 通过 `/run/tspi-work.sock` 按需启动 `tspi-work.service`。服务以 `nas` 运行，核对对端身份，只接收本地面板用户 `tspi` 的请求。排查时看 `systemctl status tspi-work.socket`、`journalctl -b -u tspi-work`。重启此服务会中断终端和复制任务。
@@ -66,6 +74,13 @@ OTG 的 `otg0` 和 Tailscale 的 `tailscale0` 独立。排查断连先检查目�
 
 遇到无法连接时检查面板是否运行、当前登录账号是否属于 `tspi` 组，以及 `/run/tspi-panel/screen.sock` 的属主和权限。不要给网页进程直接访问帧缓冲、输入设备或共享密码文件的权限。
 
+## 板载网口与 EC20
+
+- 查看 `systemctl status tspi-ethernet.service` 和 `ethtool eth0`。脚本按设备路径匹配板载接口，使用 `autoneg on advertise 0x200f` 限制到 10/100 Mbps，保留双方协商。不要把该限制应用到 OTG、蜂窝或 USB 网卡。网线直连后分别确认载波、地址、双向 Ping，再运行上行和下行 iperf3。
+- 负载前后比较 `ip -s link show eth0`、`ethtool -S eth0` 和 `/sys/class/net/eth0/statistics/rx_crc_errors`。如果接收 CRC 增长，先换已知正常的网线和对端，复测供电、PHY 和时序。保留原厂延时，未定位前不要写入永久校准值。
+- EC20 先查 `mmcli -L`、模块注册、SIM 和 QMI 接口。若自动 APN 选择失败，核实 `mobile-broadband-provider-info` 已安装且 `serviceproviders.xml` 可读。核对 `ip route`，将探测绑定到实际蜂窝接口，限定传输大小、超时和总流量。结束后断开拨号，检查是否自动重连。
+- `linux/hub.py` 从接口统计读取 RX/TX 字节，相邻采样计算速率。比较触屏与 Web「网络」数值时以相同接口和采样时刻为准。接口重建或计数回退时重新取基线。
+
 ## 上网共享与异地访问的边界
 
 - 直连笔记本需要板端提供局域网网关。建议将「上网共享」作为网络页独立选项，默认关闭。开启时把已确认的有线接口切为私有地址和 DHCP 服务端，下发网关与 DNS。上行默认选 Wi-Fi，EC20 需用户明确选择。只转发选定的上下行接口并做 IPv4 源地址转换。关闭时恢复有线 DHCP 客户端配置和原路由。不要修改 OTG 的 DHCP、SSH 或默认网关行为。
@@ -89,6 +104,8 @@ sudo cat /run/tspi-hid/state
 - Windows 设备管理器应同时出现 HID 键盘、鼠标和 USB 网卡。Ubuntu 用 `lsusb -t` 查看接口绑定。在专用测试窗口手动验证撤销拖动、组合键松开和滚轮，确认网页点击不产生输入。面板退出时 `ExecStopPost` 发送全释放报告。
 - 排查兼容性时，先改用本机终端或 Wi-Fi 管理，重启 OTG 会中断 USB 上的 SSH、文件传输和键鼠。执行 `sudo touch /var/lib/tspi-otg/network-only` 后执行 `sudo systemctl restart tspi-otg`，即可只保留网卡。恢复时执行 `sudo rm -f /var/lib/tspi-otg/network-only`，再重启该服务。
 - 从旧系统增量部署时，先核对运行内核和模块版本，备份面板、OTG 脚本、服务文件与 Web 资源。同步安装模块并运行 `sudo depmod -a`，更新匹配的 `otg.py`、面板和词表，重新加载 systemd 单元。重启 OTG 前保留独立恢复通道。
+
+本机键盘预览只回显成功发送的字符，保留最近 128 个字符。验证退格、隐藏、清空、切页和 60 秒超时，确认网页镜像不泄漏预览。测试锁定组合键时检查后续每次按键都有释放报告。
 
 ## 触屏单独更新与恢复
 

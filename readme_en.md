@@ -1,5 +1,7 @@
 # TaiShan Pi RK3566 multifunction debug tool
 
+Used tspi RK3566, paired with the Lc 3.1-inch MIPI screen and the Lc 4G-HUB expansion board, can handle network debugging, USB debugging, terminal debugging,docker, file management, and more.
+
 [简体中文](README.md) · English
 
 > [!WARNING]
@@ -7,7 +9,7 @@
 
 GPT models handle all project maintenance. [agent.md](agent.md) is the single maintenance guide for the code, documentation and verification workflow. The original project material uses [MITNC-1.0](LICENSE).
 
-The tool combines a TaiShan Pi 1M, a 3.1-inch MIPI touch display and a 4G USB hub board. It provides local embedded debugging, a terminal, a file manager and Docker. Use USB OTG or a LAN connection to operate the same display from a browser.
+The touchscreen supports serial debugging and flashing. It can also serve as a USB keyboard and mouse for a PC. Use USB OTG or a LAN connection to operate the same display from a browser.
 
 **R1.2 test platform** · RK3566 · 2 GB RAM · 16 GB eMMC · 256 GB exFAT TF card · 480 × 800 LCD · Ubuntu Server 22.04.5 ARM64 · Linux 6.1.141 · LVGL 9.0.0
 
@@ -20,19 +22,26 @@ Browse by [touchscreen menu](#touchscreen-menu) or [Web tab](#web-features).
 | Menu | Controls and behavior | Verification |
 | --- | --- | --- |
 | 1 · Serial | Select a port by USB index and chip, such as `usb0 CH343`. Choose baud rate, receive data, save logs to TF and send hexadecimal bytes with 0–9 and A–F. | Virtual serial and keypad tests passed. Physical adapters still need testing. |
-| 2 · Networks | Ethernet, Wi-Fi scan and join, OTG, EC20, Shared folder (Samba), Tailscale, ping, latency and bandwidth tests. | Wi-Fi, Windows OTG and all four public speed targets tested. Wired initialization, cellular dialing and end-to-end remote access still need verification. |
+| 2 · Networks | 10/100 Ethernet, Wi-Fi, OTG, EC20 dialing and traffic counters, Shared folder (Samba), Tailscale, ping, latency and speed tests. | Wired, EC20, Wi-Fi, Windows OTG and all four public speed targets tested. Sustained wired transfers showed CRC errors. Remote access still needs verification. |
 | 3 · UART flash | Read an image from TF, confirm the chip and port, then flash an ESP32-S3, CH584M or CH585. The two WCH devices share a protocol and have separate selections. | Protocol simulation only. |
 | 4 · Terminal | Local Bash with USB and on-screen keyboards. Choose 14, 17, 20 or 24 px. Ending a session clears its output. The LAN button shows SSH and browser access details. | Soft keyboard, resizing and exit tested. A physical keyboard is pending. |
 | 5 · Docker | Inspect containers, read logs, start, stop or restart them. The Web console gives administrators access to the local Engine API. | Verified on the board and in Edge. |
-| 6 · Protocols | Guidance for sending Modbus RTU frames manually through Serial. | Automatic polling and decoding are pending. |
+| 6 · IoT | Modbus RTU master, frame decoder and simulated slave. Functions 03, 04, 06 and 10 with seven data types and selectable byte order. | Frame decoding on the board and virtual serial loopback passed. A physical meter and RS-485 bus are pending. |
 | 7 · Files | USB flash drives and external disks mount automatically when supported. Select eMMC, TF, a USB partition or Shared folder in the same strip. Each USB button shows a scrolling name and fixed capacity. Copy, paste, confirm deletion and eject partitions. | FAT32 flash drive tested on hardware. External hard disk testing is pending. |
-| 8 · Resources | CPU and GPU utilization, SoC and GPU temperatures refreshed every second to one decimal place, GPU frequency, memory, eMMC, TF, live network rates and uptime. Opens after 60 idle seconds on Home. Touch anywhere to return. | Idle entry tested on hardware. Return gesture tested in simulation. |
-| 9 · USB input | Touchpad with three buttons, drag and scroll. On-screen keyboard with shortcuts and F1–F12. USB networking remains available. | Windows recognized all three interfaces on hardware. Isolated Ubuntu input tests passed. A physical Ubuntu connection is pending. |
+| 8 · Browser | Open [zcj.world](https://zcj.world/) by default, enter a URL, fill in a field, download files and revisit up to 100 recent sites. | Home page, history and downloads tested on hardware. Files go to `/home/nas/Downloads/Browser`. |
+| 9 · USB input | Touchpad with three buttons, drag and scroll. On-screen keyboard with local preview, shortcuts, modifier lock and F1–F12. USB networking remains available. | Windows recognized all three interfaces on hardware. Isolated Ubuntu input tests passed. A physical Ubuntu connection is pending. |
 | 10 · Settings | Local time with seconds, automatic and manual time sync, three themes, four orientations, language, TF mounting and formatting, system logs, firmware updates, manual backups and restore. | Theme persistence, sync, an earlier R1.2 TF installation and a system backup were tested. A full restore is pending. |
+| 11 · Resources | CPU and GPU utilization, SoC and GPU temperatures refreshed every second to one decimal place, GPU frequency, memory, eMMC, TF, live network rates and uptime. Opens after 60 idle seconds on Home. Touch anywhere to return. | Idle entry tested on hardware. Return gesture tested in simulation. |
 
-Choose English within ten seconds at boot or use Settings → Language. The default is Chinese. Long labels scroll automatically. Menu cards keep their size and scroll vertically when needed. The Home OTG and TF cards open adapter details and the card directory.
+Choose English within ten seconds at boot or use Settings → Language. The default is Chinese. Long labels scroll automatically. Portrait mode uses three equal cards per row. Menu cards keep their size and scroll vertically when needed. The Home OTG and TF cards open adapter details and the card directory.
 
-**Using the board as a keyboard and mouse.** Connect the OTG port to a Windows or Ubuntu PC with a data cable. Open USB input on Home. Once connected, slide to move the pointer, tap to click and use the right strip to scroll. Tap Drag to hold the left button, then Release or tap the pad. After 15 seconds without movement the board releases the button. Tap Keyboard for US key positions. Select Ctl, Alt, Shift or Win before the next key. Tap Win twice to send it alone. Fn and #+ switch layers. The host layout and input method determine the resulting text. Only local touches send input. Disabling OTG disconnects both input and networking. Swipe up on Home for Settings.
+**Using the board as a keyboard and mouse.** Connect the OTG port to a Windows or Ubuntu PC with a data cable. Open USB input on Home. Once connected, slide to move the pointer, tap to click and use the right strip to scroll. Tap Drag to hold the left button, then Release or tap the pad. After 15 seconds without movement the board releases the button. Tap Keyboard for US key positions. Select Ctl, Alt, Shift or Win before the next key. Tap Win twice to send it alone. Fn and #+ switch layers. The host layout and input method determine the resulting text. The preview shows the last 128 characters sent on the current line. Hide masks it and Clear only erases the preview. Backspace removes one character. Enter, leaving the keyboard or 60 seconds of inactivity clear the line. The Web mirror hides this field. Shortcuts sends common combinations. Lock mods reuses selected modifiers for subsequent keys. Reset cancels the selection. Only local touches send input. Disabling OTG disconnects both input and networking. Swipe up on Home for Settings.
+
+**Modbus RTU.** In IoT, select a serial port, baud rate, framing, unit ID, function, zero-based start address and register count. Count 16-bit registers. Use one register for `int16` or `uint16`, two for `int32`, `uint32` or `float`, and four for signed `long` or `double`. Set the byte order for each value. Confirm writes after reviewing the destination. The slave keeps separate volatile holding and input registers. Stop it before using the port elsewhere.
+
+**Browser.** Tap the address bar to enter a website. Use Download for a direct HTTP or HTTPS file URL. Open Files → eMMC → Downloads → Browser to find the file. History stores the latest 100 distinct URLs on the board. Clear it before sharing the device.
+
+**Ethernet and LTE.** The onboard port advertises 10/100 Mbps at startup. A direct Ethernet cable can use link-local addresses. Open Networks → EC20 to connect manually. The panel and Web console read the modem interface counters. Rebooting or recreating the interface can reset them. Check the carrier bill for chargeable usage.
 
 **USB storage.** Plug the drive into a USB host port. In Files, swipe the top strip horizontally in portrait or the left column vertically in landscape. Tap a volume to browse it. At its root, tap Eject and confirm. Unmount each partition before unplugging the drive. FAT, exFAT and ext4 use available write permissions. NTFS is read-only. The Windows share and system updates still use the TF card.
 
@@ -43,7 +52,7 @@ After [signing in](#web-management-and-first-use), check available memory, eMMC 
 | Web tab | Features | Access and limits |
 | --- | --- | --- |
 | Devices | Check host, kernel, load, uptime and display status. Sync the clock, adopt the browser time zone or open services and logs. | Starting or stopping the display and changing autostart require administrative access. Web and SSH remain available when the display stops. |
-| Networks | Inspect interfaces, gateway and traffic. Run ping, latency, public and LAN speed tests. Manage OTG modes and EC20 dialing. | Open the screen mirror to scan and join Wi-Fi. Turning OTG off disconnects USB input and networking. |
+| Networks | Inspect interfaces, gateway and traffic. Run ping, latency, public and LAN speed tests. Manage OTG modes and EC20 dialing. View the cellular interface, received and sent data, total usage and live rates. | Open the screen mirror to scan and join Wi-Fi. Turning OTG off disconnects USB input and networking. |
 | Tailscale | Authorize via the official sign-in page. Check version, virtual IP, device name and online peer count. Control inbound access, stop the service or sign out. | Requires administrative access. Stopping preserves the login. Signing out requires new authorization. |
 | Screen | Mirror the device, click, scroll, pause, resume and wake the screensaver. Clicks follow display rotation. | Requires the display service. Actions affect the board. The Samba password and login QR code are masked. Mirrored taps cannot send USB keystrokes or mouse input. |
 | Serial | Choose a USB port by chip and baud rate, open or close it, send text or HEX, monitor incoming data and byte counts, and toggle logging. | The display and browser share a port. Logging requires a writable TF card. |
@@ -66,7 +75,7 @@ These Home screens were rendered by the ARM64 LVGL application with no periphera
 
 ## UI navigation
 
-The panel has 35 pages including dialogs and editors. The tree groups shared pages by entry point.
+The panel has 41 pages including dialogs and editors. The tree groups shared pages by entry point.
 
 ```text
 Boot language selection → Workbench
@@ -78,25 +87,29 @@ Boot language selection → Workbench
 │   ├── Ping / latency → preset or custom IP / hostname
 │   ├── Speed test → public node or local iperf3 host
 │   ├── Shared folder → local Samba credentials
-│   ├── EC20 → dial confirmation
+│   ├── EC20 → usage / confirm connection / disconnect
 │   └── OTG → RNDIS / NCM / off confirmation
 ├── UART flash → chip / port / firmware → confirm
 ├── Terminal → keyboard / font / LAN / end session
 ├── Docker → containers / logs / actions
-├── Protocols → manual Modbus RTU
+├── IoT → Modbus RTU
+│   ├── Master → configure / read / confirm write / TX and RX
+│   ├── Parse frame → HEX with CRC / decoded values
+│   └── Slave → seed / start / stop / monitor registers
 ├── Files
 │   ├── eMMC / TF card / USB volume → browse / copy / paste / delete
 │   ├── USB volume root → Eject → confirm
 │   └── Shared folder → view credentials and return to the same directory
-├── Resources → tap to return
+├── Browser → address / navigation / input / downloads / history / clear
 ├── USB input
 │   ├── Touchpad → pointer / left, middle and right buttons / drag / scroll
-│   └── Keyboard → characters / symbols / arrows / shortcuts / function keys
-└── Settings
-    ├── Time sync / theme / rotation / language
-    ├── TF card → mount / format / Shared folder
-    ├── System logs → kernel or DEBUG serial
-    └── Firmware → verify / apply / manual backup / restore
+│   └── Keyboard → preview / characters / symbols / arrows / modifier lock / shortcuts / function keys
+├── Settings
+│   ├── Time sync / theme / rotation / language
+│   ├── TF card → mount / format / Shared folder
+│   ├── System logs → kernel or DEBUG serial
+│   └── Firmware → verify / apply / manual backup / restore
+└── Resources → tap to return
 ```
 
 ## System software
@@ -109,6 +122,9 @@ flowchart TB
     web --> cli["tspi-ctl"]
     cli --> hub["tspi-core · hub.py"]
     ui -->|local touch only| hid["USB HID keyboard and relative mouse"]
+    ui --> rtu["tspi-modbus · serial master, slave and decoder"]
+    ui --> browser["tspi-browser · WebKitGTK + Xvfb"]
+    browser --> downloads["eMMC · Downloads/Browser"]
     ui --> hub
     hub --> ports["Serial / ISP / logs / EC20 / networking tests"]
     ui --> work["tspi-work · nas"]
@@ -146,13 +162,13 @@ flowchart TB
 Use `passwd` and `sudo passwd root` to change the Linux passwords. Run `sudo /usr/local/libexec/tspi/share.py reset` to generate a new, independent Samba password and update the touchscreen.
 
 <details>
-<summary>30 locked Linux accounts</summary>
+<summary>31 locked Linux accounts</summary>
 
 These accounts have no usable factory password. They support the base OS and background services.
 
 - `daemon`, `bin`, `sys`, `sync`, `games`, `man`, `lp`, `mail`, `news`, `uucp`, `proxy`, `www-data`, `backup`, `list`, `irc`, `gnats`, `nobody`
 - `systemd-network`, `systemd-resolve`, `messagebus`, `systemd-timesync`, `_apt`, `sshd`, `_rpc`, `uuidd`, `statd`, `avahi`
-- `cockpit-ws`, `cockpit-wsinstance`, `tspi`
+- `cockpit-ws`, `cockpit-wsinstance`, `tspi`, `tspi-browser`
 
 Additional users, containers and registry credentials are managed separately.
 </details>
@@ -200,7 +216,7 @@ firmware/
   phase2/                    Package list and peripheral configuration
   tspi-terminal/
     src/                     LVGL pages, themes, fonts, rotation and mirroring
-    linux/                   Device, OTG HID, network, storage and recovery services
+    linux/                   Modbus RTU, browser, OTG HID, network, storage and recovery services
     units/                   systemd units
     web/                     Cockpit console and translation dictionary
     tests/ tools/ licenses/  Tests, asset generation and third-party notices
