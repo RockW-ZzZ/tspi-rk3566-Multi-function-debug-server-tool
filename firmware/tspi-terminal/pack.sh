@@ -18,7 +18,7 @@ cp sdk/device/rockchip/.chip/parameter-buildroot-fit.txt "$out/parameter.txt"
 cp -L sdk/kernel/tspi-debug.dtb "$out/boot.dtb"
 cp sdk/kernel/.config "$out/kernel.config"
 cp root/etc/tspi-packages.tsv "$out/"
-truncate -s 2560M "$out/rootfs.img"
+truncate -s 2816M "$out/rootfs.img"
 sudo -n mkfs.ext4 -q -F -m1 -L rootfs -d root "$out/rootfs.img"
 truncate -s 32M "$out/userdata.img"
 truncate -s 16M "$out/oem.img"
@@ -60,8 +60,9 @@ for f in usr/local/libexec/tspi/{hub,disk,control,otg,usbnet,share,backup,isp,up
  debugfs -R "cat /$f" rootfs.img 2>/dev/null | cmp - "$W/root/$f"
 done
 test ! -e "$W/root/var/lib/tailscale/tailscaled.state"
-for file in usr/local/libexec/tspi/{ledger,voice}.py etc/systemd/system/tspi-voice.{socket,service} \
- usr/local/share/tspi/speech/{vosk/libvosk.so,vosk-model-small-cn-0.22/am/final.mdl,vosk-model-small-en-us-0.15/am/final.mdl} \
+for file in usr/local/libexec/tspi/{ledger,voice,cloud_asr,balances}.py etc/systemd/system/tspi-{voice,asr}.{socket,service} \
+ usr/local/share/tspi/speech/{infer,model.int8.onnx,tokens.txt,libonnxruntime.so,libsherpa-onnx-c-api.so} \
+ usr/local/share/fonts/tspi/{PlangothicP{1,2}-Regular.ttf,unifont{,_upper}-18.0.02.otf} \
  usr/local/libexec/tspi/codex-0.180.0/{bin/codex,bin/codex-code-mode-host,codex-resources/bwrap,codex-path/rg} usr/share/doc/tspi/codex-{LICENSE,NOTICE}.txt \
  usr/local/libexec/tspi/{browser,modbus}.py etc/systemd/system/tspi-{browser,modbus,agent}.{service,socket} usr/local/libexec/tspi/opencode-bin usr/share/doc/tspi/opencode-LICENSE.txt usr/bin/ffmpeg usr/bin/pdftoppm \
  usr/bin/Xvfb usr/bin/xvfb-run usr/share/mobile-broadband-provider-info/serviceproviders.xml usr/sbin/ethtool \

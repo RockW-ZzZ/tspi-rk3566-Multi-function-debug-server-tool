@@ -136,6 +136,7 @@ static void check_input(void){
 }
 static void check_tools(void){
     draw_page(HOME);press(AI);CHECK(page==AI);
+    press(AI_BALANCE);CHECK(page==AI_BALANCE);press(AI);CHECK(page==AI);
     press(AI_CX);CHECK(ai_engine);press(AI_NEW);CHECK(page==AI_CHAT&&ai_fresh);
     local_click=0;ai_action(AI_ZH);CHECK(!ai_voice&&ai_note&&!strcmp(ai_note,"请在设备上录音"));
     ai_action(AI_EN);CHECK(!ai_voice&&ai_note&&!strcmp(ai_note,"请在设备上录音"));

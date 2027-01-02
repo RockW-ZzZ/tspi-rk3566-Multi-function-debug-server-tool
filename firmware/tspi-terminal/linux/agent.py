@@ -2,7 +2,7 @@
 """OpenCode launcher and per-account Cockpit adapter. Secrets never travel in argv."""
 import os,sys,re,json,socket,subprocess,threading,time,signal,sqlite3,tempfile,ipaddress
 import urllib.request,urllib.error
-import ledger
+import ledger,cloud_asr,balances
 from urllib.parse import urlsplit
 from pathlib import Path
 
@@ -320,7 +320,13 @@ class Runner:
         op=job.get('op')
         if op=='models':
             return {'models':models(*credential(job,data['profiles'].get('custom',{})))}
-        if op in ('save','switch','forget'):
+        if op in ('balance_save','balance_query','balance_remove'):
+            try:balances.action(job)
+            except ValueError as e:raise Invalid(str(e)) from None
+        elif op in ('asr_save','asr_remove'):
+            try:cloud_asr.configure(job)
+            except ValueError as e:raise Invalid(str(e)) from None
+        elif op in ('save','switch','forget'):
             if self.proc:raise Invalid('busy')
             if op=='forget':
                 old=data['profiles'].pop('custom',{})
@@ -340,7 +346,7 @@ class Runner:
         with self.lock:last=dict(self.last)
         if op=='panel':
             return {'state':last['state'],'mode':data['mode'],'sessions':rows,'id':last['id']}
-        return {**public(data),'task':last,'sessions':rows,'codex_sessions':ledger.sessions(HOME)}
+        return {**public(data),'asr':cloud_asr.public(),'balances':balances.public(),'task':last,'sessions':rows,'codex_sessions':ledger.sessions(HOME)}
 
 def serve():
     runner=Runner()
@@ -389,6 +395,11 @@ def call(data):
         return json.loads(s.makefile('rb').read(1024*1024))
 
 def panel(engine='opencode',action='poll',*args):
+    if engine=='balance':
+        if action not in ('poll','query'):return 'err'
+        job=dict(op='status') if action=='poll' else dict(op='balance_query',provider=args[0])
+        values=call(json.dumps(job).encode()).get('balances',{})
+        return '\n'.join(v['state']+' '+str(v.get('time',0))+' '+v.get('amount','') for v in values.values())
     job=dict(op='screen',engine=engine,action=action)
     if action=='send':
         sid,raw=args

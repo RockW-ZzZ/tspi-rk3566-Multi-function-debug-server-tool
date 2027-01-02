@@ -1,0 +1,8 @@
+[Unit]
+Description=TSPI speech proxy for local panel
+[Socket]
+ListenStream=/run/tspi-asr.sock
+SocketUser=tspi
+SocketMode=0600
+[Install]
+WantedBy=sockets.target

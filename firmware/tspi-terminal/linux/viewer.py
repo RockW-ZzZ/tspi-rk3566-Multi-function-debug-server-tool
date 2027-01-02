@@ -168,7 +168,9 @@ class Document:
                         if data[:2] in (b'\xff\xfe',b'\xfe\xff'):self.text=data.decode('utf-16')
                         else:
                             try:self.text=data.decode('utf-8-sig')
-                            except UnicodeError:self.text=data.decode('gb18030','replace')
+                            except UnicodeError:
+                                try:self.text=data.decode('gb2312')
+                                except UnicodeError:self.text=data.decode('gb18030','replace')
             if not self.text.strip():raise Unsupported()
             if len(self.text)>2100000:raise TooLarge()
             self.layout()

@@ -169,12 +169,20 @@ def ports():
         out.append(f.name)
     return out
 
+def serial_text(raw):
+    # Decode a whole line, including chunks split inside one character.
+    for encoding in ('utf-8','gb2312'):
+        try:return raw.decode(encoding)
+        except UnicodeDecodeError:pass
+    return raw.decode('gb18030','replace')
+
 class Hub:
     def __init__(self):
         self.lock=threading.RLock()
         self.port=None
         self.log=False
         self.lines=collections.deque(maxlen=80)
+        self.fragment=b''
         self.kernel=collections.deque(maxlen=180)
         self.notice_until=0
         self.cell_traffic=CellTraffic()
@@ -224,6 +232,12 @@ class Hub:
         if self.port:self.port.close()
         self.port=None
         self.log=False
+    def serial_input(self,raw):
+        if self.fragment:self.lines.pop()
+        parts=(self.fragment+raw).replace(b'\r',b'\n').split(b'\n')
+        for block in parts:
+            if block:self.lines.append(serial_text(block)[:180])
+        self.fragment=parts[-1] if len(parts[-1])<720 else b''
     def receive(self):
         while True:
             time.sleep(.05)
@@ -237,8 +251,7 @@ class Hub:
                     continue
                 if not raw:continue
                 self.rx+=len(raw)
-                text=raw.decode('utf8','replace')
-                self.lines.extend(line[:180] for line in text.splitlines() if line)
+                self.serial_input(raw)
                 if self.log:
                     try:self.save(raw)
                     except OSError:
@@ -412,7 +425,7 @@ class Hub:
                 if len(params)!=2 or params[0] not in ports() or int(params[1]) not in BAUD:raise ValueError('串口或波特率无效')
                 if self.port:raise ValueError('请先关闭当前串口')
                 self.port=serial.Serial('/dev/'+params[0],int(params[1]),timeout=0,write_timeout=.4,exclusive=True)
-                self.lines.clear();self.rx=self.tx=0;self.status['notice']='串口已打开'
+                self.lines.clear();self.fragment=b'';self.rx=self.tx=0;self.status['notice']='串口已打开'
             elif op=='close':
                 self.close();self.status['notice']='串口已关闭'
             elif op=='files':
@@ -455,9 +468,8 @@ def panel(d):
             t['total']//1048576,int(t['log_ok']),int(m['present']),int(m['online']),m['signal'] if m['signal'] is not None else '-',
             d['avail']//1048576,d['root_free']//1048576,d['uptime']//60,s['port'],s['baud'],s['rx'],s['tx'],int(s['log']),
             ','.join(d['ports']),d['notice'],int(n['up']),n['name'],d['kernel']]
-    # Text shown on the panel has a limited glyph set. Leave full UTF-8 to the Web view.
     lines=s['lines'][-5:]
-    values.extend(str(x).encode('ascii','replace').decode('ascii')[:30] for x in lines)
+    values.extend(str(x)[:180] for x in lines)
     values.extend(['']*(5-len(lines)))
     u,k=d['otg'],d['card']
     values.extend([u['state'],u['address'],u['peer'],u['mode'],int(u['enabled']),
@@ -486,7 +498,7 @@ class Request(socketserver.StreamRequestHandler):
             data=hub.cmd(args)
             if args[0]=='panel':reply=panel(data)
             elif args[0]=='logs' and len(args)==3 and args[2]=='panel':
-                reply='\n'.join(re.sub('[^ -~]','?',x) for x in data['lines'])
+                reply='\n'.join(re.sub(r'[\x00-\x1f\x7f]',' ',x) for x in data['lines'])
             else:reply=json.dumps(data,ensure_ascii=False)
         except Exception as e:
             message=str(e) if type(e) is ValueError and str(e)[:1] and not str(e)[:1].isascii() else '设备不可用或参数无效'

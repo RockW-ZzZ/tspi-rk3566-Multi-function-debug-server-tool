@@ -14,6 +14,7 @@ LV_FONT_DECLARE(font_20)
 LV_FONT_DECLARE(font_24)
 LV_FONT_DECLARE(font_29)
 LV_FONT_DECLARE(font_36)
+const lv_font_t *tspi_font(const lv_font_t *base,int pixels,int cell);
 #define BG 0x080F1A
 #define PANEL 0x142235
 #define EDGE 0x25364C
@@ -27,7 +28,7 @@ LV_FONT_DECLARE(font_36)
 #define MUTE 0x1C3046
 #define RED 0xFFA282
 #include "theme.inc"
-static const char * const titles[]={"调试工作台","串口助手","网络","固件更新","终端","Docker","物联网","文件管理","系统设置","TF 数据盘","EC20 蜂窝网络","确认拨号","OTG 虚拟网卡","关闭 OTG","格式化 TF 卡","系统日志","确认系统更新","网络共享文件夹","HEX 发送","屏幕旋转","系统资源","语言","手动备份","恢复固件","串口烧录","确认烧录","Ping / 延迟","网络测速","自定义目标","Wi-Fi 设置","连接 Wi-Fi","Tailscale","Tailscale","虚拟键鼠","虚拟键鼠","浏览器","历史记录","清空历史记录","输入参数","确认写入","收发记录","文件预览","AI","AI"};
+static const char * const titles[]={"调试工作台","串口助手","网络","固件更新","终端","Docker","物联网","文件管理","系统设置","TF 数据盘","EC20 蜂窝网络","确认拨号","OTG 虚拟网卡","关闭 OTG","格式化 TF 卡","系统日志","确认系统更新","网络共享文件夹","HEX 发送","屏幕旋转","系统资源","语言","手动备份","恢复固件","串口烧录","确认烧录","Ping / 延迟","网络测速","自定义目标","Wi-Fi 设置","连接 Wi-Fi","Tailscale","Tailscale","虚拟键鼠","虚拟键鼠","浏览器","历史记录","清空历史记录","输入参数","确认写入","收发记录","文件预览","AI","AI","余额查询"};
 static const char digits[]="0123456789ABCDEF";
 static char tx_hex[33],tx_dev[32];
 static int tx_size;
@@ -212,10 +213,9 @@ static int text_width(const char *s,const lv_font_t *font){
 }
 static void span(lv_obj_t *o,const char *s,int sz,int color,int left,int right,int cy,int align){
     const lv_font_t *f=sz==36?&font_36:sz==29?&font_29:sz==24?&font_24:&font_20;
-    static lv_font_t names;
-    if(sz==23){
-        names=font_24;names.fallback=&lv_font_simsun_16_cjk;f=&names;
-    }else if(o!=private_box)s=tr(s);
+    if(sz==23)f=&font_24;
+    else if(o!=private_box)s=tr(s);
+    f=tspi_font(f,f==&font_24?24:f==&font_29?29:f==&font_36?36:20,0);
     int limit=right-left,w=text_width(s,f),x=left,y=cy-f->line_height/2;
     if(limit<=0)return;
     bool scroll=w>limit;
@@ -557,9 +557,10 @@ static void logs(void){
                 while(*line&&log_count<2048){
                     int n=0,width=0;
                     while(line[n]&&n<(wide?85:52)){
-                        int w=lv_font_get_glyph_width(&font_20,(unsigned char)line[n],0);
-                        if(width+w>(wide?560:425))break;
-                        width+=w;n++;
+                        uint32_t end=n,cp=_lv_text_encoded_next(line,&end);
+                        int w=lv_font_get_glyph_width(tspi_font(&font_20,20,0),cp,0);
+                        if(width+w>(wide?560:425)||end>=sizeof log_rows[0])break;
+                        width+=w;n=end>n?(int)end:n+1;
                     }
                     if(!n)break;
                     memcpy(log_rows[log_count],line,n);
@@ -679,7 +680,7 @@ static void detail(void){
         return;
     }
     title(page==TARGET_EDIT&&editor_parent==BROWSER?web_entry_title():page==UPDATE&&*confirm_name?"确认恢复":titles[page==CONFIRM?CELL:page],
-          page==MB_EDIT||page==MB_CONFIRM||page==MB_RESULT?PROTOCOL:
+          page==AI_BALANCE?AI:page==MB_EDIT||page==MB_CONFIRM||page==MB_RESULT?PROTOCOL:
           page==B_HISTORY?BROWSER:page==B_ERASE?B_HISTORY:page==TARGET_EDIT?editor_parent:page==WIFI_ENTRY?WIFI:page==MESH_CONFIRM?MESH:page==OTG?otg_parent:
           page==WIFI||page==MESH||page==SPEED||page==PROBE?NET:page==SHARE?share_parent:
           page==ISP_CONFIRM?ISP:page==FLASH?flash_parent:page==BACKUP||page==RESTORE?FLASH:page==CONFIRM?CELL:page==CELL?NET:
@@ -901,6 +902,7 @@ static void detail(void){
         if(page!=UPDATE)C(root,*hint?hint:logon?"请先停止记录":v[23],20,AMBER,wide?400:240,wide?357:651);
         break;}
     case AI:ai_page();break;
+    case AI_BALANCE:ai_balances();break;
     case PROTOCOL:mb_panel();break;
     case MB_EDIT:mb_keypad();break;
     case MB_CONFIRM:mb_confirm();break;

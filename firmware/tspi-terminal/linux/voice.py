@@ -1,7 +1,7 @@
 #!/usr/bin/python3
-"""Panel-only capture. Audio stays in RAM and is decoded without network access."""
+"""Panel-only capture. Local inference is isolated. Only an explicit cloud request reaches the proxy."""
 import ctypes as ct
-import json,os,queue,re,select,socket,subprocess,threading,time
+import struct,os,queue,re,select,socket,subprocess,threading,time
 from pathlib import Path
 from contextlib import contextmanager
 
@@ -71,39 +71,51 @@ def capture_path(source):
             if get(element,0,ct.byref(current))==0 and current.value==index:put(element,0,prev.value)
     finally:bind('close',num,ptr)(handle)
 
-def decode(pcm,lang,base=BASE):
+_worker=None
+def close_model():
+    global _worker
+    if _worker is not None:
+        _worker.kill()
+        _worker.wait()
+        _worker.stdin.close()
+        _worker.stdout.close()
+        _worker=None
+
+def warm():
+    global _worker
+    if _worker is None or _worker.poll() is not None:
+        close_model()
+        _worker=subprocess.Popen([str(BASE/'infer')],cwd=BASE,stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
+    return _worker
+
+def decode(pcm,lang):
     if lang not in ('zh','en'):raise ValueError()
-    if isinstance(pcm,(bytes,bytearray)):
-        if len(pcm)<RATE//2 or max(memoryview(pcm).cast('h'),default=0)<65:return ''
-        blocks=(pcm[i:i+8000] for i in range(0,len(pcm),8000))
-    else:blocks=pcm
-    lib=ct.CDLL(str(base/'vosk/libvosk.so'))
-    ptr,chars=ct.c_void_p,ct.c_char_p
-    def bind(name,ret,*types):
-        f=getattr(lib,'vosk_'+name)
-        f.restype=ret
-        f.argtypes=types
-        return f
-    bind('set_log_level',None,ct.c_int)(-1)
-    model=bind('model_new',ptr,chars)(os.fsencode(base/lang))
-    if not model:raise RuntimeError('model')
+    if len(pcm)<RATE//2 or len(pcm)>SECONDS*RATE*2 or max(memoryview(pcm).cast('h'),default=0)<65:return ''
+    worker=warm()
     try:
-        recognizer=bind('recognizer_new',ptr,ptr,ct.c_float)(model,float(RATE))
-        if not recognizer:raise RuntimeError('decoder')
-        try:
-            accept=bind('recognizer_accept_waveform',ct.c_int,ptr,chars,ct.c_int)
-            result=bind('recognizer_result',chars,ptr)
-            final=bind('recognizer_final_result',chars,ptr)
-            parts=[]
-            for block in blocks:
-                status=accept(recognizer,block,len(block))
-                if status<0:raise ValueError()
-                if status:parts.append(json.loads(result(recognizer))['text'])
-            parts.append(json.loads(final(recognizer))['text'])
-            text=' '.join(' '.join(parts).split())
-            return re.sub(r'(?<=[\u3400-\u9fff]) +(?=[\u3400-\u9fff])','',text) if lang=='zh' else text
-        finally:bind('recognizer_free',None,ptr)(recognizer)
-    finally:bind('model_free',None,ptr)(model)
+        worker.stdin.write(struct.pack('<II',len(pcm)//2,int(lang=='en'))+pcm)
+        worker.stdin.flush()
+        if not select.select([worker.stdout],[],[],45)[0]:raise TimeoutError()
+        data=worker.stdout.readline(8192)
+        if not data.endswith(b'\n'):raise ValueError()
+        return ' '.join(data.decode().split())
+    except Exception:
+        close_model()
+        raise
+
+def proxy(msg,pcm=b''):
+    # The proxy checks that the endpoint hasn't changed since the screen was opened.
+    try:
+        with socket.socket(socket.AF_UNIX) as sock:
+            sock.settimeout(14 if pcm else .9)
+            sock.connect('/run/tspi-asr.sock')
+            sock.sendall((msg+'\n').encode()+pcm)
+            sock.shutdown(socket.SHUT_WR)
+            with sock.makefile('rb') as stream:answer=stream.read(8192)
+            if len(answer)<8192:return ' '.join(answer.decode().split())
+    except (UnicodeError,OSError):pass
+    return ''
 
 class Voice:
     def __init__(self):
@@ -114,7 +126,7 @@ class Voice:
         self.seen=0
         self.finish=threading.Event()
         self.discard=threading.Event()
-    def record(self,packets):
+    def record(self,pcm):
         duration=peak=0
         try:
             source=device()
@@ -132,7 +144,7 @@ class Voice:
                             if not block:break
                             duration+=len(block)
                             peak=max(peak,max(memoryview(block).cast('h'),default=0))
-                            packets.put(block)
+                            pcm.extend(block)
                 finally:
                     if p.poll() is None:
                         p.terminate()
@@ -143,45 +155,52 @@ class Voice:
         finally:
             with self.lock:
                 if not self.discard.is_set():self.state='decoding'
-            packets.put(None)
 
-    def capture(self,lang):
-        # Decode concurrently without blocking the ALSA reader. A single recording
-        # is limited to 20 s of 16 kHz mono PCM, even when inference falls behind.
-        packets=queue.SimpleQueue()
+    def capture(self,lang,ref):
+        pcm=bytearray()
         self.record_state='device'
-        reader=threading.Thread(target=self.record,args=(packets,),daemon=True)
-        reader.start()
-        def audio():
-            for packet in iter(packets.get,None):
-                if self.discard.is_set():return
-                yield packet
-        state='failed'
         text=''
+        state='failed'
         try:
-            first=packets.get()
-            if first is not None:
-                import itertools
-                text=decode(itertools.chain([first],audio()),lang)
-            state='ready' if text else 'silent'
+            self.record(pcm)
+            if self.discard.is_set():return
+            if self.record_state!='ok':
+                state=self.record_state
+                return
+            if ref:
+                with self.lock:self.state='uploading'
+                text=proxy('send %s %d'%(ref,len(pcm)),pcm)
+            if text:state='cloud'
+            elif not self.discard.is_set():
+                with self.lock:self.state='fallback' if ref else 'decoding'
+                text=decode(bytes(pcm),lang)
+                state=('recovered' if ref else 'ready') if text else 'silent'
             if len(text.encode())>1024:state='long';text=''
-        except Exception:self.finish.set()
+        except Exception:state,text='failed',''
         finally:
-            reader.join()
+            pcm.clear()
             with self.lock:
-                if self.record_state!='ok':state,text=self.record_state,''
                 self.state,self.text=('idle','') if self.discard.is_set() else (state,text)
                 self.worker=None
 
     def request(self,op):
+        if op=='info':
+            ref=proxy('info')
+            with self.lock:
+                if not self.worker:
+                    try:warm()
+                    except OSError:pass
+            return 'info\n'+ref
+        lang,_,ref=op.partition(' ')
+        if ref and not re.fullmatch('[a-f0-9]{16}',ref):return 'failed'
         with self.lock:
             self.seen=time.monotonic()
-            if op in ('zh','en'):
+            if lang in ('zh','en'):
                 if self.worker:return 'busy'
                 self.finish.clear()
                 self.discard.clear()
                 self.state,self.text='recording',''
-                self.worker=threading.Thread(target=self.capture,args=(op,),daemon=True)
+                self.worker=threading.Thread(target=self.capture,args=(lang,ref),daemon=True)
                 self.worker.start()
             elif op=='stop':self.finish.set()
             elif op=='cancel':
@@ -198,12 +217,12 @@ def serve():
     while True:
         try:client,_=listener.accept()
         except socket.timeout:
-            if not voice.worker:return
+            if not voice.worker:close_model();return
             continue
         with client:
             client.settimeout(.6)
             try:
-                op=client.makefile('rb').readline(16).decode('ascii').strip()
+                op=client.makefile('rb').readline(48).decode('ascii').strip()
                 client.sendall(voice.request(op).encode())
             except (OSError,UnicodeError):pass
 

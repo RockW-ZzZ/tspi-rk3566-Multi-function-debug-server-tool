@@ -207,9 +207,9 @@ static void term_page(void){
     }
     if(term_keys&&wide)top=4;
     else tty_header();
-    static lv_font_t font;
-    font=*tty_fonts[tty_zoom];font.fallback=&lv_font_simsun_16_cjk;
-    int cell=lv_font_get_glyph_width(&font,'M',0),pitch=font.line_height+1;
+    int cell=lv_font_get_glyph_width(tty_fonts[tty_zoom],'M',0);
+    const lv_font_t *font=tspi_font(tty_fonts[tty_zoom],tty_px[tty_zoom],cell);
+    int pitch=font->line_height+1;
     int cols=(w-12)/cell,rows=(base-top-3)/pitch;
     char req[580];snprintf(req,sizeof req,"term %d %d %s\n",cols,rows,*typed?typed:"-");
     work_read(req);*typed=0;
@@ -219,7 +219,7 @@ static void term_page(void){
     else if(live){
         for(int j=0;j<rows;j++){
             lv_obj_t *l=lv_label_create(p);lv_obj_remove_style_all(l);
-            lv_obj_set_style_text_font(l,&font,0);
+            lv_obj_set_style_text_font(l,font,0);
             lv_obj_set_style_text_color(l,ink(WHITE),0);
             lv_obj_set_pos(l,5,1+pitch*j);
             lv_label_set_text(l,lines[5+j]);

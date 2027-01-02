@@ -36,7 +36,7 @@ static void work_read(const char *request){
             if(!strncmp(request,"mb ",3)){strcpy(a.sun_path,"/run/tspi-modbus.sock");request+=3;}
             if(!strncmp(request,"voice ",6)){strcpy(a.sun_path,"/run/tspi-voice.sock");request+=6;}
             /* Allow the socket-activated Python service to start on the first tap. */
-            int starting_voice=!strcmp(request,"zh\n")||!strcmp(request,"en\n");
+            int starting_voice=!strcmp(request,"info\n")||!strncmp(request,"zh",2)||!strncmp(request,"en",2);
             struct timeval tv=starting_voice?(struct timeval){.tv_sec=2}:(struct timeval){.tv_usec=350000};
             setsockopt(fd,SOL_SOCKET,SO_RCVTIMEO,&tv,sizeof tv);
             int n=0,r;

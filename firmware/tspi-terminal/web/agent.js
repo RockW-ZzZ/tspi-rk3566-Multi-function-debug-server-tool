@@ -38,8 +38,39 @@ const agentView=(()=>{
   txt("aiLogin","opencode auth login "+mode);
   say("");
  }
+ const bills={fan:"APIKEY.FAN",mimo:"MiMo",deepseek:"DeepSeek",custom:"自定义"};
+ const billState={missing:"请在网页配置",idle:"待查询",running:"查询中",denied:"授权失败",failed:"查询失败"};
+ function fillBill(){
+  const name=val("billProvider"),cfg=data?.balances?.[name]||{},fixed=name!=="custom";
+  $("billKey").value="";$("billUrl").value=cfg.url||"";$("billUrl").readOnly=fixed;
+  $("billAuth").value=cfg.auth||"bearer";$("billAuth").disabled=fixed;
+  $("billPath").value=cfg.path||"";$("billUnit").value=cfg.unit||"";
+  for(const id of ["billPath","billUnit"])$(id).disabled=fixed;
+  txt("billSecret",tr(cfg.saved?"已保存密钥，留空可复用":"未配置密钥"));
+ }
+ function services(d,reset){
+  const a=d.asr||{};
+  if(reset){
+   $("asrUrl").value=a.url||"";$("asrKey").value="";$("asrModel").value=a.model||"";
+   $("asrAuth").value=a.auth||"bearer";fillBill()
+  }
+  badge("asrStatus",tr(a.saved?"云端优先":"仅本地"),!!a.saved);
+  txt("asrSecret",tr(a.saved?"已保存密钥，留空可复用":"未配置密钥"));
+  $("asrRemove").disabled=!a.saved;
+  const rows=d.balances||{},sel=rows[val("billProvider")];
+  $("billQuery").disabled=$("billRemove").disabled=!sel?.saved||sel.state==="running";
+  $("billRows").replaceChildren(...Object.entries(bills).map(([key,name])=>{
+   const row=document.createElement("div"),v=rows[key]||{};
+   row.className="line";
+   const title=document.createElement("b"),amount=document.createElement("strong"),time=document.createElement("small");
+   title.textContent=tr(name);
+   amount.textContent=v.amount||tr(billState[v.state]||"待查询");
+   time.textContent=v.time?new Date(v.time*1000).toLocaleString():"";
+   row.append(title,amount,time);return row
+  }))
+ }
  function display(d,reset){
-  data=d;
+  data=d;services(d,reset);
   const task=d.task,active=task.state==="running";
   if(reset){$("aiMode").value=d.mode;config()}
   badge("agentState",tr(states[task.state]||"空闲"),active||task.state==="done");
@@ -70,15 +101,17 @@ const agentView=(()=>{
  }
  async function request(job,reset=false){
   if(locked)return;
+  const feedback=job.op.startsWith("asr_")?"asrMsg":job.op.startsWith("balance_")?"billMsg":"aiMessage";
+  const notify=s=>txt(feedback,tr(s));
   const polling=job.op==="status",rev=++token;
-  if(!polling){locked=true;say("")}
+  if(!polling){locked=true;notify("")}
   clearTimeout(timer);
   try{
    const p=exec(["/usr/local/bin/opencode","--tspi-api"]);
    p.input(JSON.stringify(job));
    const d=JSON.parse(await p);
    if(rev!==token)return;
-   if(d.error){say(errors[d.error]||(/^HTTP \d+$/.test(d.error)?d.error:"操作未完成"));return}
+   if(d.error){notify(errors[d.error]||(/^HTTP \d+$/.test(d.error)?d.error:"操作未完成"));return}
    if(d.models){
     choices=d.models;
     $("aiChoices").replaceChildren(new Option(tr("选择模型"),""),...choices.map(m=>new Option(m.id,m.id)));
@@ -90,13 +123,21 @@ const agentView=(()=>{
     return;
    }
    display(d,reset||!data);
+   if(feedback!=="aiMessage"){
+    if(job.op==="balance_query")notify("");
+    else{
+     if(feedback==="billMsg")fillBill();
+     else{$("asrUrl").value=d.asr.url||"";$("asrModel").value=d.asr.model||""}
+     notify("设置已更新")
+    }
+   }
    if(["switch","save","forget"].includes(job.op))say("设置已更新");
    if(job.op==="run")$("aiPrompt").value="";
-  }catch(e){say("后台未连接")}
+  }catch(e){notify("后台未连接")}
   finally{
    if(!polling)locked=false;
    if(rev===token&&!$("aiView").hidden&&!document.hidden)
-    timer=setTimeout(()=>request({op:"status"}),data?.task.state==="running"?1500:4500)
+    timer=setTimeout(()=>request({op:"status"}),Object.values(data?.balances||{}).some(r=>r.state==="running")?800:data?.task.state==="running"?1500:4500)
   }
  }
  function pick(){
@@ -128,9 +169,23 @@ const agentView=(()=>{
  $("aiContinue").onclick=()=>request({op:"run",prompt:val("aiPrompt"),session:data.task.id});
  $("aiStop").onclick=()=>request({op:"cancel"});
  $("aiTerm").onclick=()=>cockpit.jump("/system/terminal");
+ $("asrUrl").oninput=()=>{$("asrKey").value=""};
+ $("billUrl").oninput=()=>{$("billKey").value=""};
+ $("billProvider").onchange=()=>{txt("billMsg","");fillBill()};
+ $("asrSave").onclick=()=>{
+  const key=val("asrKey");$("asrKey").value="";
+  request({op:"asr_save",url:val("asrUrl"),key,auth:val("asrAuth"),model:val("asrModel")})
+ };
+ $("asrRemove").onclick=()=>{if(confirm(tr("删除语音设置？")))request({op:"asr_remove"})};
+ $("billSave").onclick=()=>{
+  const key=val("billKey");$("billKey").value="";
+  request({op:"balance_save",provider:val("billProvider"),key,url:val("billUrl"),auth:val("billAuth"),path:val("billPath"),unit:val("billUnit")})
+ };
+ $("billQuery").onclick=()=>request({op:"balance_query",provider:val("billProvider")});
+ $("billRemove").onclick=()=>{if(confirm(tr("删除查询设置？")))request({op:"balance_remove",provider:val("billProvider")})};
  function sync(){
   ++token;clearTimeout(timer);
-  if($("aiView").hidden){$("aiKey").value="";return}
+  if($("aiView").hidden){for(const id of ["aiKey","asrKey","billKey"])$(id).value="";return}
   if(!document.hidden)request({op:"status"},true);
  }
  document.addEventListener("visibilitychange",()=>{if(!document.hidden&&!$("aiView").hidden)request({op:"status"})});

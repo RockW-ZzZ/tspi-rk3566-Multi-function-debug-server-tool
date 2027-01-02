@@ -1,0 +1,17 @@
+[Unit]
+Description=TSPI optional cloud speech proxy
+Requires=tspi-asr.socket
+After=tspi-asr.socket
+
+[Service]
+User=nas
+Group=nas
+ExecStart=/usr/bin/python3 -B /usr/local/libexec/tspi/cloud_asr.py
+ProtectHome=read-only
+ProtectSystem=strict
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+UMask=0077
+MemoryMax=96M
+RuntimeMaxSec=90

@@ -1,7 +1,8 @@
 enum {AI_PREV=1750,AI_NEXT,AI_OC,AI_CX,AI_NEW,AI_RESUME,AI_ZH,AI_EN,AI_STOP,AI_ABORT,
-      AI_KEYS,AI_CLEAR,AI_SEND,AI_UP,AI_DOWN,AI_CANCEL,AI_END};
+      AI_MODE,AI_KEYS,AI_CLEAR,AI_SEND,AI_UP,AI_DOWN,AI_CANCEL,AI_QUERY,AI_END=AI_QUERY+4};
 static int ai_index,ai_engine,ai_keys,ai_fresh=1,ai_sheet,ai_running,ai_has_chat;
-static int ai_voice;
+static int ai_voice,ai_local;
+static char ai_cloud[17];
 static uint32_t ai_started;
 static char ai_draft[1025],ai_sid[66],ai_answer[96008],ai_prompt[1025],ai_task[20]="idle";
 static const char *ai_note;
@@ -59,20 +60,50 @@ static void ai_page(void){
         span(card,label[i],20,DIM,14,bw-14,bh/4,0);
         span(card,*tokens[i]&&strcmp(tokens[i],"-")?tokens[i]:"--",29,i%2?GREEN:BLUE,14,bw-14,bh*2/3,0);
     }
-    footer(0,3,"上一页",ai_index?AI_PREV:-1,0);
-    footer(1,3,ai_running?"执行中":"当前对话",ai_has_chat?AI_RESUME:-1,ai_running);
-    footer(2,3,"下一页",ai_index+1<count?AI_NEXT:-1,0);
+    footer(0,4,"上一页",ai_index?AI_PREV:-1,0);
+    footer(1,4,ai_running?"执行中":"当前对话",ai_has_chat?AI_RESUME:-1,ai_running);
+    footer(2,4,"余额",AI_BALANCE,0);
+    footer(3,4,"下一页",ai_index+1<count?AI_NEXT:-1,0);
+}
+static const char *const ai_providers[]={"fan","mimo","deepseek","custom"};
+static void ai_balances(void){
+    work_read("ai balance poll\n");
+    const char *names[]={"APIKEY.FAN","MiMo","DeepSeek","自定义"};
+    int w=wide?800:480,h=wide?80:143;
+    for(int i=0;i<4;i++){
+        int y=(wide?92:137)+i*(h+6);
+        char state[24]="",amount[186]="";
+        long long stamp=0;
+        sscanf(lines[i],"%23s %lld %185[^\n]",state,&stamp,amount);
+        int ok=!strcmp(state,"done"),busy=!strcmp(state,"running"),missing=!strcmp(state,"missing")||!*state;
+        const char *s=ok?amount:busy?"查询中":missing?"请在网页配置":!strcmp(state,"denied")?"授权失败":
+                      !strcmp(state,"idle")?"待查询":"查询失败";
+        lv_obj_t *card=box(root,14,y,w-28,h,PANEL,EDGE,15,-1);
+        span(card,names[i],24,WHITE,12,wide?205:280,wide?h/2:36,0);
+        span(card,s,wide?24:20,ok?GREEN:busy?BLUE:DIM,wide?209:12,wide?w-278:304,wide?h/2:84,0);
+        if(ok&&stamp){
+            char date[24];time_t when=stamp;struct tm tm;
+            if(localtime_r(&when,&tm)){
+                strftime(date,sizeof date,"%H:%M:%S",&tm);
+                span(card,date,20,DIM,wide?w-271:12,wide?w-150:304,wide?h/2:118,0);
+            }
+        }
+        button(w-153,y+(h-66)/2,126,66,"查询",busy||missing?-1:AI_QUERY+i,!missing&&!busy);
+    }
+    C(root,"在网页 AI 中设置查询地址和密钥",20,DIM,w/2,wide?456:759);
 }
 static void ai_voice_result(void){
     if(!strcmp(lines[0],"recording")){ai_voice=1;return;}
     if(!strcmp(lines[0],"decoding")){ai_voice=2;return;}
+    if(!strcmp(lines[0],"uploading")){ai_voice=3;return;}
+    if(!strcmp(lines[0],"fallback")){ai_voice=4;return;}
     ai_voice=0;
-    if(!strcmp(lines[0],"ready")){
+    if(!strcmp(lines[0],"ready")||!strcmp(lines[0],"cloud")||!strcmp(lines[0],"recovered")){
         size_t n=strlen(ai_draft);
         if(n+!!n+strlen(lines[1])>=sizeof ai_draft)ai_note="文字过长，请分段";
         else{
             if(n)ai_draft[n++]=' ';
-            strcpy(ai_draft+n,lines[1]);ai_note="请确认后发送";
+            strcpy(ai_draft+n,lines[1]);ai_note=!strcmp(lines[0],"cloud")?"云端识别完成":!strcmp(lines[0],"recovered")?"已回退本地":"本地识别完成";
         }
     }else if(!strcmp(lines[0],"silent"))ai_note="未识别到语音";
     else if(!strcmp(lines[0],"device"))ai_note="麦克风不可用";
@@ -90,15 +121,14 @@ static void ai_voice_cmd(const char *cmd){
 static void ai_text(const char *value,int y,int height){
     int width=(wide?800:480)-112;
     lv_obj_t *b=box(root,12,y,width,height,PANEL,EDGE,14,-1);
-    static lv_font_t face;
-    face=font_24;face.fallback=&lv_font_simsun_16_cjk;
+    const lv_font_t *face=tspi_font(&font_24,24,0);
     lv_obj_t *label=lv_label_create(b);lv_obj_remove_style_all(label);
     lv_obj_set_width(label,width-24);
-    lv_obj_set_style_text_font(label,&face,0);
+    lv_obj_set_style_text_font(label,face,0);
     lv_obj_set_style_text_color(label,ink(WHITE),0);
     lv_label_set_text(label,value);
     lv_obj_update_layout(b);
-    int step=LV_MAX(1,(height-16)/face.line_height)*face.line_height;
+    int step=LV_MAX(1,(height-16)/face->line_height)*face->line_height;
     int last=LV_MAX(0,(lv_obj_get_height(label)-1)/step);
     ai_sheet=LV_MIN(ai_sheet,last);
     lv_obj_set_pos(label,11,6-ai_sheet*step);
@@ -122,28 +152,30 @@ static void ai_chat(void){
     lv_obj_t *back=box(root,12,wide?8:49,76,74,PANEL,EDGE,17,AI);img(back,&ico_back,18,18);
     span(root,ai_app(),wide?29:24,WHITE,104,wide?330:262,wide?44:85,0);
     const char *status=ai_note?ai_note:ai_fresh?"新建会话":ai_state(ai_task);
-    char timer[52];
+    char timer[90];
     if(ai_voice==1){
-        snprintf(timer,sizeof timer,"%s  %u / 20 s",tr("录音中"),(unsigned)LV_MIN(20,lv_tick_elaps(ai_started)/1000));
+        snprintf(timer,sizeof timer,"%s  %u / 20 s",tr(*ai_cloud&&!ai_local?"云端录音":"本地录音"),(unsigned)LV_MIN(20,lv_tick_elaps(ai_started)/1000));
         status=timer;
-    }else if(ai_voice==2)status="本地识别中";
+    }else if(ai_voice)status=ai_voice==3?"云端识别中":ai_voice==4?"已回退本地":"本地识别中";
     span(root,status,20,ai_voice==1?RED:ai_note?AMBER:BLUE,wide?345:270,w-14,wide?44:85,2);
     static char msg[98000];
     if(*ai_draft)snprintf(msg,sizeof msg,"%s",ai_draft);
     else if(!ai_fresh&&*ai_prompt)snprintf(msg,sizeof msg,"> %s\n\n%s",ai_prompt,*ai_answer?ai_answer:tr(ai_state(ai_task)));
-    else snprintf(msg,sizeof msg,"%s",tr("选择普通话或英语录音，也可使用键盘。确认文字后发送。"));
+    else snprintf(msg,sizeof msg,"%s",tr("选择中英混说或英语录音，也可使用键盘。确认文字后发送。"));
     int y=wide?92:137,base=wide?305:603;
     ai_text(msg,y,base-y-12);
     if(ai_voice){
-        button(12,base,w-24,74,ai_voice==1?"停止录音":"本地识别中",ai_voice==1?AI_STOP:-1,1);
+        button(12,base,w-24,74,ai_voice==1?"停止录音":status,ai_voice==1?AI_STOP:-1,1);
         footer(0,1,"取消",AI_ABORT,0);
     }else if(ai_running&&!ai_fresh){
         C(root,"执行中",24,BLUE,w/2,base+38);
         footer(0,1,"停止",AI_CANCEL,0);
     }else{
-        int half=(w-36)/2;
-        button(12,base,half,74,"普通话",AI_ZH,0);
-        button(24+half,base,half,74,"English",AI_EN,0);
+        int bw=(w-40)/3;
+        int online=*ai_cloud&&!ai_local;
+        button(12,base,bw,74,online?"云端优先":"仅本地",*ai_cloud?AI_MODE:-1,online);
+        button(20+bw,base,bw,74,"中英混说",AI_ZH,0);
+        button(28+bw*2,base,bw,74,"English",AI_EN,0);
         footer(0,3,"键盘",AI_KEYS,0);
         footer(1,3,"清空",*ai_draft?AI_CLEAR:-1,0);
         footer(2,3,"发送",*ai_draft?AI_SEND:-1,!!*ai_draft);
@@ -158,19 +190,34 @@ static void ai_reset(void){
     ai_fresh=1;
 }
 static int ai_action(int key){
+    if(page==AI_BALANCE && key>=AI_QUERY && key<AI_END){
+        char req[64];snprintf(req,sizeof req,"ai balance query %s\n",ai_providers[key-AI_QUERY]);
+        work_read(req);
+        return AI_BALANCE;
+    }
     if(page==AI){
         if(key==AI_PREV||key==AI_NEXT)ai_index=LV_MAX(0,ai_index+(key==AI_PREV?-1:1));
         if(key==AI_OC||key==AI_CX){ai_engine=key==AI_CX;ai_index=0;ai_reset();}
         if(key==AI_NEW||key==AI_RESUME){
             ai_reset();ai_fresh=key==AI_NEW;ai_index=0;
+            work_read("voice info\n");
+            *ai_cloud=0;
+            if(!strcmp(lines[0],"info")&&strlen(lines[1])==16&&strspn(lines[1],"0123456789abcdef")==16)memcpy(ai_cloud,lines[1],17);
             return AI_CHAT;
         }
         return AI;
     }
     ai_note=NULL;
-    if(key==AI_ZH||key==AI_EN){
+    if(key==AI_MODE){
+        if(!local_click)ai_note="请在设备上操作";
+        else if(*ai_cloud)ai_local=!ai_local;
+    }else if(key==AI_ZH||key==AI_EN){
         if(!local_click)ai_note="请在设备上录音";
-        else{ai_started=lv_tick_get();ai_sheet=0;ai_voice_cmd(key==AI_ZH?"zh":"en");}
+        else{
+            char action[22];int upload=*ai_cloud&&!ai_local;
+            snprintf(action,sizeof action,"%s%s%s",key==AI_ZH?"zh":"en",upload?" ":"",upload?ai_cloud:"");
+            ai_started=lv_tick_get();ai_sheet=0;ai_voice_cmd(action);
+        }
     }else if(key==AI_STOP)ai_voice_cmd("stop");
     else if(key==AI_ABORT)ai_voice_cmd("cancel");
     else if(key==AI_KEYS||key==603){ai_keys=!ai_keys;ai_sheet=term_shift=term_layer=0;}

@@ -233,14 +233,21 @@ class Checks(unittest.TestCase):
         self.assertEqual(voice.device(folder,folder),'plughw:2,1')
     self.assertEqual(voice.decode(b'\0'*32000,'zh'),'')
     with self.assertRaises(ValueError):voice.decode(b'','other')
+ def test_serial_unicode(self):
+    h=hub.Hub()
+    for encoding in ('utf8','gb2312'):
+        for b in '关于几个问题，PUA 和 Sunday。\r\n'.encode(encoding):
+            h.serial_input(bytes([b]))
+        self.assertEqual(h.lines[-1],'关于几个问题，PUA 和 Sunday。')
+    h.serial_input('𠮷\n'.encode())
+    self.assertEqual(h.lines[-1],'𠮷')
  def test_voice_state(self):
     import voice
     v=voice.Voice()
     def blocks(q):
-        q.put(b'fixture')
+        q.extend(b'fixture')
         v.finish.wait(1)
         v.record_state='ok'
-        q.put(None)
     with patch.object(v,'record',side_effect=blocks),patch.object(voice,'decode',return_value='local transcript'):
         self.assertEqual(v.request('zh'),'recording\n')
         self.assertEqual(v.request('en'),'busy')
@@ -254,6 +261,69 @@ class Checks(unittest.TestCase):
         task.join(2)
         self.assertEqual(v.request('poll'),'idle\n')
     self.assertEqual(v.request('upload'),'failed')
+ def test_asr_endpoint(self):
+    import cloud_asr as a,io,wave,base64
+    with tempfile.TemporaryDirectory() as d,patch.object(a,'FILE',pathlib.Path(d)/'a'):
+        cfg=dict(op='asr_save',url='https://unit.invalid',key='fixture-secret',auth='api-key',model='asr')
+        a.configure(cfg)
+        self.assertEqual(a.FILE.stat().st_mode&0o777,0o600)
+        self.assertNotIn('fixture-secret',str(a.public()))
+        self.assertEqual(a.public()['url'],'https://unit.invalid/v1/chat/completions')
+        for url in ('http://unit.invalid','https://test:123@unit.invalid','https://unit.invalid/?q=a'):
+            with self.assertRaises(ValueError):a.configure(dict(cfg,url=url))
+        with self.assertRaises(ValueError):a.configure(dict(cfg,key='',url='https://changed.invalid'))
+        self.assertEqual(a.respond(io.BytesIO(b'send old 8100\n')),'')
+        result=io.BytesIO(json.dumps({'choices':[{'message':{'content':'PUA 是什么意思？'}}]}).encode())
+        opener=Mock()
+        opener.open.return_value=result
+        pcm=b'\1\2'*4100
+        with patch.object(a.urllib.request,'build_opener',return_value=opener):
+            self.assertEqual(a.respond(io.BytesIO(('send '+a.load()['id']+' 8200\n').encode()+pcm)),'PUA 是什么意思？')
+        req=opener.open.call_args.args[0]
+        self.assertEqual(req.get_header('Api-key'),'fixture-secret')
+        b64=json.loads(req.data)['messages'][0]['content'][0]['input_audio']['data']
+        self.assertTrue(b64.startswith('data:audio/wav;base64,'))
+        with wave.open(io.BytesIO(base64.b64decode(b64.split(',')[1]))) as w:
+            self.assertEqual(w.getframerate(),16000)
+            self.assertEqual(w.readframes(4100),pcm)
+        a.configure(dict(op='asr_remove'))
+        self.assertFalse(a.load())
+ def test_speech_fallback(self):
+    import voice
+    v=voice.Voice()
+    pcm=b'\1\2'*4800
+    def record(buf):
+        buf.extend(pcm)
+        v.record_state='ok'
+    with patch.object(v,'record',side_effect=record),patch.object(voice,'decode',return_value='Sunday') as local,patch.object(voice,'proxy',return_value='PUA') as cloud:
+        v.capture('zh','0123456789abcdef')
+        self.assertEqual(v.request('poll'),'cloud\nPUA')
+        local.assert_not_called()
+        cloud.return_value=''
+        v.capture('zh','0123456789abcdef')
+        self.assertEqual(v.request('poll'),'recovered\nSunday')
+        local.assert_called_once_with(pcm,'zh')
+        cloud.reset_mock()
+        v.capture('zh','')
+        self.assertEqual(v.request('poll'),'ready\nSunday')
+        cloud.assert_not_called()
+ def test_balances(self):
+    import balances as b
+    self.assertEqual(b.parse('fan',{'code':0,'data':{'balance':'17.31','display_currency':'CNY'}},{}),'17.31 CNY')
+    self.assertEqual(b.parse('deepseek',{'balance_infos':[{'total_balance':'5.00','currency':'USD'}]},{}),'5.00 USD')
+    self.assertEqual(b.parse('mimo',{'balance_infos':[{'total_available':'17.30','frozen_balance':'0.12','currency':'CNY'}]},{}),'17.18 CNY')
+    self.assertEqual(b.parse('custom',{'data':[{'amount':0}]},{'path':'data.0.amount','unit':'CNY'}),'0 CNY')
+    with self.assertRaises(ValueError):b.parse('fan',{'code':403},{})
+    with tempfile.TemporaryDirectory() as d,patch.object(b,'FILE',pathlib.Path(d)/'b'):
+        job=dict(provider='custom',op='balance_save',url='https://balance.invalid/wallet',key='fixture-secret')
+        b.action(job)
+        with self.assertRaises(ValueError):b.action(dict(job,url='https://changed.invalid/foo',key=''))
+        self.assertNotIn('fixture-secret',str(b.public()))
+        self.assertFalse(b.public()['deepseek']['saved'])
+        b.action(dict(job,provider='fan'))
+        self.assertEqual(b.public()['fan']['url'],b.URL['fan'])
+        b.action(dict(job,op='balance_remove'))
+        self.assertFalse(b.public()['custom']['saved'])
  def test_agent_limits(self):
     import agent
     for url in ('file:///var','https://x:y@example.invalid','https://example.invalid#x','http://example.invalid'):

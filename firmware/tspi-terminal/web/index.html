@@ -123,6 +123,37 @@
 <div class="group"><button id="aiSave" class="dark">保存并启用</button><button id="aiForget">删除第三方配置</button></div>
 <p id="aiMessage" role="status"></p>
 </article>
+<article>
+<h3>语音转写 <b id="asrStatus"></b></h3>
+<p>配置后默认云端转写，服务不可用时自动回退本地。录音前可在设备选择仅本地。</p>
+<div class="mbGrid">
+<label class="mbWide">API URL<input id="asrUrl" type="url" autocomplete="off" spellcheck="false" maxlength="512"></label>
+<label>模型名称<input id="asrModel" maxlength="160" autocomplete="off" spellcheck="false"></label>
+<label>认证方式<select id="asrAuth"><option value="bearer">Bearer</option><option value="api-key">api-key</option></select></label>
+<label class="mbWide">API Key<input id="asrKey" type="password" autocomplete="new-password" maxlength="512"></label>
+<small class="mbWide" id="asrSecret"></small>
+</div>
+<small>使用 HTTPS 和兼容 Chat Completions 的音频输入接口。请勿把密钥放在 URL 中。</small>
+<div class="group"><button id="asrSave" class="dark">保存语音设置</button><button id="asrRemove">删除语音设置</button></div>
+<p id="asrMsg" role="status"></p>
+</article>
+<article>
+<h3>余额查询</h3>
+<div id="billRows"></div>
+<div class="mbGrid">
+<label>服务商<select id="billProvider"><option value="fan">APIKEY.FAN</option><option value="mimo">MiMo</option><option value="deepseek">DeepSeek</option><option value="custom">自定义</option></select></label>
+<label class="mbWide">查询地址<input id="billUrl" type="url" autocomplete="off" maxlength="512" spellcheck="false"></label>
+<label>认证方式<select id="billAuth"><option value="bearer">Bearer</option><option value="api-key">api-key</option></select></label>
+<label class="mbWide">API Key<input id="billKey" type="password" autocomplete="new-password" maxlength="512"></label>
+<label>余额字段<input id="billPath" placeholder="data.balance" maxlength="128"></label>
+<label>单位<input id="billUnit" placeholder="CNY" maxlength="16"></label>
+</div>
+<small id="billSecret"></small>
+<p>APIKEY.FAN 需要有余额权限的 Usage API Key。模型密钥不会自动用于查询。</p>
+<small>自定义接口使用 HTTPS GET，余额字段用点分隔，可包含数组下标。</small>
+<div class="group"><button id="billSave" class="dark">保存查询设置</button><button id="billQuery">查询</button><button id="billRemove">删除查询设置</button></div>
+<p id="billMsg" role="status"></p>
+</article>
 <article><h3>OpenCode · 最近会话 <b id="ocActive"></b></h3>
 <small>按会话记录用量，缓存和思考单独统计。</small>
 <div id="aiLedger"></div></article>
