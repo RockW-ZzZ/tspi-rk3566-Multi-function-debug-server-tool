@@ -4,7 +4,7 @@
 
 ## 应用与服务
 
-准备 CMake、C 编译器、Python 3、pyserial、OpenSSL 3 和 Node.js。CMake 优先找 `firmware/tspi-terminal/build/lvgl-9.0.0`，找不到时下载固定版本并校验 SHA-256。字形与图标已生成到 `src`。
+准备 CMake、C 编译器、FreeType 开发头文件（Ubuntu 的 `libfreetype6-dev`）、Python 3、pyserial、OpenSSL 3 和 Node.js。CMake 优先找 `firmware/tspi-terminal/build/lvgl-9.0.0`，找不到时下载固定版本并校验 SHA-256。字形与图标已生成到 `src`。
 
 ```bash
 set -euo pipefail
@@ -22,7 +22,7 @@ cmake --build "$X/build/host" -j4
 ctest --test-dir "$X/build/host" --output-on-failure
 ```
 
-构建时通过 `tools/compile_language.py` 把 `web/en.json` 编译为 `english.inc`，网页读取同一份词表。主机上的六个 CTest 用例覆盖页面布局、双语文案、HEX 键盘、旋转与屏保、语言选择与屏幕镜像、资源采样。旋转测试通过本地事件文件模拟触摸，捕获虚拟键鼠报告核对位移、滚轮、拖动、组合键及按键释放。屏幕镜像测试要求远程点击不生成输入。测试无需连接真实电脑。用 `tspi_ui --render` 在当前目录输出两种语言、三种配色、四个方向的 43 页 RGB888 帧，共 1032 张，建议先切换到空临时目录，预留至少 1.2 GiB。英文文件带 `-en`，米白与粉色分别追加 `-ivory`、`-pink`，例如 `screen-00-90-en-pink.rgb`。在有 Pillow 的 Python 3.9 及以上环境运行 `python3 tools/export_panels.py /path/to/frames`，同时更新 12 张首页菜单 PNG。另在实板切换中文和英文后，分别截取 Cockpit 工作台的「设备管理」主内容，存为 `docs/images/web-home-zh.png` 和 `docs/images/web-home-en.png`。预览目录只保留这 14 张图。文件名无角度后缀时为 0°，90° 和 270° 按 800 × 480 读取，其余按 480 × 800 读取。截图为转正后的逻辑画面，实际帧缓冲始终为 480 × 800。不要提交包含现场凭据、网络标识和日志的截图。
+构建时通过 `tools/compile_language.py` 把 `web/en.json` 编译为 `english.inc`，网页读取同一份词表。主机上的六个基础 CTest 用例覆盖页面布局、双语文案、HEX 键盘、旋转与屏保、语言选择与屏幕镜像、资源采样。旋转测试还检查 AI 选项卡、对话输入、转写草稿与非本机录音拦截。测试通过本地事件文件模拟触摸，捕获虚拟键鼠报告核对位移、滚轮、拖动、组合键及按键释放。屏幕镜像测试要求远程点击不生成输入。测试无需连接真实电脑。用 `tspi_ui --render` 在当前目录输出两种语言、三种配色、四个方向的 45 页 RGB888 帧，共 1080 张，建议先切换到空临时目录，预留至少 1.2 GiB。英文文件带 `-en`，米白与粉色分别追加 `-ivory`、`-pink`，例如 `screen-00-90-en-pink.rgb`。在有 Pillow 的 Python 3.9 及以上环境运行 `python3 tools/export_panels.py /path/to/frames`，同时更新 12 张首页菜单 PNG。另在实板切换中文和英文后，分别截取 Cockpit 工作台的「设备管理」主内容，存为 `docs/images/web-home-zh.png` 和 `docs/images/web-home-en.png`。预览目录只保留这 14 张图。文件名无角度后缀时为 0°，90° 和 270° 按 800 × 480 读取，其余按 480 × 800 读取。截图为转正后的逻辑画面，实际帧缓冲始终为 480 × 800。不要提交包含现场凭据、网络标识和日志的截图。
 
 只更新已安装 R1.2 的触屏程序时，可参考[面板维护](MAINTENANCE.md)，无需重装系统。原归档镜像及其签名清单保持不变。
 
@@ -39,10 +39,13 @@ ctest --test-dir "$X/build/host" --output-on-failure
 
 另需 ARM64 交叉工具链、qemu-aarch64-static、已配置的 binfmt、rsync、cpio、设备树工具、u-boot-tools、文件系统工具、SDK 构建依赖及足够的磁盘空间。脚本使用隔离挂载和 chroot。请确认 `sudo -n` 在编译机上可用。
 
-## OpenCode、Codex 与文件查看器
+## OpenCode、Codex、语音、字库与文件查看器
 
 - `install.sh` 调用 `agent-deps.sh` 从 npm 获取 `@opencode/cli-linux-arm64@2.7.0` 和 `@openai/codex@0.180.0-linux-arm64`。下载缓存在 `$W/agent-debs`。核对归档及原生程序的 SHA-256。保留 Codex 的完整目录布局、辅助程序、资源及许可，检查 `/usr/local/bin/codex` 的相对链接。升级时同步校验值、安装路径、许可、CLI 参数和数据库兼容测试。板上无需 Node.js。
-- 根文件系统和测试虚拟机的 ext4 镜像改为 2560 MiB，eMMC 的 12 GiB 根分区起始位置和容量保持不变。打包前检查 `root/home/nas` 没有 OpenCode 配置、第三方密钥、Codex 用户目录和会话。
+- `voice-deps.sh` 固定并校验 [SenseVoiceSmall](https://huggingface.co/FunAudioLLM/SenseVoiceSmall) 的 [sherpa-onnx 2024-07-17 INT8 转换版](https://k2-fsa.github.io/sherpa/onnx/sense-voice/pretrained.html) 和 ARM64 sherpa-onnx-core 2.0.4，交叉编译 `linux/speech.c`。模型、词表、推理进程和 ONNX Runtime 等合计约 269 MiB，位于 `/usr/local/share/tspi/speech`。构建缓存目录为 `$W/mixed-cache`。固件中保留模型名称和第三方许可，原始权重及下载归档不提交到 Git。
+- 该脚本还校验 [遍黑体](https://github.com/Fitzgerald-Porthmouth-Koenigsegg/Plangothic_Project/releases/tag/V2.9.5795) P1、P2 和 [GNU Unifont](https://unifoundry.com/unifont/index.html) 基本及增补字体。安装目录为 `/usr/local/share/fonts/tspi`。主机构建时在配置 CMake 前执行 `export TSPI_FONT_DIR="$W/unicode-cache"` 可启用第七项 CTest。ARM64 另执行 `python3 "$X/tests/characters.py" qemu-aarch64-static -L "$W/root" "$W/arm/tspi_glyph_test"`，要求两种字号的 GB2312 和补充字形均无缺失。
+- 保留 FFmpeg 的 ALSA 输入、`libasound.so.2` 和 USB 音频驱动。启用 `tspi-voice.socket` 与 `tspi-asr.socket`。本地识别服务禁用网络，云端代理没有麦克风权限。`tests/check.sh` 检查运行库、模型、服务和空白用户目录。
+- 根文件系统和测试虚拟机的 ext4 镜像改为 2816 MiB，eMMC 的 12 GiB 根分区起始位置和容量保持不变。打包前检查 `root/home/nas` 没有 OpenCode 配置、第三方密钥、Codex 用户目录和会话。
 - 确认 `/usr/local/bin/opencode` 指向 `../libexec/tspi/agent.py`，真实二进制位于同目录的 `opencode-bin`。启用 `tspi-agent.socket` 并检查 `nas` 可调用。构建不导入任何用户的配置、历史或授权文件。
 - 通过 `tools/browser_debs.py` 把 `python3-pil`、`python3-defusedxml`、`poppler-utils`、`catdoc` 和 `ffmpeg` 的 ARM64 依赖加入根文件系统。检查文泉驿字体、`pdfinfo`、`pdftoppm`、`ffprobe` 及 `ffmpeg`。打包前核对根分区容量、软件包清单、签名和隔离运行结果。
 

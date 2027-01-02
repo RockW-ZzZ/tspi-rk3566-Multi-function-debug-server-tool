@@ -37,18 +37,29 @@
 
 实板一次 Xvfb 窗口采集处理 1,224,960 字节。连续 25 次测得中位耗时约 26 ms，P95 约 32 ms。当前 WebKit 关闭硬件加速，LVGL 浏览页的更新间隔为 220 ms，即使页面已加载，每秒也只能更新约 4.5 次。按住触屏时还会跳过重绘，拖动比点击更明显。排查时用本地静态页区分网络等待与绘制延迟，分别记录屏幕抓帧和 UI 刷新间隔。此次测量未调节刷新策略。
 
-## OpenCode、Codex 与语音输入评估
+## OpenCode、Codex、语音和余额
 
-**终端工具**　板载 [OpenCode 2.7.0](https://github.com/anomalyco/opencode/releases/tag/v2.7.0) 和 [Codex CLI](https://developers.openai.com/codex/cli/) 0.180.0。用 Cockpit「终端」的 PTY 打开完整 TUI。OpenCode 另外提供小屏对话、网页任务与用量统计。两种工具分别管理授权和会话。
+**终端工具**　板载 [OpenCode 2.7.0](https://github.com/anomalyco/opencode/releases/tag/v2.7.0) 和 [Codex CLI](https://developers.openai.com/codex/cli/) 0.180.0。用 Cockpit「终端」的 PTY 打开完整 TUI。屏幕「AI」可为两种工具分别新建对话，屏幕和网页各自按工具显示统计。网页配置和任务表单用于 OpenCode。两种工具分别管理授权和会话。
 
 - **入口**　`/usr/local/bin/opencode` 指向 `linux/agent.py`。无参数且连接本地 `tspi-work.service` 的 PTY 时进入文本模式。SSH 与网页终端使用原生 TUI。用 `--chat`、`--tui` 和 `--version` 分别检查模式和版本。V2 默认复用后台服务，启动器用 `--standalone` 隔离当前配置，避免不同服务和权限互相影响。已有交互会话时在独立 PTY 复现。
 - **网页**　Cockpit 以登录用户调用 `opencode --tspi-api`，请求从标准输入送入。检查 `systemctl status tspi-agent.socket`、`journalctl -b -u tspi-agent.service` 和 `/run/tspi-agent.sock` 的所有者及权限。仅允许 `nas` 访问，不开放额外 TCP 监听。网页与小屏文本模式各自启动只读任务。需要命令或编辑时用原生终端逐次授权。
 - **凭据**　`~/.local/state/tspi-agent` 目录权限 0700。第三方配置位于 `profiles.json`，密钥另存 0600 明文文件。自定义模式隔离 XDG 目录。官方授权检查旧版 `auth.json` 和 `~/.local/share/opencode/opencode.db` 中的 `credential`，只向网页返回登录类型。按[官方迁移说明](https://opencode.ai/docs/migrate-v1/)检查配置和权限，授权命令用 `opencode auth login openai` 等位置参数。切换配置不删除历史会话。
-- **统计**　面板显示最近 30 个顶层会话。V2 的 `session_v2` 与 `session_message` 可能和 V1 的 `session`、`message` 同时存在。优先显示 V2，用会话 ID 排除已迁移条目，保留尚未迁移的 V1 记录。当前网页任务由进程追踪，其他会话结合空闲结果和消息时间判定。长期无更新可能显示空闲。缺失的 Token 数按零显示。
+- **OpenCode 统计**　显示最近 30 个顶层会话。V2 的 `session_v2` 与 `session_message` 可能和 V1 的 `session`、`message` 同时存在。优先显示 V2，用会话 ID 排除已迁移条目，保留尚未迁移的 V1 记录。当前网页任务由进程追踪，其他会话结合空闲结果和消息时间判定。长期无更新可能显示空闲。缺失的 Token 数按零显示。
 - **升级与回退**　暂停新任务，确认没有执行中的请求或 CLI，再备份两个用户数据目录中的数据库、WAL、授权文件和旧程序，备份仅留在本机且限管理员访问。替换程序后核对旧会话数及输入、输出、思考、缓存读取字段。回退前另外导出升级后的会话，配对还原 V1 程序和 V1 数据库，避免 V1 写入已升级的数据库。
 - **Codex**　`/usr/local/bin/codex` 指向原生 ARM64 软件包。保持程序、命令辅助进程、沙箱及资源目录的相对路径。运行 `codex --version` 后在 Cockpit 检查启动页、键盘输入、调整终端大小和退出。自定义模型需要兼容 Responses API。可依照[配置参考](https://developers.openai.com/codex/config-reference/)用 `auth.command` 读取用户私有密钥文件。不要将凭据或包含地址的设备配置复制到开发机、仓库、镜像模板或截图。
+- **屏幕任务**　`tspi-work` 以 `nas` 访问 `tspi-agent`，两种工具各有一个当前屏幕任务，与网页表单独立。OpenCode 使用只读工具，Codex 使用 [Codex exec](https://developers.openai.com/codex/noninteractive/) 的 JSON 事件、只读沙箱与 `resume`。提示词由标准输入传递。每次升级 CLI 都要复核新建、续聊、停止、错误及统计。重启代理会结束运行中的屏幕任务并清空当前对话入口。
+- **Codex 统计**　`linux/ledger.py` 只读 `~/.codex/state_*.sqlite` 最高版本中的 `threads`，取最近 30 个未归档会话，在 `~/.codex/sessions` 下按会话 ID 核对 JSONL 文件，从尾部读取任务事件与最新 `token_count.info.total_token_usage`。累计数据取最后一条有效记录，不能把每条快照相加。用量缺失、文件迁移或超过尾部 8 MiB 的扫描范围可能显示横线。没有结束事件且超过 5 分钟未更新时按空闲显示。统计列表不含提示词或回复正文。
 
-**语音输入可行性**　实板可见 RK809 录音通道和 `/dev/snd/pcmC0D0c`，内核支持 USB 音频。尚未验证板载麦克风、接线、增益和噪声。建议先在管理页通过 [getUserMedia](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia) 在可信 HTTPS 环境申请电脑或手机的麦克风授权。按住说话，将录音交给独立语音识别服务，先显示转写结果，由用户编辑和确认后才提交任务。板端可接 USB 麦克风，离线识别需另测实时率、内存和温升。模型声明音频输入能力不能保证提供转写接口。[Skydive 官方说明](https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows) 面向电脑上的 ChatGPT 应用，本固件未集成该功能。
+### 语音输入与查询服务
+
+- **路径**　只有实体屏幕可从 AI 对话页启动识别。面板通过 `/run/tspi-voice.sock` 请求中英混说或英语。`tspi-voice.service` 以 `tspi` 用户和 `audio` 附加组运行，限制为 Unix 套接字，使用独立网络命名空间，内存上限 650 MiB。空闲约 45 秒退出。检查 `systemctl status tspi-voice.socket`，空闲时服务未运行属正常现象。
+- **设备**　查看 `cat /proc/asound/cards` 和 `ls /dev/snd/pcm*C*c`，先找 USB 录音设备，再尝试板载声卡。实板有 RK809 捕获节点。若 `Capture MIC Path` 为 `MIC OFF`，录音期间临时改为 `Main Mic`，结束后恢复。已有输入选择会保留。若服务被强行终止，应检查混音器状态。捕获节点存在不代表麦克风已经接好。
+- **转写**　FFmpeg 通过 ALSA 读取 16 kHz 单声道 16 位 PCM，每次最长 20 秒。面板失联超过 5 秒时丢弃正在录制的音频。进入对话页时预加载 SenseVoiceSmall，首次冷加载约十几秒，后续可复用。查看 `journalctl -b -u tspi-voice.service` 和模型目录。日志中不要记录音频或文本。
+- **云端优先**　`tspi-asr.socket` 仅供 `tspi` 访问，`tspi-asr.service` 以 `nas` 运行。只用配置的 HTTPS 地址，不跟随重定向。在录音开始前固定配置版本，若配置改变、接口超时或未返回有效文字，同一段音频回退到本地。云端模式会在录音结束后上传，当次失败不代表上游没有计费。仅本地模式不上传音频。关闭网络后可用合成样音验证回退。
+- **余额**　`linux/balances.py` 使用登录用户的独立配置，按请求查询，屏幕和网页共用最近值。对照[三种服务的字段与权限](USAGE.md#ai)，同时维护自定义 JSON 路径和数字校验。服务重启清空查询缓存。模型名不决定服务商。不要自动将模型密钥转交给账单接口。
+- **凭据和备份**　语音、余额配置分别在 `~/.local/state/tspi-agent/asr.json`、`balances.json`，权限 0600，包含明文密钥。配置只返回地址、选项和密钥保存状态。新建固件前检查整个目录为空或不存在。备份含用户数据时单独保护备份。
+- **字符显示**　LVGL 内置菜单字形优先，动态文本按需从遍黑体、文泉驿和 GNU Unifont 补字，终端保留等宽单元格。检查 `libfreetype.so.6`、`/usr/local/share/fonts/tspi` 和文件读取权限。串口按行拼接分片，优先解码 UTF-8，再试 GB2312 和 GB18030。字节序列同时合法时可能无法判断真实编码。TF 日志保留原始字节。
+- **复测**　离线测试中英混说、英语、录音取消和用户确认，另行验证实际麦克风和云端返回。检查云端可用、断网和仅本地三条路径，以及同步屏幕不能开启录音。向实际服务上传录音或发起付费测试需用户授权。
 
 ## 终端、文件和容器服务
 

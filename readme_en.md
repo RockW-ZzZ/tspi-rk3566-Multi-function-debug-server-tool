@@ -30,7 +30,7 @@ Browse by [touchscreen menu](#touchscreen-menu) or [Web tab](#web-features).
 | 7 · Files | USB flash drives and external disks mount automatically when supported. Select eMMC, TF, a USB partition or Shared folder in the same strip. Each USB button shows a scrolling name and fixed capacity. Preview text, PDFs, Office text, images and silent video. Copy, paste, confirm deletion and eject partitions. | FAT32 flash drive tested on hardware. External hard disk testing is pending. |
 | 8 · Browser | Open [zcj.world](https://zcj.world/) by default, enter a URL, fill in a field, download files and revisit up to 100 recent sites. | Home page, history and downloads tested on hardware. Files go to `/home/nas/Downloads/Browser`. |
 | 9 · USB input | Touchpad with three buttons, drag and scroll. On-screen keyboard with local preview, shortcuts, modifier lock and F1–F12. USB networking remains available. | Windows recognized all three interfaces on hardware. Isolated Ubuntu input tests passed. A physical Ubuntu connection is pending. |
-| 10 · AI | Browse the latest 30 OpenCode sessions, check task status, inspect input, output, reasoning and cache-read tokens, or open Terminal. | Small-screen chat and counters tested on hardware. Some models omit usage fields. |
+| 10 · AI | View 30 recent sessions per tool with status and input, output, reasoning and cached tokens. Start or resume a chat, type, dictate mixed Mandarin and English or English alone, and check balances. | With a configured service, speech defaults to cloud processing with local fallback. Local-only mode is available. Tested on the board with offline recordings. Live microphone and paid cloud requests remain unverified. |
 | 11 · Settings | Local time with seconds, automatic and manual time sync, three themes, four orientations, language, TF mounting and formatting, system logs, firmware updates, manual backups and restore. | Theme persistence, sync, an earlier R1.2 TF installation and a system backup were tested. A full restore is pending. |
 | 12 · Resources | CPU and GPU utilization, SoC and GPU temperatures refreshed every second to one decimal place, GPU frequency, memory, eMMC, TF, live network rates and uptime. Opens after 60 idle seconds on Home. Touch anywhere to return. | Idle entry tested on hardware. Return gesture tested in simulation. |
 
@@ -58,7 +58,7 @@ After [signing in](#web-management-and-first-use), check available memory, eMMC 
 | Screen | Mirror the device, click, scroll, pause, resume and wake the screensaver. Clicks follow display rotation. | Requires the display service. Actions affect the board. The Samba password and login QR code are masked. Mirrored taps cannot send USB keystrokes or mouse input. |
 | Serial | Choose a USB port by chip and baud rate, open or close it, send text or HEX, monitor incoming data and byte counts, and toggle logging. | The display and browser share a port. Logging requires a writable TF card. |
 | IoT | Run a Modbus RTU master, decode a HEX frame or simulate a slave. Read and write using 03, 04, 06 or 10. Set and monitor registers, select a type and change byte order. | Uses the same device and register banks as the panel. Confirm writes. Frame parsing works offline. |
-| AI | Set a provider URL and key, fetch or enter a model, set context and output limits, modalities and reasoning effort. Switch back to official accounts. Start, continue or stop a task and inspect token counts. Web shell supports full OpenCode and Codex TUIs. | Sign in as `nas`. Web tasks have read-only tools scoped to `~/AI`. Custom credentials stay on the board, separate from official logins. |
+| AI | Separate OpenCode and Codex status and usage. Set OpenCode endpoints, keys, model limits, modalities and reasoning effort, or restore official logins. Configure speech recognition and check APIKEY.FAN, MiMo, official DeepSeek or custom balances. | Sign in as `nas`. The task form runs read-only OpenCode jobs. Both TUIs work in Web shell. Speech, chat and balance keys are independent. |
 | Data files | Inspect TF partitions, card identity, mount status and share paths. Mount, format as exFAT, preview folders and verify firmware. | Formatting requires the final four card ID digits and erases the partition. The preview is read-only. Use Screen → Files to copy or delete, and Settings → Firmware for installation, backup or restore. |
 | Docker | Inspect containers, images, networks, volumes and logs. Start, stop, restart and delete resources. Use templates or send requests to the Engine API. | Requires administrative access and gives control of the host. See [Web management](#web-management-and-first-use). |
 
@@ -78,7 +78,7 @@ These Home screens were rendered by the ARM64 LVGL application with no periphera
 
 ## UI navigation
 
-The panel has 43 pages including dialogs and editors. The tree groups shared pages by entry point.
+The panel has 45 pages including dialogs and editors. The tree groups shared pages by entry point.
 
 ```text
 Boot language selection → Workbench
@@ -107,7 +107,11 @@ Boot language selection → Workbench
 ├── USB input
 │   ├── Touchpad → pointer / left, middle and right buttons / drag / scroll
 │   └── Keyboard → preview / large BS / Clear / characters / symbols / arrows / modifier lock / shortcuts / function keys
-├── AI → session status / token usage / terminal
+├── AI
+│   ├── OpenCode / Codex → recent sessions / status / token usage
+│   ├── New session / Resume chat → Cloud first or Local only → Mandarin + EN / English / keyboard → review and send
+│   ├── Funds → APIKEY.FAN / MiMo / DeepSeek / Custom
+│   └── Terminal
 ├── Settings
 │   ├── Time sync / theme / rotation / language
 │   ├── TF card → mount / format / Shared folder
@@ -141,7 +145,12 @@ flowchart TB
     console --> oc
     web --> shellai["Cockpit Web shell"]
     shellai --> oc
-    shellai --> codex["Codex CLI"]
+    shellai --> codex["Codex CLI / SQLite / JSONL"]
+    agent --> codex
+    ui -->|Physical touch only| voice["tspi-voice · ALSA / FFmpeg / local SenseVoiceSmall"]
+    voice -->|Cloud first| asr["tspi-asr · optional HTTPS speech service"]
+    agent --> billing["Balance checks on request"]
+    voice -->|Draft transcript| ui
     udev["USB hotplug"] --> usb["tspi-usb@ per volume"]
     usb --> files
     ui --> network["tspi-network.socket"]
@@ -199,7 +208,13 @@ The dashboard shows live board data with English selected for this browser previ
 
 See [Web features](#web-features) for the nine tabs and their permissions.
 
-**Using AI** Sign in as `nas` and open **AI → Web shell**. Run `opencode` or `codex` for the full interactive terminal interface. On the panel, `opencode` opens text chat by default. Use `/exit` to return to Bash. Panel chat and tasks submitted from the AI form use read-only tools. The provider settings and token counters apply to OpenCode. Codex has its own configuration. See the [configuration guide in Chinese](docs/USAGE.md#ai).
+**Using AI** Configure the tool as `nas`. Choose **AI → OpenCode or Codex → New session**. Check **Cloud first** or **Local only**, then tap **Mandarin + EN** or **English**. Each recording lasts up to 20 seconds. Cloud mode uploads audio when recording stops and falls back to on-device recognition on failure. Only **Send** submits reviewed text to the chat model. Fresh images have no user credentials and use local recognition until a speech service is configured.
+
+**Balances** Set up each account in **AI → Balances** on the Web, then tap **AI → Funds** on the panel. Select the provider that bills you. Running a DeepSeek model through a relay does not imply an official DeepSeek account. APIKEY.FAN requires a Usage API Key with balance permission.
+
+**Characters** The AI chat and terminal render UTF-8. All 7,445 GB2312 characters passed hardware rendering tests. Serial and text file readers try UTF-8 first, then legacy Chinese encodings. Some complex scripts and emoji sequences have limited support.
+
+Sign in as `nas` and open **AI → Web shell**. Run `opencode` or `codex` for the full interactive terminal interface. On the panel terminal, `opencode` opens text chat by default. Use `/exit` to return to Bash. See the [configuration guide in Chinese](docs/USAGE.md#ai).
 
 **Docker administrators can control the entire host.** Use Cockpit administrative access only on trusted networks. The workbench uses the local Unix socket. It does not expose a Docker TCP listener.
 
@@ -235,6 +250,7 @@ firmware/
     web/                     Cockpit console and translation dictionary
     tests/ tools/ licenses/  Tests, asset generation and third-party notices
     agent-deps.sh            Install and verify OpenCode 2.7.0 and Codex CLI 0.180.0 for ARM64
+    voice-deps.sh            Install mixed-language recognition, runtime libraries and Unicode fonts
     *.sh terminal.config     Build scripts and kernel options
 hardware/R6/                 STEP, UV print files and assembly guide
 tools/                       Frame export, documentation checks and local recovery
