@@ -35,9 +35,9 @@ Browse by [touchscreen menu](#touchscreen-menu) or [Web tab](#web-features).
 
 Choose English within ten seconds at boot or use Settings → Language. The default is Chinese. Long labels scroll automatically. Portrait mode uses three equal cards per row. Menu cards keep their size and scroll vertically when needed. The Home OTG and TF cards open adapter details and the card directory.
 
-**Using the board as a keyboard and mouse.** Connect the OTG port to a Windows or Ubuntu PC with a data cable. Open USB input on Home. Once connected, slide to move the pointer, tap to click and use the right strip to scroll. Tap Drag to hold the left button, then Release or tap the pad. After 15 seconds without movement the board releases the button. Tap Keyboard for US key positions. Select Ctl, Alt, Shift or Win before the next key. Tap Win twice to send it alone. Fn and #+ switch layers. The host layout and input method determine the resulting text. The preview shows the last 128 characters sent on the current line. Hide masks it and Clear only erases the preview. Backspace removes one character. Enter, leaving the keyboard or 60 seconds of inactivity clear the line. The Web mirror hides this field. Shortcuts sends common combinations. Lock mods reuses selected modifiers for subsequent keys. Reset cancels the selection. Only local touches send input. Disabling OTG disconnects both input and networking. Swipe up on Home for Settings.
+**Using the board as a keyboard and mouse.** Connect the OTG port to a Windows or Ubuntu PC with a data cable. Open USB input on Home. Once connected, slide to move the pointer, tap to click and use the right strip to scroll. Tap Drag to hold the left button, then Release or tap the pad. After 15 seconds without movement the board releases the button. Tap Keyboard for US key positions. Select Ctl, Alt, Shift or Win before the next key. Tap Win twice to send it alone. Fn and #+ switch layers. The host layout and input method determine the resulting text. The preview shows the last 128 characters sent on the current line. The larger BS key sits beside the preview in every layer. It sends Backspace to the host. Clear only erases the local preview. Enter, leaving the keyboard or 60 seconds of inactivity clear the line. The Web mirror hides this field. Shortcuts sends common combinations. Lock mods reuses selected modifiers for subsequent keys. Reset cancels the selection. Only local touches send input. Disabling OTG disconnects both input and networking. Swipe up on Home for Settings.
 
-**Modbus RTU.** In IoT, select a serial port, baud rate, framing, unit ID, function, zero-based start address and register count. Count 16-bit registers. Use one register for `int16` or `uint16`, two for `int32`, `uint32` or `float`, and four for signed `long` or `double`. Set the byte order for each value. Confirm writes after reviewing the destination. The slave keeps separate volatile holding and input registers. Stop it before using the port elsewhere.
+**Modbus RTU.** Open IoT on the display or in the Web dashboard. Select a serial port, baud rate, framing, unit ID, function, zero-based start address and register count. Count 16-bit registers. Use one register for `int16` or `uint16`, two for `int32`, `uint32` or `float`, and four for signed `long` or `double`. Set the byte order for each value. Confirm writes after reviewing the destination. The slave keeps separate volatile holding and input registers. Stop it before using the port elsewhere.
 
 **Browser.** Tap the address bar to enter a website. Use Download for a direct HTTP or HTTPS file URL. Open Files → eMMC → Downloads → Browser to find the file. History stores the latest 100 distinct URLs on the board. Clear it before sharing the device.
 
@@ -56,6 +56,7 @@ After [signing in](#web-management-and-first-use), check available memory, eMMC 
 | Tailscale | Authorize via the official sign-in page. Check version, virtual IP, device name and online peer count. Control inbound access, stop the service or sign out. | Requires administrative access. Stopping preserves the login. Signing out requires new authorization. |
 | Screen | Mirror the device, click, scroll, pause, resume and wake the screensaver. Clicks follow display rotation. | Requires the display service. Actions affect the board. The Samba password and login QR code are masked. Mirrored taps cannot send USB keystrokes or mouse input. |
 | Serial | Choose a USB port by chip and baud rate, open or close it, send text or HEX, monitor incoming data and byte counts, and toggle logging. | The display and browser share a port. Logging requires a writable TF card. |
+| IoT | Run a Modbus RTU master, decode a HEX frame or simulate a slave. Read and write using 03, 04, 06 or 10. Set and monitor registers, select a type and change byte order. | Uses the same device and register banks as the panel. Confirm writes. Frame parsing works offline. |
 | Data files | Inspect TF partitions, card identity, mount status and share paths. Mount, format as exFAT, preview folders and verify firmware. | Formatting requires the final four card ID digits and erases the partition. The preview is read-only. Use Screen → Files to copy or delete, and Settings → Firmware for installation, backup or restore. |
 | Docker | Inspect containers, images, networks, volumes and logs. Start, stop, restart and delete resources. Use templates or send requests to the Engine API. | Requires administrative access and gives control of the host. See [Web management](#web-management-and-first-use). |
 
@@ -103,7 +104,7 @@ Boot language selection → Workbench
 ├── Browser → address / navigation / input / downloads / history / clear
 ├── USB input
 │   ├── Touchpad → pointer / left, middle and right buttons / drag / scroll
-│   └── Keyboard → preview / characters / symbols / arrows / modifier lock / shortcuts / function keys
+│   └── Keyboard → preview / large BS / Clear / characters / symbols / arrows / modifier lock / shortcuts / function keys
 ├── Settings
 │   ├── Time sync / theme / rotation / language
 │   ├── TF card → mount / format / Shared folder
@@ -117,12 +118,13 @@ Boot language selection → Workbench
 ```mermaid
 flowchart TB
     panel["3.1-inch display and USB keyboard"] --> ui["LVGL · tspi-panel"]
-    browser["Windows / LAN"] -->|HTTPS 9090| web["Cockpit"]
+    pc["Windows / LAN"] -->|HTTPS 9090| web["Cockpit"]
     web -->|screen and input| ui
     web --> cli["tspi-ctl"]
     cli --> hub["tspi-core · hub.py"]
     ui -->|local touch only| hid["USB HID keyboard and relative mouse"]
     ui --> rtu["tspi-modbus · serial master, slave and decoder"]
+    cli -->|modbus| rtu
     ui --> browser["tspi-browser · WebKitGTK + Xvfb"]
     browser --> downloads["eMMC · Downloads/Browser"]
     ui --> hub
@@ -185,7 +187,7 @@ The dashboard shows live board data with English selected for this browser previ
 4. **Join a tailnet.** Scan the panel QR code or open the official login link on the Tailscale tab with Cockpit administrative access. First login blocks inbound connections. Change passwords and review access policies before allowing remote access. Turning Tailscale off stops the service, disables autostart and retains the login. The built-in TUN driver stays available. Signing out requires a new login. No subnet or exit routes are advertised by the UI.
 5. **Manage storage.** Use Settings → TF card to mount or format a card. Formatting erases it. Open `\\192.168.7.2\TF` in Windows Explorer as `nas` using the password shown under Files → Shared folder. Save a backup before installing anything.
 
-See [Web features](#web-features) for the seven tabs and their permissions.
+See [Web features](#web-features) for the eight tabs and their permissions.
 
 **Docker administrators can control the entire host.** Use Cockpit administrative access only on trusted networks. The workbench uses the local Unix socket. It does not expose a Docker TCP listener.
 

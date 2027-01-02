@@ -26,6 +26,8 @@
 ## 物联网与浏览器
 
 - **Modbus RTU**　`src/modbus.inc` 通过 `/run/tspi-modbus.sock` 调用 `linux/modbus.py`。服务以 `tspi` 和附加组 `dialout` 运行，仅允许串口列表中的设备。EC20 的 AT 端口会被过滤。无可用串口时仍能解析帧、预置和监视模拟寄存器。模拟从机在切换页面后继续工作，先在页面停止，再用串口助手或烧录程序。
+- **Web 物联网**　`web/modbus.js` 通过已有 Cockpit 会话调用 `tspi-ctl modbus`，从标准输入传入 JSON。服务通过本地套接字复用触屏的串口和模拟寄存器。仅授予 `tspi` 组读写权限，出厂 `nas` 已加入该组，无需新增网络端口或管理员权限。报文解析与寄存器监视为只读操作，长整型数值用字符串传输。
+- **版本匹配**　网页、`tspi-ctl`、`modbus.py` 和 `tspi-modbus.socket` 要一起更新。若页面报状态读取失败，检查 `id nas` 和 `stat /run/tspi-modbus.sock`，应为 `tspi:tspi`、0660。确认串口空闲且没有需要保留的模拟值，再重载 systemd 并重启相关套接字和服务。用 `printf '%s\n' '{"op":"status"}' | tspi-ctl modbus` 在普通会话检查状态。
 - **定位串口问题**　检查 `journalctl -b -u tspi-modbus.service`、端口占用、站号、波特率、校验位及停止位。超时先核对收发接线、RS-485 转换器方向和终端匹配。CRC 错误检查帧边界和串口配置，写单个或多个寄存器的回显必须匹配。返回 `exception 01/02/03` 分别检查功能码、地址和数量或数值。用例覆盖虚拟串口、超时和错误响应。现场先读已知寄存器，再经授权写入专用测试地址。
 - **字节序**　每个数值先以大端编码，按配置交换字内字节、逆序排列 16 位寄存器或同时执行两者，解析时做逆变换。模拟的保持寄存器和输入寄存器区各 65,536 个 16 位字。进程退出后清空。
 - **浏览器**　`src/browser.inc` 通过本地套接字向独立账户 `tspi-browser` 下的 WebKitGTK 请求画面。排查 `systemctl status tspi-browser.socket` 和 `journalctl -b -u tspi-browser.service`，确认 Xvfb、GTK、中文字体、系统时间及域名解析。无下载时退出页面或连续 120 秒未收到请求，进程会退出，按需再次启动。
@@ -105,7 +107,7 @@ sudo cat /run/tspi-hid/state
 - 排查兼容性时，先改用本机终端或 Wi-Fi 管理，重启 OTG 会中断 USB 上的 SSH、文件传输和键鼠。执行 `sudo touch /var/lib/tspi-otg/network-only` 后执行 `sudo systemctl restart tspi-otg`，即可只保留网卡。恢复时执行 `sudo rm -f /var/lib/tspi-otg/network-only`，再重启该服务。
 - 从旧系统增量部署时，先核对运行内核和模块版本，备份面板、OTG 脚本、服务文件与 Web 资源。同步安装模块并运行 `sudo depmod -a`，更新匹配的 `otg.py`、面板和词表，重新加载 systemd 单元。重启 OTG 前保留独立恢复通道。
 
-本机键盘预览只回显成功发送的字符，保留最近 128 个字符。验证退格、隐藏、清空、切页和 60 秒超时，确认网页镜像不泄漏预览。测试锁定组合键时检查后续每次按键都有释放报告。
+本机键盘预览只回显成功发送的字符，保留最近 128 个字符。验证各键盘层顶部的 BS（竖屏 96 × 66，横屏 144 × 44）、清空、切页和 60 秒超时，确认网页镜像不泄漏预览。测试锁定组合键时检查后续每次按键都有释放报告。
 
 ## 触屏单独更新与恢复
 

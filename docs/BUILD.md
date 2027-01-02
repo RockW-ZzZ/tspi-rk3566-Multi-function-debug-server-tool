@@ -14,6 +14,7 @@ node --check "$X/web/app.js"
 node --check "$X/web/screen.js"
 node --check "$X/web/engine.js"
 node --check "$X/web/network.js"
+node --check "$X/web/modbus.js"
 python3 tools/check_docs.py
 cmake -S "$X" -B "$X/build/host" -DCMAKE_BUILD_TYPE=Release
 cmake --build "$X/build/host" -j4

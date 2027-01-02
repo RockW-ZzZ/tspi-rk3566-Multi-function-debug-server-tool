@@ -39,11 +39,11 @@ Used tspi RK3566, paired with the Lc 3.1-inch MIPI screen and the Lc 4G-HUB expa
 | 10 · 系统设置 | 本地时间到秒，自动与手动校时，深色、米白和粉色，四向旋转，语言切换，TF 挂载和格式化，系统日志，固件更新，手动备份和恢复 | 实测切换配色与启动恢复、校时、早期 R1.2 TF 写入及系统备份。未执行真实回退 |
 | 11 · 系统资源 | CPU 与 GPU 占用率、SoC 与 GPU 实时温度（每秒刷新，显示至 0.1 ℃）、GPU 频率、内存、eMMC、TF、实时网速和开机时长。首页无操作 60 秒进入，触摸返回 | 实测闲置进入，模拟触摸返回 |
 
-**电脑没有键鼠时**　用数据线把泰山派 OTG 口接到电脑。点首页「虚拟键鼠」，看到「已连接」即可滑动移动指针、轻触单击，或点「屏幕键盘」输入。输入框回显本机发送的字符，可隐藏或清空。点「快捷键」使用常用组合，点「锁定组合」可连续复用修饰键。Web 镜像遮挡输入框，只有板上触摸能发送键鼠操作。关闭 OTG 会同时断开键鼠和网卡。向上滑动首页可找到「系统设置」。详见[虚拟键鼠](docs/USAGE.md#虚拟键鼠)。
+**电脑没有键鼠时**　用数据线把泰山派 OTG 口接到电脑。点首页「虚拟键鼠」，看到「已连接」即可滑动移动指针、轻触单击，或点「屏幕键盘」输入。顶部预览本机发送的字符。点加大的 BS 退格，点「清空」只清除本机预览。点「快捷键」使用常用组合，点「锁定组合」可连续复用修饰键。Web 镜像遮挡输入框，只有板上触摸能发送键鼠操作。关闭 OTG 会同时断开键鼠和网卡。向上滑动首页可找到「系统设置」。详见[虚拟键鼠](docs/USAGE.md#虚拟键鼠)。
 
 **外接存储**　把 U 盘或移动硬盘接到 USB HOST。打开「文件管理」，竖屏左右滑动顶部按钮栏，横屏上下滑动左栏。点击盘名直接浏览，在分区根目录点「卸载」并确认。多分区盘请逐个卸载后再拔出。Windows 共享与系统更新仍使用 TF 卡。详见[文件管理](docs/USAGE.md#文件管理)。
 
-**首页与物联网**　竖屏每行三个等大按钮，系统资源排在最后。进入「物联网」即可选择串口和 Modbus RTU 工作模式。寄存器地址从 0 开始，数量按 16 位寄存器计算，`long` 使用 64 位有符号整数。详见[读写示例](docs/USAGE.md#modbus-rtu)和[浏览器说明](docs/USAGE.md#浏览器)。
+**首页与物联网**　竖屏每行三个等大按钮，系统资源排在最后。在触屏或 Web 的「物联网」中选择串口和 Modbus RTU 工作模式。网页支持[独立操作](docs/USAGE.md#web-物联网)，无需打开屏幕镜像。寄存器地址从 0 开始，数量按 16 位寄存器计算，`long` 使用 64 位有符号整数。详见[读写示例](docs/USAGE.md#modbus-rtu)和[浏览器说明](docs/USAGE.md#浏览器)。
 
 **有线与蜂窝网络**　板载网口开机限制为 10/100 Mbps 自动协商。网线直连时，两端可以使用链路本地地址。进入「网络 → EC20 · 4G」手动拨号，触屏和 Web 都能查看蜂窝接口的累计收发与速率。计数来自接口，重建接口或重启可能归零。详见[蜂窝网络](docs/USAGE.md#ec20-蜂窝网络)。
 
@@ -62,6 +62,7 @@ Used tspi RK3566, paired with the Lc 3.1-inch MIPI screen and the Lc 4G-HUB expa
 | Tailscale | 打开官方授权页，查看版本、虚拟 IP、设备名和在线设备数，允许或阻止入站访问，关闭服务或退出账号 | 需要管理员权限。关闭保留登录，退出账号后需要重新授权 |
 | 屏幕 | 同步实板画面，点击、滚动、暂停、继续或唤醒屏保。旋转后点击位置同步调整 | 需要触屏服务运行。共享密码和授权二维码会被遮挡。点击虚拟键鼠不会向电脑发送输入 |
 | 串口助手 | 按芯片名选择串口，设置波特率，打开或关闭端口，收发文本或 HEX，查看收发计数，启停 TF 记录 | 与触屏共用串口。记录需要可写的 TF 卡 |
+| 物联网 | Modbus RTU 主站读写、完整 HEX 帧解析、模拟从机启停、预置及监视寄存器。支持 03、04、06、10、七种类型与可选字节序 | 登录后可用。与触屏共用串口和模拟寄存器，写入需确认。解析无需接线 |
 | 数据文件 | 查看分区、卡号、挂载状态及共享路径，一键挂载、格式化为 exFAT、预览目录和校验固件 | 格式化需输入卡号末四位，会清空分区。目录预览只读，复制和删除请到「屏幕 → 文件管理」，更新、备份和恢复请到「系统设置 → 固件更新」 |
 | Docker | 管理容器、镜像、网络和卷，查看日志和详情，启停、重启或删除资源，使用模板或直接发送 Engine API 请求 | 需要管理员权限，操作可影响整台主机。详见 [Docker 管理员接口](#docker-管理员接口) |
 
@@ -117,7 +118,7 @@ Used tspi RK3566, paired with the Lc 3.1-inch MIPI screen and the Lc 4G-HUB expa
 ├── 浏览器 → 网址 / 前进后退 / 主页 / 网页输入 / 下载 / 历史记录与清空确认
 ├── 虚拟键鼠
 │   ├── 触控板 → 移动、单击、左中右键、拖动、滚动
-│   └── 屏幕键盘 → 输入预览、字符、符号、方向键、锁定组合、快捷键、Fn 功能键
+│   └── 屏幕键盘 → 输入预览、加大 BS、清空、字符、符号、方向键、锁定组合、快捷键、Fn 功能键
 ├── 系统设置
 │   ├── 界面配色（深色 / 米白 / 粉色）
 │   ├── 联网校时（点按后立即同步）
@@ -146,6 +147,7 @@ flowchart TB
     web --> cli["tspi-ctl"]
     ui -->|仅本机触摸| hid["USB HID 键盘与鼠标"]
     ui --> rtu["tspi-modbus · 串口主站、模拟从机和帧解析"]
+    cli -->|modbus| rtu
     ui --> browser["tspi-browser · WebKitGTK + Xvfb"]
     browser --> downloads["eMMC · Downloads/Browser"]
     ui --> core["tspi-core · hub.py"]
@@ -182,11 +184,11 @@ flowchart TB
 | --- | --- | --- |
 | 触屏 | `tspi-panel` 使用 `tspi` 账号访问帧缓冲和输入设备，负责旋转、双语、屏保和网页镜像 | `src/view.c`、`work.inc`、`console.inc`、`mirror.c` |
 | 调试后台 | `tspi-core` 管理串口、外接芯片烧录、设备状态和日志 | `linux/hub.py`、`isp.py`、`tspi-ctl` |
-| 物联网 | `tspi-modbus.socket` 按需启动 Modbus RTU 进程，独占所选串口，主站和模拟从机互斥 | `src/modbus.inc`、`linux/modbus.py` |
+| 物联网 | `tspi-modbus.socket` 按需启动 Modbus RTU 进程，独占所选串口，主站和模拟从机互斥 | `src/modbus.inc`、`web/modbus.js`、`linux/modbus.py` |
 | 浏览器 | `tspi-browser.socket` 按需启动独立 WebKitGTK 和 Xvfb 服务，使用锁定账号 `tspi-browser`，下载保存至 eMMC | `src/browser.inc`、`linux/browser.py` |
 | 文件与终端 | `tspi-work.socket` 按需启动普通用户服务，用 Linux 权限控制文件读写。终端运行交互式 Bash | `linux/workbench.py`、`workfiles.py`、`usbdrive.py` |
 | 系统操作 | `tspi-control.socket` 按请求启动特权服务。校验参数后处理挂载、校时、容器、固件等操作 | `linux/control.py`、`disk.py`、`backup.py`、`upgrade.py` |
-| Web 工作台 | Cockpit 负责登录、管理员认证和网页终端。自定义工作台提供七个页签 | `web/index.html`、`app.js`、`network.js`、`screen.js`、`engine.js` |
+| Web 工作台 | Cockpit 负责登录、管理员认证和网页终端。自定义工作台提供八个页签 | `web/index.html`、`app.js`、`network.js`、`screen.js`、`modbus.js`、`engine.js` |
 | 容器 | Docker Engine、containerd、runc，开机启动。触屏控制现有容器，网页提供管理员 API | `desktop-deps.sh`、`linux/engine.py` |
 | 网络管理 | 本机套接字管理无线配置和 Tailscale，网络测试由后台绑定物理接口执行 | `src/net.inc`、`linux/wireless.py`、`tailnet.py`、`netcheck.py` |
 | 虚拟键鼠 | Linux USB gadget 将 HID 键盘、相对鼠标和 RNDIS 或 NCM 网卡组合到同一根 OTG 数据线 | `src/hid.inc`、`linux/otg.py`、`hid-module.sh` |

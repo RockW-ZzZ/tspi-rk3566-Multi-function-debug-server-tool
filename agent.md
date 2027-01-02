@@ -26,7 +26,7 @@
 
 | 维护对象 | 内容与同步触发条件 |
 | --- | --- |
-| [README.md](README.md) 与 [readme_en.md](readme_en.md) | 中英文功能清单分为触屏十一个菜单和 Web 七个页签，按实际显示顺序列出。Web 页签名取自 `web/index.html` 和 `web/en.json`，标明管理员权限和需要转到屏幕操作的功能。两种语言的入口、操作、状态、账号、Web 页签、系统软件、目录树和许可证一致。UI 图片各用对应语言，外壳共用同一套图。两份说明互链。 |
+| [README.md](README.md) 与 [readme_en.md](readme_en.md) | 中英文功能清单分为触屏十一个菜单和 Web 八个页签，按实际显示顺序列出。Web 页签名取自 `web/index.html` 和 `web/en.json`，标明管理员权限和需要转到屏幕操作的功能。两种语言的入口、操作、状态、账号、Web 页签、系统软件、目录树和许可证一致。UI 图片各用对应语言，外壳共用同一套图。两份说明互链。 |
 | [功能说明](docs/FEATURES.md) 与 [使用说明](docs/USAGE.md) | 路径、按钮、默认行为、输入格式、失败提示、前提和数据风险。按屏幕和 Web 实际操作复核。 |
 | [构建](docs/BUILD.md) 与 [维护](docs/MAINTENANCE.md) | 依赖、脚本、内核选项、服务、权限、刷写、故障定位和恢复流程。修改部署方式或服务接口时同步。 |
 | [验证记录](docs/VALIDATION.md) | 记录当前源码提交、固件摘要、是否刷入、模拟与实板范围和未覆盖项。替换过期结论，保留影响当前升级的事实。 |
@@ -49,7 +49,7 @@
 | 屏幕和触控 | `linux/tspi-panel` 寻找帧缓冲和输入设备，`src/main.c` 驱动刷新，`src/rotation.c` 旋转像素与坐标 | `units/tspi-panel.service`、`tests/rotation.c`，同时验证 16 位和 32 位帧缓冲、行跨度、局部刷新 |
 | 资源屏保 | `src/resources.c` 采样，`src/view.c` 负责空闲计时、显示和唤醒 | `tests/resources.c` 和 `tests/rotation.c`，检查 GPU 节点缺失、网卡热插拔、计数器重置、TF 缺卡 |
 | 串口、HEX 和日志 | `linux/hub.py` 管理端口、芯片名、收发与日志，`src/view.c` 处理键盘 | `web/app.js`、`tests/keypad.c`、`tests/test.py`，保持设备路径和显示名称分离，避免占用蜂窝模块串口 |
-| 物联网 | `src/modbus.inc`、`linux/modbus.py`、`tspi-modbus.socket` | 主从串口互斥。改动后检查 CRC、异常帧、广播无响应、四种功能码、字节序、地址边界和伪终端回环。外接设备写入应单独确认 |
+| 物联网 | `src/modbus.inc`、`web/modbus.js`、`tspi-ctl modbus`、`linux/modbus.py`、`tspi-modbus.socket` | 触屏与 Web 共用服务，主从串口互斥。核对普通账号的套接字权限、确认写入、跨端监视、64 位精度，检查 CRC、异常帧、广播无响应、四种功能码、字节序、地址边界和伪终端回环。外接设备写入应单独确认 |
 | 浏览器 | `src/browser.inc`、`linux/browser.py`、`tools/browser_debs.py`、`tspi-browser.socket` | 用独立服务账户运行 WebKitGTK。核对主页、网址输入、历史去重与 100 条上限、下载权限和重名保护。禁止提交访问记录及下载文件 |
 | 双语与滚动 | `web/en.json`、`tools/compile_language.py`、`src/language.c`、`src/view.c` 的 `span()` | `tests/language.py` 校验中英文覆盖，`tests/display.c` 检查倒计时、滚动及输入 |
 | 终端与文件 | `src/console.inc`、`src/work.inc`、`linux/workbench.py`、`linux/workfiles.py` | 修改后检查 USB 键位、四档字号与 PTY 行列、退出清屏、旧文件标识、跨盘复制和权限弹窗 |
@@ -77,7 +77,7 @@
 - **串口**　屏幕默认 HEX，接受 0–9 和 A–F，每次 1–16 字节。空输入、奇数位、关闭或更换端口后禁止错误发送。内核消息和外接 USB-UART 采集的 DEBUG 输出要明确区分。
 - **存储**　TF 挂载点为 `/data`。保留设备类型、卡身份、绑定、令牌和确认检查。Samba 首次生成 8 位随机数字口令，旧设备迁移一次，重启保持不变。验证新旧口令、前导零和失败重试。网络、文件管理和系统设置下的 TF 卡管理统一使用「网络共享文件夹」。密码页 45 秒后返回原入口，文件管理保留目录和页码。不要把口令传给网页、普通状态接口、日志或截图。更新文件为同一轮构建的 `/data/img-update/update.img` 与 `update.json`。备份仅手动执行，包含用户数据必须明确选择。备份无加密，禁止把它们或板内校验记录提交到 Git。
 
-- **虚拟键鼠**　触控板和屏幕键盘在「系统设置」前，共用 OTG 的 UDC，网卡优先。匹配内核构建 `usb_f_hid.ko`，禁止写死 hidg 序号。实机验证避免在用户桌面自动输入，用隔离环境验证非空报告。核对本机输入预览、隐藏和清空、组合键锁定，以及镜像遮挡。记录 Windows 枚举、Ubuntu 软件测试和物理直连各自的范围。
+- **虚拟键鼠**　触控板和屏幕键盘在「系统设置」前，共用 OTG 的 UDC，网卡优先。匹配内核构建 `usb_f_hid.ko`，禁止写死 hidg 序号。实机验证避免在用户桌面自动输入，用隔离环境验证非空报告。核对本机输入预览、各层顶部加大 BS 和清空、组合键锁定，以及镜像遮挡。记录 Windows 枚举、Ubuntu 软件测试和物理直连各自的范围。
 - **菜单**　竖屏每行三列，首页所有卡片和「系统设置」一致（144 × 135），横屏保持 252 × 90。新增项超出高度后放入可纵向滚动的菜单，固定页头和底栏。同步测试手指滚动、网页滚轮、过期画面拒绝、刷新后保持位置及横竖屏。
 - **外接烧录**　入口在首页第三格。检查 `linux/isp.py`、`isp-deps.sh`、面板与后台。CH584M 和 CH585 分开选择、分开核对芯片 ID。设备型号和待写文件须与实际目标一致。泰山派自身的固件更新在「系统设置」下方。
 - **外壳**　[装配手册](hardware/R6/TSPI_R6_Assembly_Manual.pdf)采用当前清单。风扇规格 30 × 30 × 7 mm，排针 5V 和 GND，M3 × 20 mm 平头螺丝固定。不要沿用旧图册的风扇螺丝长度。
@@ -96,12 +96,13 @@ node --check "$X/web/app.js"
 node --check "$X/web/screen.js"
 node --check "$X/web/engine.js"
 node --check "$X/web/network.js"
+node --check "$X/web/modbus.js"
 cmake -S "$X" -B "$X/build/host" -DCMAKE_BUILD_TYPE=Release
 cmake --build "$X/build/host" -j4
 ctest --test-dir "$X/build/host" --output-on-failure
 ```
 
-- 当前基线为 47 个 Python 测试和 6 个 CTest 用例。新增功能同时增加正常、异常和返回路径的测试。依赖缺失或跳过的测试要单列。
+- 当前基线为 48 个 Python 测试和 6 个 CTest 用例。新增功能同时增加正常、异常和返回路径的测试。依赖缺失或跳过的测试要单列。
 - 改动文字时检查 `tools/fonts.py` 的字符收集范围。使用 Noto Sans SC 可变字体、fontTools 和 lv_font_conv 重新生成 `src/font_*.c`。图标由 `tools/icons.cjs` 生成，在 `firmware/tspi-terminal` 运行。不要直接手改生成的字模或像素数组。
 - 改 UI 后在空临时目录渲染。当前 41 页 × 4 方向 × 2 种语言 × 3 种配色共 984 个 RGB888 文件，约 1081 MiB，英文文件名追加 `-en`，米白和粉色再追加 `-ivory` 或 `-pink`。无角度后缀为 0°，另外三个方向有角度后缀。至少查看受影响页面的横竖屏、长文本、断网、无卡及禁用状态。触摸区域测试不能发现所有文字截断。
 
