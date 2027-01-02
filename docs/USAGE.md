@@ -159,7 +159,7 @@ DeepSeek 官方、MiMo 和 APIKEY.FAN 的查询地址已经内置，不用手动
 | 选择 | 如何配置和读数 |
 | --- | --- |
 | [APIKEY.FAN](https://apikey.fan/docs/usage-api) | 在服务商控制台的「管理查询密钥」创建有账户余额权限的 Usage API Key。查询整个钱包的 `data.balance`。通过该中转站使用 DeepSeek 时选此项，聊天密钥不能直接替代查询密钥 |
-| [MiMo](https://mimo.mi.com/docs/zh-CN/api/asset/balance-get) | 单独填普通 API Key。显示总可用金额扣除冻结金额后的值 |
+| [MiMo](https://mimo.mi.com/docs/zh-CN/api/asset/balance-get) | 查询可使用同一 MiMo 账户的普通语音 API Key。在查询设置中单独保存，换密钥时也要更新此处。显示总可用金额扣除冻结部分后的值 |
 | [DeepSeek](https://api-docs.deepseek.com/zh-cn/api/get-user-balance/) | 仅用于官方直连账户，按币种展示 `total_balance` |
 | 自定义 | 输入 HTTPS GET 地址，选择 Bearer 或 api-key，填独立密钥、数字字段和单位。例如 `data.accounts.0.balance` 和 `CNY`。地址不携带查询参数或密钥，不跟随重定向 |
 

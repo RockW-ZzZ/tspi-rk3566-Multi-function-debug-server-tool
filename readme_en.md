@@ -210,7 +210,7 @@ See [Web features](#web-features) for the nine tabs and their permissions.
 
 **Using AI** Configure the tool as `nas`. Choose **AI → OpenCode or Codex → New session**. Check **Cloud first** or **Local only**, then tap **Mandarin + EN** or **English**. Each recording lasts up to 20 seconds. Cloud mode uploads audio when recording stops and falls back to on-device recognition on failure. Only **Send** submits reviewed text to the chat model. Fresh images have no user credentials and use local recognition until a speech service is configured.
 
-**Balances** Set up each account in **AI → Balances** on the Web, then tap **AI → Funds** on the panel. Select the provider that bills you. Running a DeepSeek model through a relay does not imply an official DeepSeek account. APIKEY.FAN requires a Usage API Key with balance permission.
+**Balances** Set up each account in **AI → Balances** on the Web, then tap **AI → Funds** on the panel. Select the provider that bills you. Running a DeepSeek model through a relay does not imply an official DeepSeek account. APIKEY.FAN requires a separate Usage API Key with balance permission. For MiMo, you can enter the same account’s standard speech API key in the balance settings.
 
 **Characters** The AI chat and terminal render UTF-8. All 7,445 GB2312 characters passed hardware rendering tests. Serial and text file readers try UTF-8 first, then legacy Chinese encodings. Some complex scripts and emoji sequences have limited support.
 
