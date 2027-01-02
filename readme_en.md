@@ -27,11 +27,12 @@ Browse by [touchscreen menu](#touchscreen-menu) or [Web tab](#web-features).
 | 4 · Terminal | Local Bash with USB and on-screen keyboards. Choose 14, 17, 20 or 24 px. Ending a session clears its output. The LAN button shows SSH and browser access details. | Soft keyboard, resizing and exit tested. A physical keyboard is pending. |
 | 5 · Docker | Inspect containers, read logs, start, stop or restart them. The Web console gives administrators access to the local Engine API. | Verified on the board and in Edge. |
 | 6 · IoT | Modbus RTU master, frame decoder and simulated slave. Functions 03, 04, 06 and 10 with seven data types and selectable byte order. | Frame decoding on the board and virtual serial loopback passed. A physical meter and RS-485 bus are pending. |
-| 7 · Files | USB flash drives and external disks mount automatically when supported. Select eMMC, TF, a USB partition or Shared folder in the same strip. Each USB button shows a scrolling name and fixed capacity. Copy, paste, confirm deletion and eject partitions. | FAT32 flash drive tested on hardware. External hard disk testing is pending. |
+| 7 · Files | USB flash drives and external disks mount automatically when supported. Select eMMC, TF, a USB partition or Shared folder in the same strip. Each USB button shows a scrolling name and fixed capacity. Preview text, PDFs, Office text, images and silent video. Copy, paste, confirm deletion and eject partitions. | FAT32 flash drive tested on hardware. External hard disk testing is pending. |
 | 8 · Browser | Open [zcj.world](https://zcj.world/) by default, enter a URL, fill in a field, download files and revisit up to 100 recent sites. | Home page, history and downloads tested on hardware. Files go to `/home/nas/Downloads/Browser`. |
 | 9 · USB input | Touchpad with three buttons, drag and scroll. On-screen keyboard with local preview, shortcuts, modifier lock and F1–F12. USB networking remains available. | Windows recognized all three interfaces on hardware. Isolated Ubuntu input tests passed. A physical Ubuntu connection is pending. |
-| 10 · Settings | Local time with seconds, automatic and manual time sync, three themes, four orientations, language, TF mounting and formatting, system logs, firmware updates, manual backups and restore. | Theme persistence, sync, an earlier R1.2 TF installation and a system backup were tested. A full restore is pending. |
-| 11 · Resources | CPU and GPU utilization, SoC and GPU temperatures refreshed every second to one decimal place, GPU frequency, memory, eMMC, TF, live network rates and uptime. Opens after 60 idle seconds on Home. Touch anywhere to return. | Idle entry tested on hardware. Return gesture tested in simulation. |
+| 10 · AI | Browse the latest 30 OpenCode sessions, check task status, inspect input, output, reasoning and cache-read tokens, or open Terminal. | Small-screen chat and counters tested on hardware. Some models omit usage fields. |
+| 11 · Settings | Local time with seconds, automatic and manual time sync, three themes, four orientations, language, TF mounting and formatting, system logs, firmware updates, manual backups and restore. | Theme persistence, sync, an earlier R1.2 TF installation and a system backup were tested. A full restore is pending. |
+| 12 · Resources | CPU and GPU utilization, SoC and GPU temperatures refreshed every second to one decimal place, GPU frequency, memory, eMMC, TF, live network rates and uptime. Opens after 60 idle seconds on Home. Touch anywhere to return. | Idle entry tested on hardware. Return gesture tested in simulation. |
 
 Choose English within ten seconds at boot or use Settings → Language. The default is Chinese. Long labels scroll automatically. Portrait mode uses three equal cards per row. Menu cards keep their size and scroll vertically when needed. The Home OTG and TF cards open adapter details and the card directory.
 
@@ -57,6 +58,7 @@ After [signing in](#web-management-and-first-use), check available memory, eMMC 
 | Screen | Mirror the device, click, scroll, pause, resume and wake the screensaver. Clicks follow display rotation. | Requires the display service. Actions affect the board. The Samba password and login QR code are masked. Mirrored taps cannot send USB keystrokes or mouse input. |
 | Serial | Choose a USB port by chip and baud rate, open or close it, send text or HEX, monitor incoming data and byte counts, and toggle logging. | The display and browser share a port. Logging requires a writable TF card. |
 | IoT | Run a Modbus RTU master, decode a HEX frame or simulate a slave. Read and write using 03, 04, 06 or 10. Set and monitor registers, select a type and change byte order. | Uses the same device and register banks as the panel. Confirm writes. Frame parsing works offline. |
+| AI | Set a provider URL and key, fetch or enter a model, set context and output limits, modalities and reasoning effort. Switch back to official accounts. Start, continue or stop a task and inspect token counts. | Sign in as `nas`. Web tasks have read-only tools scoped to `~/AI`. Custom credentials stay on the board, separate from official logins. |
 | Data files | Inspect TF partitions, card identity, mount status and share paths. Mount, format as exFAT, preview folders and verify firmware. | Formatting requires the final four card ID digits and erases the partition. The preview is read-only. Use Screen → Files to copy or delete, and Settings → Firmware for installation, backup or restore. |
 | Docker | Inspect containers, images, networks, volumes and logs. Start, stop, restart and delete resources. Use templates or send requests to the Engine API. | Requires administrative access and gives control of the host. See [Web management](#web-management-and-first-use). |
 
@@ -76,7 +78,7 @@ These Home screens were rendered by the ARM64 LVGL application with no periphera
 
 ## UI navigation
 
-The panel has 41 pages including dialogs and editors. The tree groups shared pages by entry point.
+The panel has 43 pages including dialogs and editors. The tree groups shared pages by entry point.
 
 ```text
 Boot language selection → Workbench
@@ -98,13 +100,14 @@ Boot language selection → Workbench
 │   ├── Parse frame → HEX with CRC / decoded values
 │   └── Slave → seed / start / stop / monitor registers
 ├── Files
-│   ├── eMMC / TF card / USB volume → browse / copy / paste / delete
+│   ├── eMMC / TF card / USB volume → browse / open / copy / paste / delete
 │   ├── USB volume root → Eject → confirm
 │   └── Shared folder → view credentials and return to the same directory
 ├── Browser → address / navigation / input / downloads / history / clear
 ├── USB input
 │   ├── Touchpad → pointer / left, middle and right buttons / drag / scroll
 │   └── Keyboard → preview / large BS / Clear / characters / symbols / arrows / modifier lock / shortcuts / function keys
+├── AI → session status / token usage / terminal
 ├── Settings
 │   ├── Time sync / theme / rotation / language
 │   ├── TF card → mount / format / Shared folder
@@ -132,6 +135,10 @@ flowchart TB
     ui --> work["tspi-work · nas"]
     work --> console["Bash / PTY / pyte"]
     work --> files["eMMC, TF and USB storage"]
+    files --> viewer["Read-only viewer · Pillow / Poppler / FFmpeg"]
+    work --> agent["tspi-agent · sessions and settings"]
+    web --> agent --> oc["OpenCode CLI / SQLite"]
+    console --> oc
     udev["USB hotplug"] --> usb["tspi-usb@ per volume"]
     usb --> files
     ui --> network["tspi-network.socket"]
@@ -187,7 +194,9 @@ The dashboard shows live board data with English selected for this browser previ
 4. **Join a tailnet.** Scan the panel QR code or open the official login link on the Tailscale tab with Cockpit administrative access. First login blocks inbound connections. Change passwords and review access policies before allowing remote access. Turning Tailscale off stops the service, disables autostart and retains the login. The built-in TUN driver stays available. Signing out requires a new login. No subnet or exit routes are advertised by the UI.
 5. **Manage storage.** Use Settings → TF card to mount or format a card. Formatting erases it. Open `\\192.168.7.2\TF` in Windows Explorer as `nas` using the password shown under Files → Shared folder. Save a backup before installing anything.
 
-See [Web features](#web-features) for the eight tabs and their permissions.
+See [Web features](#web-features) for the nine tabs and their permissions.
+
+**Using AI** Sign in as `nas` and configure a model in **AI**. In the panel terminal run `opencode`, type at `You>` and use `/exit` to return to Bash. Web and panel chat use read-only tools. For the full interface use `opencode` over SSH or `opencode --tui`. Existing OpenAI, OpenCode Zen and Go credentials remain separate from custom settings. See the [login and configuration guide in Chinese](docs/USAGE.md#ai).
 
 **Docker administrators can control the entire host.** Use Cockpit administrative access only on trusted networks. The workbench uses the local Unix socket. It does not expose a Docker TCP listener.
 
@@ -218,10 +227,11 @@ firmware/
   phase2/                    Package list and peripheral configuration
   tspi-terminal/
     src/                     LVGL pages, themes, fonts, rotation and mirroring
-    linux/                   Modbus RTU, browser, OTG HID, network, storage and recovery services
+    linux/                   Modbus RTU, browser, AI, viewer, HID, network, storage and recovery
     units/                   systemd units
     web/                     Cockpit console and translation dictionary
     tests/ tools/ licenses/  Tests, asset generation and third-party notices
+    agent-deps.sh            Install and verify OpenCode 1.19.6 for ARM64
     *.sh terminal.config     Build scripts and kernel options
 hardware/R6/                 STEP, UV print files and assembly guide
 tools/                       Frame export, documentation checks and local recovery

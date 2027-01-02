@@ -26,7 +26,7 @@
 
 | 维护对象 | 内容与同步触发条件 |
 | --- | --- |
-| [README.md](README.md) 与 [readme_en.md](readme_en.md) | 中英文功能清单分为触屏十一个菜单和 Web 八个页签，按实际显示顺序列出。Web 页签名取自 `web/index.html` 和 `web/en.json`，标明管理员权限和需要转到屏幕操作的功能。两种语言的入口、操作、状态、账号、Web 页签、系统软件、目录树和许可证一致。UI 图片各用对应语言，外壳共用同一套图。两份说明互链。 |
+| [README.md](README.md) 与 [readme_en.md](readme_en.md) | 中英文功能清单分为触屏十二个菜单和 Web 九个页签，按实际显示顺序列出。Web 页签名取自 `web/index.html` 和 `web/en.json`，标明管理员权限和需要转到屏幕操作的功能。两种语言的入口、操作、状态、账号、Web 页签、系统软件、目录树和许可证一致。UI 图片各用对应语言，外壳共用同一套图。两份说明互链。 |
 | [功能说明](docs/FEATURES.md) 与 [使用说明](docs/USAGE.md) | 路径、按钮、默认行为、输入格式、失败提示、前提和数据风险。按屏幕和 Web 实际操作复核。 |
 | [构建](docs/BUILD.md) 与 [维护](docs/MAINTENANCE.md) | 依赖、脚本、内核选项、服务、权限、刷写、故障定位和恢复流程。修改部署方式或服务接口时同步。 |
 | [验证记录](docs/VALIDATION.md) | 记录当前源码提交、固件摘要、是否刷入、模拟与实板范围和未覆盖项。替换过期结论，保留影响当前升级的事实。 |
@@ -56,6 +56,8 @@
 | Docker | `desktop-deps.sh`、`linux/engine.py`、`web/engine.js` | 网页管理员直接使用本机 API，触屏仅使用固定操作。保持认证检查，使用专用测试容器，完成后清理 |
 | 网页屏幕 | `src/mirror.c`、`linux/tspi-ctl screen`、`web/screen.js` | 验证缩放、旋转、过期点击、暂停、断连、屏保唤醒和密码遮挡。仅经 Cockpit 登录会话和本地套接字访问 |
 | 网页与后台 | `web/`、`linux/tspi-ctl`、`linux/hub.py`、`units/tspi-core.service` | 网页通过 Cockpit 已认证会话调用 CLI。面板退出后后台仍须可用 |
+| 文件预览 | `src/viewer.inc`、`src/work.inc`、`linux/viewer.py`、`workbench.py`、`tools/browser_debs.py` | 打开时重验文件身份和权限。测试文本、Office、图片、多页 PDF、视频暂停与跳转、非法链接、超限和退出释放 |
+| AI | `agent-deps.sh`、`linux/agent.py`、`web/agent.js`、`src/ai.inc`、`units/tspi-agent.*` | 固定 ARM64 程序、校验值与许可。区分小屏、原生终端和网页权限。保持官方登录与第三方配置隔离 |
 | OTG、联网和校时 | `linux/otg.py`、`usbnet.py`、`05-tspi-otg.*`、`tspi-cell`、`80-tspi-time.conf` | RNDIS/NCM、DHCP、SSH、联网时间同步及断网恢复。EC20 默认不拨号。维护 APN 数据库和接口统计。`linux/tspi-ethernet` 只调整板载百兆口的协商范围 |
 | 虚拟键鼠 | `src/hid.inc`、`hid-module.sh`、`linux/otg.py`、`units/tspi-panel.service` | 保留网卡接口顺序，键鼠只接收本机触屏输入。测试四向手势、修饰键、退出释放、镜像隔离和网卡回退 |
 | USB 存储 | `linux/90-tspi-usb.rules`、`units/tspi-usb@.service`、`linux/usbdrive.py`、`linux/workfiles.py`、`src/work.inc` | 仅匹配 USB 块设备。保留挂载身份复核、旧句柄失效、只读提示和卸载确认。USB 分区与 eMMC、TF 卡和网络共享文件夹同栏，按卷标、设备型号、分区名依次取名，容量独立一行。检查长卷标滚动、竖屏横滑、横屏竖滑及 Web 滚轮。同步 `install.sh`、`pack.sh` 和测试 |
@@ -65,13 +67,14 @@
 
 - **配色**　`src/theme.inc` 负责深色、米白和粉色。两种浅色所有文字使用纯黑色，状态可通过底色、图标和文字区分。保持主题持久化和二维码白色留边。
 
+- **AI**　在隔离 HOME 和本地模拟接口测试。确认屏幕终端输入 `opencode` 立即显示 `You>`，支持翻页、取消、新会话和返回 Bash。SSH 保留原生界面。核对模型列表、手工配置、切换与删除、任务状态和输入输出 Token。避免将服务地址、密钥、认证文件、会话、含凭据的截图或测试日志复制进源码、文档、固件及提交历史。真实模型调用需用户授权。
 - **网络**　新增网络相关功能统一放在「网络」内，保留首页 OTG 与终端局域网快捷入口。设置页继续管理 TF 和校时。触屏入口见 `src/net.inc`，Web 见 `web/network.js`。保持固定尺寸和滚动，核对横竖屏返回路径。
 - **接口选择**　`linux/netcheck.py` 只选有线或已联网的 Wi-Fi。不要把 OTG、蜂窝、容器或 Tailscale 虚拟网卡当成测速出口。保留实测目标、接口绑定与测试期间的链路检查。除 Cloudflare 外仅收录中国大陆公网节点，新增前在实板验证双向传输。
 - **异地访问**　`tspi-network.socket` 提供本机 Wi-Fi 和 Tailscale 操作。无线密码只经本地套接字与 NetworkManager D-Bus 传递，二维码须在镜像中遮挡。禁止把授权链接、密钥和节点状态目录写入日志、镜像模板或仓库。Web 管理操作需 Cockpit 管理员通道。验证开关前后检查 OTG、SSH、路由、`tailscale0` 和 `tailscaled`。内核保留 `CONFIG_TUN=y`，出厂关闭服务。
 
 - **界面**　物理屏幕为 480 × 800。0° 和 180° 用竖屏，90° 和 270° 用 800 × 480 横屏。触摸目标至少 72 × 72 像素，不能重叠或越界。切换后预览 15 秒，确认才写入 `/var/lib/tspi-panel/rotation`。取消、超时或写入失败应恢复原方向。
 - **语言**　开机 10 秒未选进入中文，设置页手动切换不超时。语言写入 `/run/tspi-panel/language`，确认的方向单独保存在持久目录。新增文案同步英文词表和字库，数字、原始数据与命令保留原文。为相邻控件分配明确的文字宽度，长文本滚动不应被周期刷新反复重置。
-- **屏保**　首页最后四项依次为浏览器、虚拟键鼠、系统设置和系统资源。仅首页无操作 60 秒自动进入，资源页约每秒更新一次。首次触摸任意位置只返回上一页，吞掉本次按压直到松手。CPU 和网速基于相邻采样差值。SoC 与 GPU 温度按 thermal zone 类型识别，以摄氏度显示一位小数，检查编号变化、读取失败和无效值。GPU 读数缺失时显示 `--`，真实的 0% 仍要显示。
+- **屏保**　首页最后五项依次为浏览器、虚拟键鼠、AI、系统设置和系统资源。仅首页无操作 60 秒自动进入，资源页约每秒更新一次。首次触摸任意位置只返回上一页，吞掉本次按压直到松手。CPU 和网速基于相邻采样差值。SoC 与 GPU 温度按 thermal zone 类型识别，以摄氏度显示一位小数，检查编号变化、读取失败和无效值。GPU 读数缺失时显示 `--`，真实的 0% 仍要显示。
 - **时间**　触屏与网页均使用板端时间并显示到秒。保留自动 NTP、手动 `timesync` 以及独立的 `timezone`。校时成功必须有新同步记录，测试无网络、重复点击和时区切换。不要让客户端直接写系统时钟。
 - **通信**　面板和 CLI 连接 `/run/tspi/core.sock`。普通请求用单行 JSON 数组，`panel` 响应按行定位，当前为 76 个字段。修改字段时同步更新 `linux/hub.py` 的 `panel()`、`src/view.c` 的索引与 `FIELDS`、`tests/test.py` 的 `test_panel`。涉及公共状态时核对网页。特权操作走 `control.py` 的固定指令，保持参数校验。
 - **串口**　屏幕默认 HEX，接受 0–9 和 A–F，每次 1–16 字节。空输入、奇数位、关闭或更换端口后禁止错误发送。内核消息和外接 USB-UART 采集的 DEBUG 输出要明确区分。
@@ -97,14 +100,15 @@ node --check "$X/web/screen.js"
 node --check "$X/web/engine.js"
 node --check "$X/web/network.js"
 node --check "$X/web/modbus.js"
+node --check "$X/web/agent.js"
 cmake -S "$X" -B "$X/build/host" -DCMAKE_BUILD_TYPE=Release
 cmake --build "$X/build/host" -j4
 ctest --test-dir "$X/build/host" --output-on-failure
 ```
 
-- 当前基线为 48 个 Python 测试和 6 个 CTest 用例。新增功能同时增加正常、异常和返回路径的测试。依赖缺失或跳过的测试要单列。
+- 当前基线为 53 个 Python 测试和 6 个 CTest 用例。新增功能同时增加正常、异常和返回路径的测试。依赖缺失或跳过的测试要单列。
 - 改动文字时检查 `tools/fonts.py` 的字符收集范围。使用 Noto Sans SC 可变字体、fontTools 和 lv_font_conv 重新生成 `src/font_*.c`。图标由 `tools/icons.cjs` 生成，在 `firmware/tspi-terminal` 运行。不要直接手改生成的字模或像素数组。
-- 改 UI 后在空临时目录渲染。当前 41 页 × 4 方向 × 2 种语言 × 3 种配色共 984 个 RGB888 文件，约 1081 MiB，英文文件名追加 `-en`，米白和粉色再追加 `-ivory` 或 `-pink`。无角度后缀为 0°，另外三个方向有角度后缀。至少查看受影响页面的横竖屏、长文本、断网、无卡及禁用状态。触摸区域测试不能发现所有文字截断。
+- 改 UI 后在空临时目录渲染。当前 43 页 × 4 方向 × 2 种语言 × 3 种配色共 1032 个 RGB888 文件，约 1134 MiB，英文文件名追加 `-en`，米白和粉色再追加 `-ivory` 或 `-pink`。无角度后缀为 0°，另外三个方向有角度后缀。至少查看受影响页面的横竖屏、长文本、断网、无卡及禁用状态。触摸区域测试不能发现所有文字截断。
 
 ```bash
 mkdir -p "$P/temp"

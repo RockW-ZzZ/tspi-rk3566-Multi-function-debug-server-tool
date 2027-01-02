@@ -33,6 +33,21 @@
 - **浏览器**　`src/browser.inc` 通过本地套接字向独立账户 `tspi-browser` 下的 WebKitGTK 请求画面。排查 `systemctl status tspi-browser.socket` 和 `journalctl -b -u tspi-browser.service`，确认 Xvfb、GTK、中文字体、系统时间及域名解析。无下载时退出页面或连续 120 秒未收到请求，进程会退出，按需再次启动。
 - **下载与隐私**　服务将 `/home/nas/Downloads/Browser` 绑定到专用工作目录的 `Downloads`，目录归 `tspi-browser:nas`，权限 2770。检查空间、权限和是否有 3 个在途下载。最终文件由 nas 组读取，不能覆盖同名文件。历史保存在 `/var/lib/tspi-browser/history.json`，通过界面清空。避免把历史和下载文件写入公共构建或测试日志。
 
+### 浏览器响应缓慢
+
+实板一次 Xvfb 窗口采集处理 1,224,960 字节。连续 25 次测得中位耗时约 26 ms，P95 约 32 ms。当前 WebKit 关闭硬件加速，LVGL 浏览页的更新间隔为 220 ms，即使页面已加载，每秒也只能更新约 4.5 次。按住触屏时还会跳过重绘，拖动比点击更明显。排查时用本地静态页区分网络等待与绘制延迟，分别记录屏幕抓帧和 UI 刷新间隔。此次测量未调节刷新策略。
+
+## OpenCode 与语音输入评估
+
+**选型**　采用 [OpenCode 1.19.6](https://github.com/anomalyco/opencode/releases/tag/v1.19.6) 的 Linux ARM64 程序。[多服务商配置](https://opencode.ai/docs/providers/) 可复用现有官方授权，命令行 JSON 事件便于对接网页。备选的 [Codex CLI](https://github.com/openai/codex) 也有 ARM64 构建。[Pi](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/README.md) 的常规 npm 安装还需 Node.js 环境。当前只随固件安装 OpenCode。
+
+- **入口**　`/usr/local/bin/opencode` 指向 `linux/agent.py`。无参数且连接本地 `tspi-work.service` 的 PTY 时进入文本模式。原生界面会在初始化时清屏并隐藏光标，弱算力设备可空白十几秒。见到 `You>` 即可输入。用 `--chat` 检查小屏模式，`--tui` 检查原生模式，`--version` 检查程序路径。板上已有交互会话时在独立 PTY 复现，避免重启工作服务。
+- **网页**　Cockpit 以登录用户调用 `opencode --tspi-api`，请求从标准输入送入。检查 `systemctl status tspi-agent.socket`、`journalctl -b -u tspi-agent.service` 和 `/run/tspi-agent.sock` 的所有者及权限。仅允许 `nas` 访问，不开放额外 TCP 监听。网页与小屏文本模式各自启动只读任务。需要命令或编辑时用原生终端逐次授权。
+- **凭据**　`~/.local/state/tspi-agent` 目录权限 0700。第三方配置位于 `profiles.json`，密钥另存 0600 明文文件。自定义模式隔离 XDG 目录。官方授权仍在 `~/.local/share/opencode/auth.json`，恢复操作切换 OpenCode 服务商，不读取 Codex CLI 登录文件。切换配置不删除历史会话。用临时 HOME 和模拟服务验证，禁止将密钥、授权二维码和任务内容写入公开日志。
+- **统计**　面板只显示最近 30 个顶层会话的摘要。读取两套 `opencode.db` 的 `session`、`message`，升级 CLI 时核对表结构。网页当前任务由进程追踪，其他会话按最近消息和更新时间推断。长时间无更新时可能显示空闲，缺失的 Token 数按零显示。
+
+**语音输入可行性**　实板可见 RK809 录音通道和 `/dev/snd/pcmC0D0c`，内核支持 USB 音频。尚未验证板载麦克风、接线、增益和噪声。建议先在管理页通过 [getUserMedia](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia) 在可信 HTTPS 环境申请电脑或手机的麦克风授权。按住说话，将录音交给独立语音识别服务，先显示转写结果，由用户编辑和确认后才提交任务。板端可接 USB 麦克风，离线识别需另测实时率、内存和温升。模型声明音频输入能力不能保证提供转写接口。[Skydive 官方说明](https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows) 面向电脑上的 ChatGPT 应用，本固件未集成该功能。
+
 ## 终端、文件和容器服务
 
 - 板端 `tspi-work.socket` 通过 `/run/tspi-work.sock` 按需启动 `tspi-work.service`。服务以 `nas` 运行，核对对端身份，只接收本地面板用户 `tspi` 的请求。排查时看 `systemctl status tspi-work.socket`、`journalctl -b -u tspi-work`。重启此服务会中断终端和复制任务。
@@ -40,6 +55,7 @@
 - USB 存储由 `90-tspi-usb.rules` 触发 `tspi-usb@.service`，绑定对应的 systemd 设备单元。`linux/usbdrive.py` 核对 USB 总线、设备号和内核磁盘序列号，跳过已有挂载和堆叠设备。挂载点为 `/run/tspi-usb/<设备名>-<DISKSEQ>`。卷标只用于显示。浏览时核对挂载 ID，重新插入后旧句柄自动失效。
 - 排查时先执行 `lsblk -o NAME,TRAN,SIZE,FSTYPE,MOUNTPOINTS`，再按实际分区查看 `journalctl -b -u tspi-usb@sda1.service`。更新规则和单元后执行 `sudo systemctl daemon-reload` 与 `sudo udevadm control --reload-rules`。新规则在下次插入时生效。手动卸载使用正常 `umount`，设备忙时不强制卸载。
 - `linux/workfiles.py` 按目录句柄浏览，复制和删除依赖已列出的条目标识。拒绝符号链接跳转、同名覆盖与跨挂载点递归。目录确认时计算内容元数据摘要，执行前再核对。大目录删除并非原子操作，先备份重要文件，勿在共享端同时改写。
+- `src/viewer.inc` 经 `workbench.py` 请求 `linux/viewer.py`。后端按文件标识复核，使用 `O_NOFOLLOW` 打开普通文件，将只读描述符传给受限解码子进程。文本和 Office 检查尺寸，压缩文档限制解压总量，视频禁用网络协议。排查时先用已知正常的小文件，再核对 Pillow、Poppler、catdoc、FFmpeg、中文字体和读取权限。退出查看器后检查子进程释放，再卸载移动存储。
 - `linux/engine.py` 有两个调用入口。触屏由 `control.py` 校验容器 ID 和操作名。网页由 `web/engine.js` 通过 Cockpit 管理员会话直接向本机 Docker Engine API 发起请求。不可把套接字权限授给匿名用户。可用 `sudo docker info`、`systemctl status docker containerd` 排查。浏览器提示 Not permitted 时检查 Cockpit 是否已切到管理员权限。
 - 系统包含 Ubuntu 的 docker.io、containerd、runc、python3-pyte。当前内核未启用 NF_TABLES，构建和这次实板部署均使用 legacy 版 iptables 及 ip6tables。升级内核后应重新核验容器网络、转发和服务绑定。
 - 固件默认系统账号信息按项目要求集中在 [README](../README.md#固件账号与密码)。用户按实际情况改密。不要把设备改密后的值、网络口令或独立共享口令复制到维护记录。

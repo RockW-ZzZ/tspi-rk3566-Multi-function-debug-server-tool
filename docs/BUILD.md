@@ -15,13 +15,14 @@ node --check "$X/web/screen.js"
 node --check "$X/web/engine.js"
 node --check "$X/web/network.js"
 node --check "$X/web/modbus.js"
+node --check "$X/web/agent.js"
 python3 tools/check_docs.py
 cmake -S "$X" -B "$X/build/host" -DCMAKE_BUILD_TYPE=Release
 cmake --build "$X/build/host" -j4
 ctest --test-dir "$X/build/host" --output-on-failure
 ```
 
-构建时通过 `tools/compile_language.py` 把 `web/en.json` 编译为 `english.inc`，网页读取同一份词表。主机上的六个 CTest 用例覆盖页面布局、双语文案、HEX 键盘、旋转与屏保、语言选择与屏幕镜像、资源采样。旋转测试通过本地事件文件模拟触摸，捕获虚拟键鼠报告核对位移、滚轮、拖动、组合键及按键释放。屏幕镜像测试要求远程点击不生成输入。测试无需连接真实电脑。用 `tspi_ui --render` 在当前目录输出两种语言、三种配色、四个方向的 41 页 RGB888 帧，共 984 张，建议先切换到空临时目录，预留至少 1.2 GiB。英文文件带 `-en`，米白与粉色分别追加 `-ivory`、`-pink`，例如 `screen-00-90-en-pink.rgb`。在有 Pillow 的 Python 3.9 及以上环境运行 `python3 tools/export_panels.py /path/to/frames`，同时更新 12 张首页菜单 PNG。另在实板切换中文和英文后，分别截取 Cockpit 工作台的「设备管理」主内容，存为 `docs/images/web-home-zh.png` 和 `docs/images/web-home-en.png`。预览目录只保留这 14 张图。文件名无角度后缀时为 0°，90° 和 270° 按 800 × 480 读取，其余按 480 × 800 读取。截图为转正后的逻辑画面，实际帧缓冲始终为 480 × 800。不要提交包含现场凭据、网络标识和日志的截图。
+构建时通过 `tools/compile_language.py` 把 `web/en.json` 编译为 `english.inc`，网页读取同一份词表。主机上的六个 CTest 用例覆盖页面布局、双语文案、HEX 键盘、旋转与屏保、语言选择与屏幕镜像、资源采样。旋转测试通过本地事件文件模拟触摸，捕获虚拟键鼠报告核对位移、滚轮、拖动、组合键及按键释放。屏幕镜像测试要求远程点击不生成输入。测试无需连接真实电脑。用 `tspi_ui --render` 在当前目录输出两种语言、三种配色、四个方向的 43 页 RGB888 帧，共 1032 张，建议先切换到空临时目录，预留至少 1.2 GiB。英文文件带 `-en`，米白与粉色分别追加 `-ivory`、`-pink`，例如 `screen-00-90-en-pink.rgb`。在有 Pillow 的 Python 3.9 及以上环境运行 `python3 tools/export_panels.py /path/to/frames`，同时更新 12 张首页菜单 PNG。另在实板切换中文和英文后，分别截取 Cockpit 工作台的「设备管理」主内容，存为 `docs/images/web-home-zh.png` 和 `docs/images/web-home-en.png`。预览目录只保留这 14 张图。文件名无角度后缀时为 0°，90° 和 270° 按 800 × 480 读取，其余按 480 × 800 读取。截图为转正后的逻辑画面，实际帧缓冲始终为 480 × 800。不要提交包含现场凭据、网络标识和日志的截图。
 
 只更新已安装 R1.2 的触屏程序时，可参考[面板维护](MAINTENANCE.md)，无需重装系统。原归档镜像及其签名清单保持不变。
 
@@ -37,6 +38,12 @@ ctest --test-dir "$X/build/host" --output-on-failure
 | `ref/系统镜像/kernel6.1/【镜像】Ubuntu22` | `tspi-1m-kernel6.1-ubuntu22-hdmi-20261203.img`，仅用于提取并核验 recovery ramdisk |
 
 另需 ARM64 交叉工具链、qemu-aarch64-static、已配置的 binfmt、rsync、cpio、设备树工具、u-boot-tools、文件系统工具、SDK 构建依赖及足够的磁盘空间。脚本使用隔离挂载和 chroot。请确认 `sudo -n` 在编译机上可用。
+
+## OpenCode 与文件查看器
+
+- `install.sh` 调用 `agent-deps.sh`，从 npm 获取固定的 `opencode-linux-arm64@1.19.6`。在 `$W/agent-debs` 缓存下载包，校验归档和解包后程序的 SHA-256，再复制到根文件系统。更新版本时同步校验值、`licenses/opencode-LICENSE.txt` 和会话数据库兼容性。板上不需要 Node.js。
+- 确认 `/usr/local/bin/opencode` 指向 `../libexec/tspi/agent.py`，真实二进制位于同目录的 `opencode-bin`。启用 `tspi-agent.socket` 并检查 `nas` 可调用。构建不导入任何用户的配置、历史或授权文件。
+- 通过 `tools/browser_debs.py` 把 `python3-pil`、`python3-defusedxml`、`poppler-utils`、`catdoc` 和 `ffmpeg` 的 ARM64 依赖加入根文件系统。检查文泉驿字体、`pdfinfo`、`pdftoppm`、`ffprobe` 及 `ffmpeg`。打包前核对根分区容量、软件包清单、签名和隔离运行结果。
 
 ## 网络和内核依赖
 

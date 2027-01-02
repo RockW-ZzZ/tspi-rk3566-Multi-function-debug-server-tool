@@ -33,11 +33,12 @@ Used tspi RK3566, paired with the Lc 3.1-inch MIPI screen and the Lc 4G-HUB expa
 | 4 · 终端 | 本地 Bash、USB 键盘、屏幕键盘、14 / 17 / 20 / 24 四档字号、结束会话清屏。右下角「局域网」显示 SSH 与网页地址 | 实板验证屏幕键盘、字号和清屏。USB 实物键盘待测 |
 | 5 · Docker | 触屏查看容器状态、日志、启停和重启。网页管理员可直接调用本机 Docker Engine API | 实板测试容器生命周期，Edge 测试管理员接口 |
 | 6 · 物联网 | [Modbus RTU](docs/USAGE.md#modbus-rtu) 主站读写、整帧解析与模拟从机。支持 03、04、06、10，七种数据类型，可选字节序 | 实板解析和虚拟串口回环通过。外接仪表与 RS-485 总线待测 |
-| 7 · 文件管理 | 插入 U 盘或 USB 移动硬盘后自动尝试挂载。eMMC、TF、USB 分区和网络共享文件夹同栏，显示盘名和容量，长名称自动滚动。支持跨盘复制粘贴、删除确认、权限提醒和 USB 卸载 | FAT32 U 盘实测自动挂载、浏览和卸载。移动硬盘实物待测 |
+| 7 · 文件管理 | 插入 U 盘或 USB 移动硬盘后自动尝试挂载。eMMC、TF、USB 分区和网络共享文件夹同栏，显示盘名和容量，长名称自动滚动。可打开文本、PDF、Office 正文、图片和静音视频。支持跨盘复制粘贴、删除确认、权限提醒和 USB 卸载 | FAT32 U 盘实测自动挂载、浏览和卸载。移动硬盘实物待测 |
 | 8 · 浏览器 | 默认打开 [zcj.world](https://zcj.world/)，支持自定义网址、网页输入、下载和最近 100 条历史记录 | 实板验证主页、历史记录与下载。文件在 `/home/nas/Downloads/Browser` |
 | 9 · 虚拟键鼠 | OTG 同时提供触控板、屏幕键盘和网卡。支持三键、滚轮、拖动、输入预览、快捷键、组合键锁定及 F1–F12 | Windows 实板识别三种设备。Ubuntu 通过隔离输入测试，实体直连待测 |
-| 10 · 系统设置 | 本地时间到秒，自动与手动校时，深色、米白和粉色，四向旋转，语言切换，TF 挂载和格式化，系统日志，固件更新，手动备份和恢复 | 实测切换配色与启动恢复、校时、早期 R1.2 TF 写入及系统备份。未执行真实回退 |
-| 11 · 系统资源 | CPU 与 GPU 占用率、SoC 与 GPU 实时温度（每秒刷新，显示至 0.1 ℃）、GPU 频率、内存、eMMC、TF、实时网速和开机时长。首页无操作 60 秒进入，触摸返回 | 实测闲置进入，模拟触摸返回 |
+| 10 · AI | 查看最近 30 个 OpenCode 会话的任务状态、输入、输出、思考和缓存读取 Token，跳转终端 | 实板验证小屏对话、任务状态和计数。模型可能不提供全部用量字段 |
+| 11 · 系统设置 | 本地时间到秒，自动与手动校时，深色、米白和粉色，四向旋转，语言切换，TF 挂载和格式化，系统日志，固件更新，手动备份和恢复 | 实测切换配色与启动恢复、校时、早期 R1.2 TF 写入及系统备份。未执行真实回退 |
+| 12 · 系统资源 | CPU 与 GPU 占用率、SoC 与 GPU 实时温度（每秒刷新，显示至 0.1 ℃）、GPU 频率、内存、eMMC、TF、实时网速和开机时长。首页无操作 60 秒进入，触摸返回 | 实测闲置进入，模拟触摸返回 |
 
 **电脑没有键鼠时**　用数据线把泰山派 OTG 口接到电脑。点首页「虚拟键鼠」，看到「已连接」即可滑动移动指针、轻触单击，或点「屏幕键盘」输入。顶部预览本机发送的字符。点加大的 BS 退格，点「清空」只清除本机预览。点「快捷键」使用常用组合，点「锁定组合」可连续复用修饰键。Web 镜像遮挡输入框，只有板上触摸能发送键鼠操作。关闭 OTG 会同时断开键鼠和网卡。向上滑动首页可找到「系统设置」。详见[虚拟键鼠](docs/USAGE.md#虚拟键鼠)。
 
@@ -63,6 +64,7 @@ Used tspi RK3566, paired with the Lc 3.1-inch MIPI screen and the Lc 4G-HUB expa
 | 屏幕 | 同步实板画面，点击、滚动、暂停、继续或唤醒屏保。旋转后点击位置同步调整 | 需要触屏服务运行。共享密码和授权二维码会被遮挡。点击虚拟键鼠不会向电脑发送输入 |
 | 串口助手 | 按芯片名选择串口，设置波特率，打开或关闭端口，收发文本或 HEX，查看收发计数，启停 TF 记录 | 与触屏共用串口。记录需要可写的 TF 卡 |
 | 物联网 | Modbus RTU 主站读写、完整 HEX 帧解析、模拟从机启停、预置及监视寄存器。支持 03、04、06、10、七种类型与可选字节序 | 登录后可用。与触屏共用串口和模拟寄存器，写入需确认。解析无需接线 |
+| AI | 配置 OpenCode 的服务地址、密钥、模型、上下文、输出上限、输入输出类型和思考强度。拉取模型，切回官方账户，新建、继续或停止任务，查看会话和 Token | 使用 `nas` 登录。Web 任务只读 `~/AI`，官方登录与第三方配置分开保存。密钥保存在板上，勿放入截图及仓库 |
 | 数据文件 | 查看分区、卡号、挂载状态及共享路径，一键挂载、格式化为 exFAT、预览目录和校验固件 | 格式化需输入卡号末四位，会清空分区。目录预览只读，复制和删除请到「屏幕 → 文件管理」，更新、备份和恢复请到「系统设置 → 固件更新」 |
 | Docker | 管理容器、镜像、网络和卷，查看日志和详情，启停、重启或删除资源，使用模板或直接发送 Engine API 请求 | 需要管理员权限，操作可影响整台主机。详见 [Docker 管理员接口](#docker-管理员接口) |
 
@@ -82,7 +84,7 @@ Used tspi RK3566, paired with the Lc 3.1-inch MIPI screen and the Lc 4G-HUB expa
 
 ## UI 页面结构
 
-触屏共有 **41 个页面**，含语言选择、首页和确认页。下图按主要入口排列，括号内标出复用入口或操作。网页工作台另列。
+触屏共有 **43 个页面**，含语言选择、首页和确认页。下图按主要入口排列，括号内标出复用入口或操作。网页工作台另列。
 
 ```text
 开机选择语言（10 秒后默认中文）
@@ -112,13 +114,14 @@ Used tspi RK3566, paired with the Lc 3.1-inch MIPI screen and the Lc 4G-HUB expa
 │   ├── 解析帧 → 输入完整 HEX 帧 → CRC 校验及解码
 │   └── 模拟从机 → 设置数值 / 启停 / 寄存器监视
 ├── 文件管理
-│   ├── eMMC / TF 卡 / USB 分区 → 浏览、复制、粘贴和确认删除
+│   ├── eMMC / TF 卡 / USB 分区 → 浏览、打开预览、复制、粘贴和确认删除
 │   ├── USB 分区根目录 → 卸载 → 确认
 │   └── 网络共享文件夹 → 查看凭据后返回原目录
 ├── 浏览器 → 网址 / 前进后退 / 主页 / 网页输入 / 下载 / 历史记录与清空确认
 ├── 虚拟键鼠
 │   ├── 触控板 → 移动、单击、左中右键、拖动、滚动
 │   └── 屏幕键盘 → 输入预览、加大 BS、清空、字符、符号、方向键、锁定组合、快捷键、Fn 功能键
+├── AI → 会话翻页 / 状态 / Token 用量 / 终端
 ├── 系统设置
 │   ├── 界面配色（深色 / 米白 / 粉色）
 │   ├── 联网校时（点按后立即同步）
@@ -160,6 +163,10 @@ flowchart TB
     ui --> work["tspi-work · nas 用户"]
     work --> tty["PTY / Bash / pyte"]
     work --> fs["eMMC、TF 和 USB 文件管理"]
+    fs --> viewer["只读查看器 · Pillow / Poppler / FFmpeg"]
+    work --> agent["tspi-agent · 会话与配置"]
+    web --> agent --> oc["OpenCode CLI / SQLite"]
+    tty --> oc
     udev["USB 存储热插拔"] --> usb["tspi-usb@ · 每个分区独立挂载"]
     usb --> fs
     work -->|容器操作| ctl["tspi-control · 按需启动"]
@@ -186,9 +193,10 @@ flowchart TB
 | 调试后台 | `tspi-core` 管理串口、外接芯片烧录、设备状态和日志 | `linux/hub.py`、`isp.py`、`tspi-ctl` |
 | 物联网 | `tspi-modbus.socket` 按需启动 Modbus RTU 进程，独占所选串口，主站和模拟从机互斥 | `src/modbus.inc`、`web/modbus.js`、`linux/modbus.py` |
 | 浏览器 | `tspi-browser.socket` 按需启动独立 WebKitGTK 和 Xvfb 服务，使用锁定账号 `tspi-browser`，下载保存至 eMMC | `src/browser.inc`、`linux/browser.py` |
-| 文件与终端 | `tspi-work.socket` 按需启动普通用户服务，用 Linux 权限控制文件读写。终端运行交互式 Bash | `linux/workbench.py`、`workfiles.py`、`usbdrive.py` |
+| 文件与终端 | `tspi-work.socket` 按需启动普通用户服务，用 Linux 权限控制文件读写。终端运行交互式 Bash | `linux/workbench.py`、`workfiles.py`、`usbdrive.py`、`viewer.py` |
+| AI 助手 | `tspi-agent.socket` 以 `nas` 身份管理任务和统计，终端与 Web 共用 OpenCode 1.19.6 | `src/ai.inc`、`linux/agent.py`、`web/agent.js` |
 | 系统操作 | `tspi-control.socket` 按请求启动特权服务。校验参数后处理挂载、校时、容器、固件等操作 | `linux/control.py`、`disk.py`、`backup.py`、`upgrade.py` |
-| Web 工作台 | Cockpit 负责登录、管理员认证和网页终端。自定义工作台提供八个页签 | `web/index.html`、`app.js`、`network.js`、`screen.js`、`modbus.js`、`engine.js` |
+| Web 工作台 | Cockpit 负责登录、管理员认证和网页终端。自定义工作台提供九个页签 | `web/index.html`、`app.js`、`network.js`、`screen.js`、`modbus.js`、`agent.js`、`engine.js` |
 | 容器 | Docker Engine、containerd、runc，开机启动。触屏控制现有容器，网页提供管理员 API | `desktop-deps.sh`、`linux/engine.py` |
 | 网络管理 | 本机套接字管理无线配置和 Tailscale，网络测试由后台绑定物理接口执行 | `src/net.inc`、`linux/wireless.py`、`tailnet.py`、`netcheck.py` |
 | 虚拟键鼠 | Linux USB gadget 将 HID 键盘、相对鼠标和 RNDIS 或 NCM 网卡组合到同一根 OTG 数据线 | `src/hid.inc`、`linux/otg.py`、`hid-module.sh` |
@@ -236,6 +244,8 @@ sudo /usr/local/libexec/tspi/share.py reset  # 重新生成 Samba 密码
 1. **连接设备**　Windows 通过 OTG 直连时打开 [https://192.168.7.2:9090/tspi](https://192.168.7.2:9090/tspi)。在同一局域网时，把地址换成板端的有线或 Wi-Fi 地址。在触屏「终端 → 局域网」查看 SSH 和网页地址。
 2. **登录**　首次访问时核对设备与 HTTPS 证书。使用上表的 `nas` 和实际系统密码登录。若进入 Cockpit 概览，在侧栏选择「调试工作台 / Workbench」。
 3. **取得管理权限**　执行 Docker 管理等操作前，点 Cockpit 顶栏的「被限制的访问」，按提示认证。看到「管理员权限」后回到「Docker」，点「连接管理接口」。完成后可在顶栏退出管理权限并注销。
+
+**使用 AI**　用 `nas` 登录，在工作台「AI」配置模型。屏幕终端输入 `opencode`，见到 `You>` 后输入问题，`/exit` 返回 Bash。小屏和网页采用只读对话。需要完整交互时在 SSH 使用 `opencode`，或显式运行 `opencode --tui`。详见[模型与登录说明](docs/USAGE.md#ai)。
 
 各页签的操作和权限见 [Web 管理功能](#web-管理功能)。
 
@@ -313,7 +323,7 @@ tspi-rk3566-Multi-function-debug-server-tool/
 │   ├── phase2/                     打包清单与外设配置
 │   ├── tspi-terminal/
 │   │   ├── src/                    LVGL、语言、屏幕镜像与旋转、资源采样、图标与字库
-│   │   ├── linux/                  设备后台、Modbus RTU、浏览器、文件、容器、OTG、共享与更新
+│   │   ├── linux/                  设备后台、Modbus RTU、浏览器、AI、文件预览、容器、OTG、共享与更新
 │   │   ├── units/                  systemd 服务与套接字
 │   │   ├── web/                    Cockpit 工作台、Docker 管理、屏幕控制和双语词表
 │   │   ├── tests/                  布局、触摸、资源、后台和模拟测试
@@ -323,6 +333,7 @@ tspi-rk3566-Multi-function-debug-server-tool/
 │   │   ├── hid-module.sh           用配套内核构建 USB HID 功能模块
 │   │   ├── tailscale-deps.sh       ARM64 组网组件与出厂服务状态
 │   │   ├── desktop-deps.sh         Docker 与终端依赖安装
+│   │   ├── agent-deps.sh           固定版本的 OpenCode ARM64 安装与校验
 │   │   └── *.sh、terminal.config   板级配置、编译、安装和打包
 │   └── *.sh、nas.config            基础工作区、安装与恢复配置
 ├── hardware/R6/
