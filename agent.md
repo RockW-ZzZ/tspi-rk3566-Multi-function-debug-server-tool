@@ -18,7 +18,7 @@
 2. 核对维护对象为 [RockW-ZzZ/tspi-rk3566-Multi-function-debug-server-tool](https://github.com/RockW-ZzZ/tspi-rk3566-Multi-function-debug-server-tool)。主分支为 `main`。以此仓库为源码基准，编译机的临时副本用于构建。不要改到旧 NAS 工程、共享 SDK 或其他板型。
 3. 先读 [README](README.md) 的功能表和页面树，再查 [验证记录](docs/VALIDATION.md)。按任务选择[使用说明](docs/USAGE.md)、[维护说明](docs/MAINTENANCE.md)、[构建说明](docs/BUILD.md)或 [R7 加工说明](hardware/R7/README.md)。记录准备测试的提交和设备版本。
 
-**当前状态**　R1.2，所有版本均为 UI 测试版本，不具备完整功能。目标为泰山派 1M RK3566、3.1 英寸 DSI 触屏、Ubuntu 22.04.5 ARM64、Linux 6.1.141、LVGL 9.0.0。实测配置为 2 GB 内存和 16 GB eMMC。硬件外壳当前版为 R7，R6 在原目录归档。
+**当前状态**　R1.2，所有版本均为 UI 测试版本，不具备完整功能。目标为泰山派 1M RK3566、3.1 英寸 DSI 触屏、Ubuntu 22.04.5 ARM64、Linux 6.1.141、LVGL 9.0.0。实测配置为 2 GB 内存和 16 GB eMMC。硬件外壳当前版为 R7。
 
 ## 文档管理
 
@@ -31,7 +31,6 @@
 | [构建](docs/BUILD.md) 与 [维护](docs/MAINTENANCE.md) | 依赖、脚本、内核选项、服务、权限、刷写、故障定位和恢复流程。修改部署方式或服务接口时同步。 |
 | [验证记录](docs/VALIDATION.md) | 记录当前源码提交、固件摘要、是否刷入、模拟与实板范围和未覆盖项。替换过期结论，保留影响当前升级的事实。 |
 | [物料清单](BOM.md)、[R7 说明](hardware/R7/README.md) 与 [装配手册](hardware/R7/TSPI_R7_Assembly_Manual.pdf) | 料号、数量、尺寸和接线随硬件同步。打印说明、定位 PDF、STEP、DXF、加工包及摘要按同一外壳版次维护，不按库存改选型。 |
-| [R6 外壳归档](hardware/R6/README.md) | 保留 R6 的原路径、模型、加工包和校验清单，供无麦克风孔的旧版复打。新订单和上盖升级使用 R7。 |
 | [渲染图](docs/images) | 只提交 14 张 UI 图。首页菜单按两种语言 × 三种配色 × 横竖两个方向导出 12 张，另取中英文 Web 设备管理首页各一张。每份 README 仅引用本语言 7 张。当前外壳渲染图保存在 `hardware/R7/`，其余界面截图只留本地。使用同一构建的原始帧，导出命令见 `docs/BUILD.md`。Web 图只取工作台首页内容，保留真实布局，核对浏览器语言、设备标识和授权状态。现场截图避免设备标识、凭据、授权二维码和串口数据。 |
 | [项目许可](LICENSE) 和 [第三方许可](firmware/tspi-terminal/licenses) | 变更授权或引入组件时核对来源和适用条款，保留原许可文本。 |
 | 本文件及新增文档 | 流程、覆盖范围变化或新增文档时先更新本表。避免建立第二份维护入口。 |
@@ -88,7 +87,7 @@
 - **虚拟键鼠**　触控板和屏幕键盘在「系统设置」前，共用 OTG 的 UDC，网卡优先。匹配内核构建 `usb_f_hid.ko`，禁止写死 hidg 序号。实机验证避免在用户桌面自动输入，用隔离环境验证非空报告。核对本机输入预览、各层顶部加大 BS 和清空、组合键锁定，以及镜像遮挡。记录 Windows 枚举、Ubuntu 软件测试和物理直连各自的范围。
 - **菜单**　竖屏每行三列，首页所有卡片和「系统设置」一致（144 × 135），横屏保持 252 × 90。新增项超出高度后放入可纵向滚动的菜单，固定页头和底栏。同步测试手指滚动、网页滚轮、过期画面拒绝、刷新后保持位置及横竖屏。
 - **外接烧录**　入口在首页第三格。检查 `linux/isp.py`、`isp-deps.sh`、面板与后台。CH584M 和 CH585 分开选择、分开核对芯片 ID。设备型号和待写文件须与实际目标一致。泰山派自身的固件更新在「系统设置」下方。
-- **外壳**　[装配手册](hardware/R7/TSPI_R7_Assembly_Manual.pdf)采用当前清单。风扇规格 30 × 30 × 7 mm，排针 5V 和 GND，M3 × 15 mm 平头螺丝固定。不要沿用旧图册的风扇螺丝长度。
+- **外壳**　[装配手册](hardware/R7/TSPI_R7_Assembly_Manual.pdf)采用当前清单。风扇规格 30 × 30 × 7 mm，排针 5V 和 GND，M3 × 15 mm 平头螺丝固定。4G 和 Wi-Fi 天线各用 1 条 100 mm IPEX 转 SMA 转接线。
 
 ## 按改动验证
 
@@ -137,7 +136,7 @@ find "$frames" -maxdepth 1 -name 'screen-*.rgb' | wc -l
 ## 提交前核对
 
 - **文档**　依照文档管理表，功能变化同步 [README](README.md)、[English](readme_en.md)、[功能表](docs/FEATURES.md)、[使用说明](docs/USAGE.md)和[验证记录](docs/VALIDATION.md)。页面或目录变化同步结构树。用实际渲染图更新 `docs/images/` 并标清模拟数据。物料以根目录 [BOM.md](BOM.md) 为准。新增或更换板件时核对厂商型号、立创商城料号、商品链接和单台用量，同步 README 摘要。按指定料号维护，不因库存变化更换物料。套件随附配件避免重复计数。
-- **硬件**　核对 R7 整壳与分件 STEP、六面 UV、定位图、全套包和上盖升级包。确认顶面 MIC 印环与收音孔同心，孔内留空。修改后更新 `hardware/R7/SHA256SUMS`，在 Linux 运行 `(cd hardware/R7 && sha256sum -c SHA256SUMS)`。不要因软件版本改变而重命名外壳。
+- **硬件**　核对 R7 整壳与分件 STEP、六面 UV、定位图、全套包和上盖单件包。确认顶面 MIC 印环与收音孔同心，孔内留空。修改后更新 `hardware/R7/SHA256SUMS`，在 Linux 运行 `(cd hardware/R7 && sha256sum -c SHA256SUMS)`。不要因软件版本改变而重命名外壳。
 - **许可**　项目原创内容使用 [MITNC-1.0](LICENSE)。保留版权和排除条款，第三方许可在 [licenses](firmware/tspi-terminal/licenses/)。不要用上游主分支的新版本覆盖已选版本。
 - **账号**　用户明确要求在公开 README 说明固件出厂账号与默认系统密码。该授权仅限出厂值。禁止提交用户修改后的密码、独立 Samba 口令、Wi-Fi 凭据和私钥。修改账号策略时更新 README，并检查 Web 管理说明及软件组成图。
 - **范围**　Git 只提交项目源码、测试、许可、文档、配图和外壳资料。SDK、固件、分卷、签名清单、私钥、现场凭据和原始日志留在本地。只暂存本次任务的文件，避免强制添加忽略项。

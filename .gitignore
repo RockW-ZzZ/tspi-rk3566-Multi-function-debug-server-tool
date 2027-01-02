@@ -20,7 +20,6 @@
 *.tar
 *.tar.*
 *.zip
-!hardware/R6/TSPI-31-R6-Print-UV.zip
 !hardware/R7/TSPI-31-R7-Print-UV.zip
 !hardware/R7/TSPI-31-R7-Upgrade.zip
 

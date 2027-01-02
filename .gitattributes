@@ -5,12 +5,6 @@
 *.xz binary -delta
 *.zip binary -delta
 *.pdf binary
-hardware/R6/** -text
-hardware/R6/**/*.step -whitespace linguist-generated=true
-hardware/R6/**/*.dxf -whitespace linguist-generated=true
-hardware/R6/Print_Notes.txt whitespace=cr-at-eol
-hardware/R6/UV_faces_mm.csv whitespace=cr-at-eol
-hardware/R6/SHA256SUMS text eol=lf
 hardware/R7/** -text
 hardware/R7/**/*.step -whitespace linguist-generated=true
 hardware/R7/**/*.dxf -whitespace linguist-generated=true

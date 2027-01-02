@@ -254,14 +254,13 @@ For UART flashing, place `esp32s3.bin` or the ESP-IDF directory, `ch584m.bin` / 
 | Use case | Files | What to print |
 | --- | --- | --- |
 | New R7 build | [Full print and UV package](hardware/R7/TSPI-31-R7-Print-UV.zip) | One cap, one base and one frame, with six UV faces |
-| Upgrade an existing R6 | [R7 cap upgrade](hardware/R7/TSPI-31-R7-Upgrade.zip) | Replace only the cap. Use the R7 artwork for both cap faces. Reuse the frame, base, fan and fasteners. |
-| R6 archive | [R6 files](hardware/R6/README.md) · [R6 print package](hardware/R6/TSPI-31-R6-Print-UV.zip) | Reprint or compare the original enclosure without the microphone opening. |
+| Replacement cap | [R7 cap package](hardware/R7/TSPI-31-R7-Upgrade.zip) | Replace only the cap. Use the R7 artwork for both cap faces. Reuse the frame, base, fan and fasteners. |
 
 [Assembly guide](hardware/R7/TSPI_R7_Assembly_Manual.pdf) · [Shell STEP](hardware/R7/TSPI_R7_Shell.step) · [Part STEPs](hardware/R7/01_STEP) · [UV drawings](hardware/R7/03_UV) · [UV placement](hardware/R7/R7_UV_Position.pdf) · [Fabrication notes and checksums](hardware/R7/README.md)
 
 The bare enclosure measures 96 × 67 × 44.664 mm. Insert the microSD card before closing the case. MIC2 faces the main board. Keep cables and tape clear of the sound path around the rear edge of the display board. The screen in the render is illustrative. Physical fit, microphone pickup and fan noise still need testing on an assembled unit.
 
-The [16-item BOM](BOM.md) lists LCSC C22440611, C42388916 and C19273641. Mount the 30 × 30 × 7 mm fan with four M3 × 15 mm flat-head screws and four M3 hex nuts. Connect the fan to the header's 5V and GND pins.
+The [16-item BOM](BOM.md) lists LCSC C22440611, C42388916 and C19273641. Use two 100 mm IPEX-to-SMA cables, one for 4G and one for Wi-Fi. Route the extra length along the side wall, clear of the fan and microphone opening. Mount the 30 × 30 × 7 mm fan with four M3 × 15 mm flat-head screws and four M3 hex nuts. Connect the fan to the header's 5V and GND pins.
 
 ## Repository layout
 
@@ -283,8 +282,7 @@ firmware/
     agent-deps.sh            Install and verify OpenCode 2.7.0 and Codex CLI 0.180.0 for ARM64
     voice-deps.sh            Install mixed-language recognition, runtime libraries and Unicode fonts
     *.sh terminal.config     Build scripts and kernel options
-hardware/R7/                 Current enclosure with microphone opening, STEP, UV and cap upgrade
-hardware/R6/                 Archived enclosure without the microphone opening
+hardware/R7/                 Current enclosure with microphone opening, STEP, UV and replacement cap
 tools/                       Frame export, documentation checks and local recovery
 ```
 

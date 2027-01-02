@@ -317,8 +317,7 @@ sudo /usr/local/libexec/tspi/share.py reset  # 重新生成 Samba 密码
 | 用途 | 加工文件 | 选用说明 |
 | --- | --- | --- |
 | 首次制作 R7 | [全套打印与 UV 加工包](hardware/R7/TSPI-31-R7-Print-UV.zip) | 上盖、底座和一体中框各 1 件，配套六面 UV 图纸 |
-| 已有 R6，增加收音孔 | [R7 上盖升级包](hardware/R7/TSPI-31-R7-Upgrade.zip) | 只换上盖，保留中框、底座、风扇及五金。上盖顶面和后沿均使用 R7 图纸 |
-| R6 归档 | [R6 原版资料](hardware/R6/README.md) · [R6 加工包](hardware/R6/TSPI-31-R6-Print-UV.zip) | 无麦克风孔，供原版复打或比对 |
+| 仅补打上盖 | [R7 上盖单件包](hardware/R7/TSPI-31-R7-Upgrade.zip) | 只换上盖，保留中框、底座、风扇及五金。上盖顶面和后沿均使用 R7 图纸 |
 
 [装配手册 PDF](hardware/R7/TSPI_R7_Assembly_Manual.pdf) · [整壳 STEP](hardware/R7/TSPI_R7_Shell.step) · [分件 STEP](hardware/R7/01_STEP) · [六面 UV 图纸](hardware/R7/03_UV) · [UV 定位图](hardware/R7/R7_UV_Position.pdf) · [加工说明与校验清单](hardware/R7/README.md)
 
@@ -332,7 +331,7 @@ sudo /usr/local/libexec/tspi/share.py reset  # 重新生成 Samba 密码
 | 3.1 英寸 MIPI 触摸屏扩展板 | 1 片 | [C42388916](https://item.szlcsc.com/44319751.html) |
 | 泰山派 RK3566 2 GB + 16 GB | 1 套 | [C19273641](https://item.szlcsc.com/20558171.html) |
 
-全套共 16 项。另有 EC20、TF 卡、39 Pin 同向排线、IPEX 转 SMA 线、4G 和 Wi-Fi 天线、5 V 风扇、铜柱和紧固件。风扇使用 4 颗 M3 × 15 mm 平头螺丝和 4 个 M3 六角螺母。单台数量见 [BOM.md](BOM.md)，装配顺序见 [R7 装配手册](hardware/R7/TSPI_R7_Assembly_Manual.pdf)。
+全套共 16 项。另有 EC20、TF 卡、39 Pin 同向排线、两条 100 mm IPEX 转 SMA 线、4G 和 Wi-Fi 天线、5 V 风扇、铜柱和紧固件。风扇使用 4 颗 M3 × 15 mm 平头螺丝和 4 个 M3 六角螺母。单台数量见 [BOM.md](BOM.md)，装配顺序见 [R7 装配手册](hardware/R7/TSPI_R7_Assembly_Manual.pdf)。
 
 ## 仓库目录结构
 
@@ -371,12 +370,10 @@ tspi-rk3566-Multi-function-debug-server-tool/
 │   │   ├── voice-deps.sh           安装混合语音模型、运行库与 Unicode 字库
 │   │   └── *.sh、terminal.config   板级配置、编译、安装和打包
 │   └── *.sh、nas.config            基础工作区、安装与恢复配置
-├── hardware/
-│   ├── R7/                         当前版，新增屏幕板麦克风收音孔
-│   │   ├── 01_STEP/                上盖、底座、中框
-│   │   ├── 03_UV/                  六个表面的直印 DXF
-│   │   └── 整壳 STEP、装配手册、定位图、全套包、上盖升级包与校验清单
-│   └── R6/                         无麦克风孔的原版外壳归档
+├── hardware/R7/                    带麦克风收音孔的外壳
+│   ├── 01_STEP/                    上盖、底座、中框
+│   ├── 03_UV/                      六个表面的直印 DXF
+│   └── 整壳 STEP、装配手册、定位图、全套包、上盖单件包与校验清单
 └── tools/                          固件分卷还原、双语渲染图导出、文档检查
 ```
 
