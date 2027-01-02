@@ -60,7 +60,8 @@ for f in usr/local/libexec/tspi/{hub,disk,control,otg,usbnet,share,backup,isp,up
  debugfs -R "cat /$f" rootfs.img 2>/dev/null | cmp - "$W/root/$f"
 done
 test ! -e "$W/root/var/lib/tailscale/tailscaled.state"
-for file in usr/share/mobile-broadband-provider-info/serviceproviders.xml usr/sbin/ethtool \
+for file in usr/local/libexec/tspi/{browser,modbus}.py etc/systemd/system/tspi-{browser,modbus}.{service,socket} \
+ usr/bin/Xvfb usr/bin/xvfb-run usr/share/mobile-broadband-provider-info/serviceproviders.xml usr/sbin/ethtool \
  etc/systemd/system/tspi-ethernet.service usr/local/libexec/tspi-ethernet \
  usr/lib/modules/6.1.141/extra/usb_f_hid.ko usr/bin/tailscale usr/sbin/tailscaled lib/systemd/system/tailscaled.service;do
  debugfs -R "cat /$file" rootfs.img 2>/dev/null | cmp - "$W/root/$file"

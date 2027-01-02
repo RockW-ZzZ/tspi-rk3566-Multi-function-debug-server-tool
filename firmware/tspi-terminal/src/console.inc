@@ -151,7 +151,8 @@ static void key_grid(void){
         soft_key(3,10,1,":",T_CHAR+':',0);
         soft_key(4,0,2,term_layer?"abc":"#+",T_LAYER,term_layer);
         soft_key(4,2,2,"Shift",T_SHIFT,term_shift);
-        soft_key(4,4,4,page==WIFI_ENTRY?"Space":".",T_CHAR+(page==WIFI_ENTRY?32:'.'),0);
+        soft_key(4,4,4,page==WIFI_ENTRY||editor_parent==BROWSER?"Space":".",
+                 T_CHAR+(page==WIFI_ENTRY||editor_parent==BROWSER?32:'.'),0);
         soft_key(4,8,3,"Enter",603,1);
         return;
     }

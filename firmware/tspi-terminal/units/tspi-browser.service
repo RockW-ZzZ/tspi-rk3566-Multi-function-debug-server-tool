@@ -1,0 +1,22 @@
+[Unit]
+Description=On-demand WebKit browser for the touch display
+Requires=tspi-browser.socket
+After=local-fs.target
+[Service]
+User=tspi-browser
+Group=tspi-browser
+StateDirectory=tspi-browser
+StateDirectoryMode=0700
+RuntimeDirectory=tspi-browser
+RuntimeDirectoryMode=0700
+WorkingDirectory=/var/lib/tspi-browser
+Environment=HOME=/var/lib/tspi-browser XDG_RUNTIME_DIR=/run/tspi-browser GDK_BACKEND=x11 NO_AT_BRIDGE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1 LIBGL_ALWAYS_SOFTWARE=1
+ExecStart=/usr/bin/xvfb-run -a -s "-screen 0 800x800x24 -nolisten tcp" /usr/bin/dbus-run-session -- /usr/bin/python3 -B /usr/local/libexec/tspi/browser.py
+ProtectSystem=strict
+ProtectHome=tmpfs
+BindPaths=/home/nas/Downloads/Browser:/var/lib/tspi-browser/Downloads
+PrivateTmp=yes
+NoNewPrivileges=yes
+UMask=0027
+TimeoutStopSec=8
+KillMode=control-group

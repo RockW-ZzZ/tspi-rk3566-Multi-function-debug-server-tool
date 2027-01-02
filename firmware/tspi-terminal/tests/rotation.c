@@ -128,6 +128,21 @@ static void check_input(void){
     press(H_DRAG);lv_tick_inc(15100);update_ui();CHECK(!hid_drag&&wrote==4);
     press(HOME);CHECK(page==HOME);
 }
+static void check_tools(void){
+    draw_page(HOME);press(BROWSER);press(B_ADDRESS);
+    press(T_CHAR+'a');CHECK(!strcmp(editor,"a"));press(N_SEND);CHECK(page==BROWSER&&!*editor);
+    press(B_TYPE);press(T_CHAR+' ');CHECK(!strcmp(editor," "));press(BROWSER);
+    press(B_HISTORY);CHECK(page==B_HISTORY);press(BROWSER);press(HOME);
+    press(PROTOCOL);press(M_REG);press(M_RESET);press(M_DIGIT);press(M_OK);
+    CHECK(page==PROTOCOL&&mb_reg==1);
+    press(M_FC);press(M_FC);CHECK(fc_mb[mb_func]==6&&mb_qty==1);
+    press(M_FC);press(M_TYPE);press(M_TYPE);press(M_ORDER);
+    CHECK(fc_mb[mb_func]==16&&mb_qty==2&&!strcmp(mb_order_name(),"BADC"));
+    press(M_PARSE);press(M_DIGIT);press(M_OK);CHECK(page==MB_RESULT);
+    press(PROTOCOL);press(M_ROLE);CHECK(mb_role==1);press(M_RESULTS);CHECK(page==MB_RESULT);
+    press(PROTOCOL);press(M_ROLE);press(HOME);
+    mb_reg=mb_type=mb_order=mb_func=0;mb_qty=1;
+}
 int main(void){
     char dir[]="/tmp/rot-test-XXXXXX",path[128];
     CHECK(mkdtemp(dir));
@@ -149,6 +164,7 @@ int main(void){
             for(int i=0;i<hits;i++){tap(i);pending=-1;}
         }
         check_input();
+        check_tools();
         draw_page(LOGS);press(LOG_OLDER);CHECK(log_offset==log_lines());
         press(LOG_NEWER);CHECK(!log_offset);press(LOG_PAUSE);
         draw_page(HOME);press(RESOURCES);CHECK(page==RESOURCES);

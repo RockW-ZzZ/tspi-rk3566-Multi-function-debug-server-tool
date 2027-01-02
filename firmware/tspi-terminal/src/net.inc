@@ -5,11 +5,12 @@ static const char *const host_label[]={"网关","谷歌","百度","阿里云","G
 static const char *const speed_ids[]={"cloudflare","shanghai","kunshan","nanjing"};
 static const char *const speed_labels[]={"Cloudflare","上海 · 电信","昆山 · 杜克大学","南京 · 南航"};
 static int node_index;
-static int preset,editor_parent=PROBE,mesh_confirm,otg_parent=HOME,share_parent=STORAGE;
+static int preset,mesh_confirm,otg_parent=HOME,share_parent=STORAGE;
 static char editor[254],custom[254],server[254],wifi_req[196],mesh_req[32];
 typedef struct {char id[25],name[132],mode[10];int saved,active;} access_t;
 static access_t aps[60],picked;
 static int ap_count;
+#include "browser.inc"
 static void net_home(void){
     int wifi=!strncmp(v[LINK_NAME],"wl",2)&&*v[LINK_ADDR];
     open_menu(wide?94:136,wide?384:686);
@@ -85,7 +86,7 @@ static void wifi_page(void){
 static void editor_page(void){
     int pass=page==WIFI_ENTRY,x=wide?400:240;
     const char *tip=pass?(picked.saved?"留空使用已保存的密码":!strcmp(picked.mode,"OPEN")?"开放网络，无需密码":"输入 Wi-Fi 密码"):
-                         editor_parent==PROBE?"输入 IP 或域名":"同网段 iperf3 服务器";
+                         editor_parent==BROWSER?web_entry_title():editor_parent==PROBE?"输入 IP 或域名":"同网段 iperf3 服务器";
     char mask[66]={0};
     if(pass)memset(mask,'*',strlen(editor));
     lv_obj_t *b=box(root,14,wide?89:143,wide?772:452,wide?72:204,PANEL,EDGE,15,-1);
@@ -107,7 +108,7 @@ static int editor_event(int key){
     else if(key==602){if(n)editor[n-1]=0;}
     else if(key>=T_CHAR+32&&key<=T_CHAR+126){
         char c=key-T_CHAR;
-        if(n<(pass?64:253)&&(pass||strchr("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.:-",c))){
+        if(n<(pass?64:253)&&(pass||back==BROWSER||strchr("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.:-",c))){
             editor[n]=c;editor[n+1]=0;
         }
         term_shift=0;
@@ -118,6 +119,11 @@ static int editor_event(int key){
             for(size_t i=0;i<n;i++)snprintf(wifi_req+start+2*i,3,"%02x",(unsigned char)editor[i]);
             strcat(wifi_req,n?"\n":"-\n");
         }else{
+            if(back==BROWSER){
+                if(!n){strcpy(hint,"请检查网址");return page;}
+                browser_command(browser_entry==B_TYPE?"paste":browser_entry==B_GET?"download":"visit",editor);
+                return BROWSER;
+            }
             if(!n){strcpy(hint,"请检查 IP 或域名");return page;}
             if(back==PROBE){strcpy(custom,editor);preset=5;}else strcpy(server,editor);
         }

@@ -1,0 +1,13 @@
+[Unit]
+Description=Modbus RTU master and slave
+Requires=tspi-modbus.socket
+[Service]
+User=tspi
+Group=tspi
+SupplementaryGroups=dialout
+ExecStart=/usr/bin/python3 -B /usr/local/libexec/tspi/modbus.py
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictAddressFamilies=AF_UNIX

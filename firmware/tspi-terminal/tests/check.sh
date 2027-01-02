@@ -10,6 +10,14 @@ test -s root/usr/lib/modules/6.1.141/extra/usb_f_hid.ko
 test -x root/usr/local/libexec/tspi/otg.py
 test -s root/usr/share/mobile-broadband-provider-info/serviceproviders.xml
 test -x root/usr/sbin/ethtool
+test -x root/usr/bin/Xvfb
+test -x root/usr/bin/xvfb-run
+for feature in browser modbus; do
+ test -L "root/etc/systemd/system/sockets.target.wants/tspi-$feature.socket"
+ test -x "root/usr/local/libexec/tspi/$feature.py"
+done
+test -d root/home/nas/Downloads/Browser
+grep -q '^gir1.2-webkit2-4.0' root/etc/tspi-packages.tsv
 test -x root/usr/local/libexec/tspi-ethernet
 test -L root/etc/systemd/system/multi-user.target.wants/tspi-ethernet.service
 mount -t proc proc root/proc
@@ -30,7 +38,7 @@ printf '46111\n' > root/sys/class/thermal/thermal_zone1/temp
 mkdir -p root/run/{tspi,sshd}
 chown 999:999 root/run/tspi
 chmod 750 root/run/tspi
-chroot root /usr/bin/systemd-analyze verify --man=no tspi-ethernet.service tailscaled.service tspi-network.service tspi-network.socket tspi-work.socket tspi-work.service tspi-usb@sda1.service tspi-core.service tspi-panel.service tspi-cell.socket tspi-disk.service tspi-control.socket tspi-control@check.service tspi-otg.service tspi-update-clear.service smbd.service systemd-timesyncd.service cockpit.socket 2>logs/units.log
+chroot root /usr/bin/systemd-analyze verify --man=no tspi-browser.socket tspi-browser.service tspi-modbus.socket tspi-modbus.service tspi-ethernet.service tailscaled.service tspi-network.service tspi-network.socket tspi-work.socket tspi-work.service tspi-usb@sda1.service tspi-core.service tspi-panel.service tspi-cell.socket tspi-disk.service tspi-control.socket tspi-control@check.service tspi-otg.service tspi-update-clear.service smbd.service systemd-timesyncd.service cockpit.socket 2>logs/units.log
 chroot --userspec=tspi:tspi root /usr/bin/python3 -B /usr/local/libexec/tspi/hub.py >logs/core.log 2>&1 &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || :; wait "$pid" || :' EXIT

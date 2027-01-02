@@ -4,8 +4,123 @@ from unittest.mock import patch
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[1]/'linux'))
 import disk,hub,serial,control,usbnet,backup,upgrade,errno,hashlib,json,isp
 from unittest.mock import Mock
-import netcheck,wireless,tailnet,share,otg
+import netcheck,wireless,tailnet,share,otg,browser,modbus
 class Checks(unittest.TestCase):
+ def test_browser(self):
+    with tempfile.TemporaryDirectory() as tmp:
+        root=pathlib.Path(tmp)
+        h=browser.History(root/'history.json')
+        for i in range(105):h.visit(f'example.com/{i}',str(i))
+        h.visit('example.com/88','recent')
+        self.assertEqual(len(h.items),100)
+        self.assertEqual(h.items[0][0],'https://example.com/88')
+        self.assertEqual(browser.History(h.path).items,h.items)
+        h.clear()
+        self.assertEqual(browser.History(h.path).items,[])
+        payload=root/'tmp'
+        payload.write_bytes(b'example')
+        (root/'test.bin').write_bytes(b'existing')
+        self.assertEqual(browser.publish(payload,root,'test.bin'),'test (1).bin')
+        self.assertEqual((root/'test.bin').read_bytes(),b'existing')
+        self.assertNotIn('/',browser.filename('../../tmp/f'))
+        self.assertEqual(browser.address('zcj.world'),'https://zcj.world')
+        for bad in ('file:///etc/hosts','http://user:pass@invalid','https://','javascript:alert(1)','data:text/plain,test','http://bad\\path'):
+            with self.assertRaises(ValueError):browser.address(bad)
+ def test_rtu_frames(self):
+    tx=modbus.request(1,3,0,10,'uint16',0,'')
+    self.assertEqual(tx.hex(),'01030000000ac5cd')
+    bank=modbus.Registers()
+    self.assertEqual(modbus.parse(tx,'uint16',0),(1,3,0,['N = 10']))
+    self.assertEqual(modbus.reply(tx,bank.serve(tx,1),'uint16',0),['0']*10)
+    with self.assertRaisesRegex(ValueError,'crc'):modbus.parse(tx[:-1]+b'X','uint16',0)
+    with self.assertRaisesRegex(ValueError,'exception 02'):
+        modbus.reply(tx,modbus.packet(bytes.fromhex('018302')),'uint16',0)
+    for raw,exception in [('0105deadbeef','018501'),('0103ffff0002','018302'),('011000000003020123','019003')]:
+        self.assertEqual(modbus.checked(bank.serve(modbus.packet(bytes.fromhex(raw)),1)).hex(),exception)
+    self.assertIsNone(bank.serve(tx,2))
+    broad=modbus.request(0,6,65535,1,'int16',0,'-1')
+    self.assertIsNone(bank.serve(broad,1))
+    self.assertEqual(bank.holding[-2:],b'\xff\xff')
+    for args in [(0,3,0,1),(1,4,0,126),(248,6,0,1),(1,16,0,124),(1,6,0,2),(1,3,65535,2)]:
+        with self.assertRaises(ValueError):modbus.request(*args,'uint16',0,'0')
+    with self.assertRaisesRegex(ValueError,'echo'):
+        modbus.reply(broad,modbus.packet(bytes.fromhex('0006ffff0000')),'int16',0)
+    for n in ('-1','65536','abc','1.5'):
+        with self.assertRaises(ValueError):modbus.encode(n,'uint16',0)
+ def test_rtu_types(self):
+    for order,hexval in enumerate(['12345678','34127856','56781234','78563412']):
+        self.assertEqual(modbus.encode('0x12345678','uint32',order).hex(),hexval)
+    for order,hexval in enumerate(['0102030405060708','0201040306050807','0708050603040102','0807060504030201']):
+        self.assertEqual(modbus.encode('0x0102030405060708','long',order).hex(),hexval)
+    for kind,value in [('uint16','65535'),('int16','-32768'),('int32','-2147483648'),('uint32','4294967295'),('float','1.25'),('long','-9223372036854775808'),('double','-12345.25')]:
+        for order in range(4):
+            n=modbus.width(kind)*2
+            bank=modbus.Registers()
+            data=value+','+value
+            w=modbus.request(7,16,300,n,kind,order,data)
+            self.assertEqual(modbus.parse(w,kind,order)[3],[value,value])
+            self.assertEqual(modbus.reply(w,bank.serve(w,7),kind,order),[value,value])
+            r=modbus.request(7,3,300,n,kind,order,'')
+            self.assertEqual(modbus.reply(r,bank.serve(r,7),kind,order),[value,value])
+    with self.assertRaisesRegex(ValueError,'alignment'):modbus.request(1,3,0,1,'double',0,'')
+    with self.assertRaisesRegex(ValueError,'mismatch'):modbus.request(1,16,0,2,'uint16',0,'8')
+ def test_rtu_pty(self):
+    import select
+    main,slave=pty.openpty()
+    name=os.ttyname(slave)
+    sim,master=modbus.Service(),modbus.Service()
+    def fake(*args):return serial.Serial(name,9600,timeout=.1,exclusive=True)
+    def wait_result(node):
+        for i in range(160):
+            if not node.busy:return node.handle('status').splitlines()
+            time.sleep(.015)
+        self.fail('RTU action still running')
+    try:
+        with patch.object(modbus,'connect',side_effect=fake):
+            sim.handle('seed - 9600 N1 1 4 8 2 float 1 1.25')
+            sim.handle('slave ttyUSB0 9600 N1 1 3 0 1 uint16 0 -')
+            self.assertTrue(sim.running)
+            self.assertRaises(OSError,fake)
+            for fc,start,count,kind,order,value,expected in [
+                 (4,8,2,'float',1,'',['1.25']),(6,8,1,'int16',0,'-9',['-9']),
+                 (3,8,1,'int16',0,'',['-9']),(16,20,4,'double',3,'12.5',['12.5']),
+                 (3,20,4,'double',3,'',['12.5']),(3,0,125,'uint16',0,'',None)]:
+                frame=modbus.request(1,fc,start,count,kind,order,value)
+                os.write(main,frame)
+                self.assertTrue(select.select([main],[],[],1)[0])
+                rx=os.read(main,512)
+                results=modbus.reply(frame,rx,kind,order)
+                if expected:self.assertEqual(results,expected)
+                else:self.assertEqual(len(results),125)
+            os.write(main,bytes.fromhex('01030000000a0000'))
+            self.assertFalse(select.select([main],[],[],.15)[0])
+            self.assertEqual(sim.bad,1)
+            sim.handle('stop')
+            for _ in range(50):
+                if not sim.running:break
+                time.sleep(.01)
+            self.assertFalse(sim.running)
+            master.handle('read ttyUSB0 9600 N1 7 3 0 1 int16 0 -')
+            self.assertTrue(select.select([main],[],[],1)[0])
+            self.assertEqual(os.read(main,512),modbus.request(7,3,0,1,'int16',0,''))
+            os.write(main,modbus.packet(bytes.fromhex('070302fffe')))
+            self.assertEqual(wait_result(master)[8:],['-2'])
+            remote=modbus.Registers()
+            for op,fc,count,kind,order,val,expected in [
+                ('write',6,1,'int16',0,'-11','-11'),('read',3,1,'int16',0,'-','-11'),
+                ('write',16,4,'double',2,'12.5','12.5'),('read',3,4,'double',2,'-','12.5'),
+                ('read',4,2,'float',3,'-','0')]:
+                master.handle(f'{op} ttyUSB0 9600 N1 7 {fc} 10 {count} {kind} {order} {val}')
+                self.assertTrue(select.select([main],[],[],1)[0])
+                tx=os.read(main,512)
+                self.assertEqual(tx,modbus.request(7,fc,10,count,kind,order,val))
+                os.write(main,remote.serve(tx,7))
+                self.assertEqual(wait_result(master)[8:],[expected])
+            master.handle('read ttyUSB0 9600 N1 7 3 0 1 int16 0 -')
+            self.assertEqual(wait_result(master)[0],'timeout')
+    finally:
+        sim.stop.set()
+        os.close(main);os.close(slave)
  def test_samba_pin_migration(self):
     with tempfile.TemporaryDirectory() as tmp:
         path=pathlib.Path(tmp)/'state'/'initial-password'

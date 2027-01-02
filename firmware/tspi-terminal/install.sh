@@ -21,7 +21,7 @@ cp -a sdk/output/kernel-modules/lib/modules/. root/usr/lib/modules/
 install -Dm644 hid-module/usb_f_hid.ko root/usr/lib/modules/6.1.141/extra/usb_f_hid.ko
 depmod -b "$PWD/root" 6.1.141
 install -dm755 root/usr/local/libexec/tspi
-install -m755 "$x"/linux/{hub,disk,otg,usbnet,control,share,backup,isp,upgrade,workbench,workfiles,usbdrive,engine,netcheck,wireless,tailnet}.py root/usr/local/libexec/tspi/
+install -m755 "$x"/linux/{hub,browser,modbus,disk,otg,usbnet,control,share,backup,isp,upgrade,workbench,workfiles,usbdrive,engine,netcheck,wireless,tailnet}.py root/usr/local/libexec/tspi/
 install -Dm644 "$x/linux/90-tspi-usb.rules" root/etc/udev/rules.d/90-tspi-usb.rules
 install -m644 "$x/linux/update-public.key.txt" root/usr/local/libexec/tspi/
 install -Dm644 "$x/linux/80-tspi-time.conf" root/etc/systemd/timesyncd.conf.d/80-tspi-time.conf
@@ -62,6 +62,15 @@ getent group tspi >/dev/null || groupadd --system tspi
 getent group tspi-display >/dev/null || groupadd --system tspi-display
 getent passwd tspi >/dev/null || useradd -r -g tspi -G dialout,video,input -M -d /nonexistent -s /usr/sbin/nologin tspi
 usermod -aG tspi nas
+getent group tspi-browser >/dev/null || groupadd --system tspi-browser
+getent passwd tspi-browser >/dev/null || useradd --system --home-dir /var/lib/tspi-browser -M -s /usr/sbin/nologin -g tspi-browser tspi-browser
+test ! -L /home/nas/Downloads
+if [ ! -d /home/nas/Downloads ];then install -d -o nas -g nas -m750 /home/nas/Downloads;fi
+test ! -L /home/nas/Downloads/Browser
+if [ ! -d /home/nas/Downloads/Browser ];then install -d -m2770 -o tspi-browser -g nas /home/nas/Downloads/Browser;fi
+install -d -o tspi-browser -g tspi-browser -m700 /var/lib/tspi-browser
+install -d -o tspi-browser -g tspi-browser -m700 /var/lib/tspi-browser/Downloads
+systemctl enable tspi-browser.socket tspi-modbus.socket
 systemctl disable nas-bt.service
 systemctl enable ssh systemd-networkd systemd-resolved NetworkManager.service ModemManager.service avahi-daemon.service cockpit.socket tspi-disk.service tspi-core.service tspi-cell.socket tspi-panel.service
 systemctl enable tspi-ethernet.service tspi-network.socket tspi-work.socket tspi-control.socket tspi-otg.service

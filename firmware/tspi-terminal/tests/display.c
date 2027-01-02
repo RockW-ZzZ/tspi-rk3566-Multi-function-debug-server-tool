@@ -66,8 +66,13 @@ int main(void){
         CHECK(choose(SET_EN)&&page==HOME&&english()&&language_load(path));
         CHECK(!strcmp(tr("系统设置"),"Settings"));
         CHECK(!tap(50,146,key,true)&&page==HOME);
+        CHECK(choose(BROWSER)&&page==BROWSER);
+        CHECK(choose(B_HISTORY)&&page==B_HISTORY&&choose(BROWSER));
+        CHECK(choose(B_ADDRESS)&&page==TARGET_EDIT&&choose(BROWSER)&&choose(HOME));
+        if(wide)CHECK(ui_scroll(1));
         CHECK(choose(RESOURCES)&&page==RESOURCES);
         CHECK(tap(70,166,ui_token(),true)&&page==HOME&&!ui_pending());
+        move_menu(0);
         CHECK(choose(ISP)&&choose(NEXT_CHIP)&&chip_index==1&&choose(NEXT_CHIP)&&chip_index==2);
         CHECK(choose(NEXT_CHIP)&&chip_index==0&&!choose(ISP_CONFIRM)&&choose(HOME));
         strcpy(workcmd,"home");draw_page(FILES);
@@ -89,7 +94,7 @@ int main(void){
         CHECK(tap(100,200,ui_token(),true)&&choose(H_LEFT)&&hid_feedback==1);
         CHECK(choose(HID_KEYS)&&choose(H_ASCII+'a')&&hid_feedback==1&&!writes);
         CHECK(choose(HOME)&&page==HOME);
-        move_menu(0);CHECK(ui_scroll(1));
+        move_menu(0);if(wide)CHECK(ui_scroll(1));
         CHECK(choose(SETTINGS)&&page==SETTINGS);
         uint64_t old=ui_token();
         CHECK(ui_scroll(1)&&ui_token()!=old);
