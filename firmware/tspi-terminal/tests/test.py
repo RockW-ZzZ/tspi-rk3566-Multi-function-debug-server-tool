@@ -87,7 +87,7 @@ class Checks(unittest.TestCase):
     with patch('sys.argv',['opencode','--tui']),patch.object(agent,'load',return_value={'mode':'opencode','profiles':{}}),\
          patch.object(agent.os,'execve') as native:
         agent.main()
-        self.assertEqual(native.call_args.args[1],['opencode'])
+        self.assertEqual(native.call_args.args[1],['opencode','--standalone'])
  def test_panel_paging(self):
     import agent,io
     with patch('sys.stdout',new_callable=io.StringIO) as out,patch('shutil.get_terminal_size',return_value=(20,5)),\
@@ -123,6 +123,53 @@ class Checks(unittest.TestCase):
             self.assertEqual(auth.read_bytes(),before)
             app.handle(dict(op='forget'))
             self.assertFalse((agent.STATE/profile['ref']).exists())
+ def test_agent_v2_launch(self):
+    import agent
+    data={'mode':'openai','profiles':{'openai':{'model':'example','effort':'high'}}}
+    with patch.object(agent,'load',return_value=data),patch.object(agent,'panel_terminal',return_value=False),\
+         patch.object(agent.os,'execve') as native:
+        for argv,expected in [([],['--standalone']),(['--tui'],['--standalone']),
+                 (['auth','login','-p','openai'],['auth','login','openai','--standalone']),
+                 (['--version'],['--version']),(['run','--standalone'],['run','--standalone'])]:
+            with patch('sys.argv',['opencode',*argv]):
+                agent.main()
+                self.assertEqual(native.call_args.args[1],['opencode',*expected])
+    cfg=json.loads(agent.environment(data,True)['OPENCODE_CONFIG_CONTENT'])
+    self.assertEqual(cfg['model'],'openai/example#high')
+ def test_agent_v2_history(self):
+    import agent,sqlite3
+    with sqlite3.connect(':memory:') as c:
+        fields='id text primary key,time_updated,tokens_input,tokens_output,tokens_reasoning,tokens_cache_read,time_archived,parent_id'
+        c.execute(f'create table session_v2 ({fields},time_busy,time_idle,idle_outcome)')
+        c.execute('create table session_message(session_id,type,seq,data)')
+        c.execute("insert into session_v2 values ('ses_ready',23,11,4,2,1,null,null,21,22,'succeeded')")
+        c.execute("insert into session_v2 values ('ses_stop',24,0,0,0,0,null,null,21,22,'cancelled')")
+        c.execute("insert into session_v2 values ('ses_archive',23,11,4,2,1,24,null,21,22,'succeeded')")
+        c.execute("insert into session_v2 values ('ses_import',23,11,4,2,1,null,null,null,null,null)")
+        c.execute("insert into session_message values ('ses_import','assistant',1,?)",(json.dumps({'time':{'completed':3}}),))
+        c.execute("insert into session_v2 values ('ses_busy',?,0,0,0,0,null,null,30,22,null)",(int(time.time()*1000),))
+        def rows():return {r['id']:r for r in agent.session_rows(c,'custom')}
+        self.assertEqual({k:v['state'] for k,v in rows().items()},{'ses_ready':'done','ses_stop':'stopped','ses_busy':'running','ses_import':'done'})
+        c.execute(f'create table session ({fields})')
+        c.execute('create table message(session_id,data,time_created)')
+        for sid in ('ses_ready','ses_old','ses_archive'):
+            c.execute("insert into session values (?,19,5,5,5,5,null,null)",(sid,))
+        items=list(agent.session_rows(c,'custom'))
+        self.assertEqual(len(items),5)
+        self.assertEqual(rows()['ses_ready']['input'],11)
+        self.assertIn('ses_old',rows())
+        self.assertNotIn('ses_archive',rows())
+ def test_agent_v2_credentials(self):
+    import agent,sqlite3
+    with tempfile.TemporaryDirectory() as t,patch.object(agent,'HOME',pathlib.Path(t)):
+        base=agent.HOME/'.local/share/opencode'
+        base.mkdir(parents=True)
+        with sqlite3.connect(base/'opencode.db') as c:
+            c.execute("create table credential (integration_id,active,value,time_updated)")
+            c.execute("insert into credential values ('openai',null,?,1)",(json.dumps({'type':'oauth','access':'private-test'}),))
+        status=agent.official()
+        self.assertEqual(status['openai'],'oauth')
+        self.assertNotIn('private-test',str(status))
  def test_agent_limits(self):
     import agent
     for url in ('file:///var','https://x:y@example.invalid','https://example.invalid#x','http://example.invalid'):

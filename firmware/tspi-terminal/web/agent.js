@@ -35,7 +35,7 @@ const agentView=(()=>{
   txt("aiLimits",tr("未返回的能力需手动设置，初始长度仅为本机默认值。"));
   types("aiInput",p.input||["text"]);types("aiOutput",p.output||["text"]);
   $("aiChoices").hidden=true;choices=[];$("aiList").replaceChildren();
-  txt("aiLogin","opencode auth login -p "+mode);
+  txt("aiLogin","opencode auth login "+mode);
   say("");
  }
  function display(d,reset){

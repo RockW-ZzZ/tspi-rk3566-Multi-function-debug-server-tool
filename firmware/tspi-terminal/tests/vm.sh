@@ -10,7 +10,7 @@ sudo -n cp -ax ../root guest
 echo '/dev/vda / ext4 defaults,noatime 0 1'|sudo -n tee guest/etc/fstab >/dev/null
 sudo -n install -o root -g root -m700 -d guest/root/.ssh
 sudo -n install -o root -g root -m600 local.pub guest/root/.ssh/authorized_keys
-truncate -s 2048M guest.img
+truncate -s 2560M guest.img
 sudo -n mkfs.ext4 -q -F -d guest guest.img
 export LD_LIBRARY_PATH=$base/amd64/usr/lib/x86_64-linux-gnu:$base/amd64/lib/x86_64-linux-gnu
 kernel=(-kernel "$base/Image" -initrd "$base/initrd" -append "console=ttyAMA0 loglevel=3 net.ifnames=0 panic=-1")

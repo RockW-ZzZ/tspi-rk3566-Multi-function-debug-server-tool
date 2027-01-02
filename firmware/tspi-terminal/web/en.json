@@ -41,7 +41,7 @@
   "第三方接口": "Custom API",
   "继续会话": "Continue",
   "缓存读取": "Cached tokens",
-  "网页任务可读取 AI 工作目录。需要修改文件或执行命令时，请使用交互终端。": "Web tasks can read the AI workspace. Use the interactive terminal to edit files or run commands.",
+  "网页任务仅读取 AI 工作目录。在网页终端输入 opencode 或 codex 可打开完整交互界面，Codex 需单独登录。": "Web tasks have read-only access to the AI workspace. Run opencode or codex in Web shell for the full TUI. Codex uses a separate login.",
   "获取上游模型": "Fetch models",
   "设置已更新": "Settings updated",
   "请先完成官方登录": "Sign in to the provider first",

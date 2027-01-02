@@ -36,6 +36,7 @@ install -dm755 root/usr/share/cockpit/tspi root/data
 install -m644 "$x"/web/* root/usr/share/cockpit/tspi/
 install -Dm644 "$x/licenses/DejaVu.txt" root/usr/share/doc/tspi/DejaVu.txt
 install -Dm644 "$x/licenses/opencode-LICENSE.txt" root/usr/share/doc/tspi/opencode-LICENSE.txt
+install -m644 "$x"/licenses/codex-{LICENSE,NOTICE}.txt root/usr/share/doc/tspi/
 ln -sfn ../libexec/tspi/agent.py root/usr/local/bin/opencode
 install -m644 "$x"/units/* root/etc/systemd/system/
 install -Dm600 "$x/linux/tspi-ec20.nmconnection" root/etc/NetworkManager/system-connections/tspi-ec20.nmconnection

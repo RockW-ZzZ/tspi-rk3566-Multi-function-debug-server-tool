@@ -17,6 +17,11 @@ grep -qx 'SocketGroup=tspi' root/etc/systemd/system/tspi-modbus.socket
 grep -qx 'SocketMode=0660' root/etc/systemd/system/tspi-modbus.socket
 test -s root/usr/share/cockpit/tspi/agent.js
 test -x root/usr/local/bin/opencode
+test -x root/usr/local/bin/codex
+test -x root/usr/local/libexec/tspi/codex-0.180.0/codex-resources/bwrap
+test ! -e root/home/nas/.local/state/tspi-agent
+test ! -e root/home/nas/.local/share/opencode
+test ! -e root/home/nas/.codex
 test -x root/usr/bin/ffmpeg
 test -x root/usr/bin/pdftoppm
 test -x root/usr/local/libexec/tspi/opencode-bin

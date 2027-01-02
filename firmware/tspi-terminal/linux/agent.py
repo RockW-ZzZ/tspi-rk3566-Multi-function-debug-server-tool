@@ -42,8 +42,20 @@ def persist(data):
     os.replace(f.name,PROFILE)
 
 def official():
-    auth=read_json(HOME/'.local/share/opencode/auth.json')
-    return {p:('oauth' if auth[p].get('type')=='oauth' else 'key') if isinstance(auth.get(p),dict) else '' for p in OFFICIAL}
+    directory=HOME/'.local/share/opencode'
+    auth=read_json(directory/'auth.json')
+    info={p:('oauth' if auth[p].get('type')=='oauth' else 'key') if isinstance(auth.get(p),dict) else '' for p in OFFICIAL}
+    db=directory/'opencode.db'
+    if db.is_file():
+        try:
+            c=sqlite3.connect(db.as_uri()+'?mode=ro',uri=True,timeout=.2)
+            try:
+                # Only read the integration name and type, never return credential values.
+                for name,kind in c.execute("select integration_id,json_extract(value,'$.type') from credential where coalesce(active,1)=1 order by time_updated"):
+                    if name in info:info[name]='oauth' if kind=='oauth' else 'key'
+            finally:c.close()
+        except sqlite3.Error:pass
+    return info
 
 def public(data):
     return {'mode':data['mode'],'auth':official(),'profiles':{
@@ -153,9 +165,46 @@ def environment(data,web=False):
             'options':{'baseURL':p['url'],'apiKey':'{file:'+str(ref)+'}' if p['key'] else 'local'},'models':{name:m}}}
     else:
         cfg['enabled_providers']=[mode]
-        if name:cfg['model']=mode+'/'+name
+        if name:
+            effort=p.get('effort','default')
+            cfg['model']=mode+'/'+name+('#'+effort if effort!='default' else '')
     env['OPENCODE_CONFIG_CONTENT']=json.dumps(cfg,separators=(',',':'))
     return env
+
+def session_state(c,sid,at,v2,busy,idle,outcome):
+    # Imported V1 sessions have messages but initially lack V2 idle/busy timestamps.
+    if v2:
+        if busy and busy>(idle or 0):return 'running' if time.time()*1000-max(at,busy)<300000 else 'idle'
+        if outcome:
+            if outcome=='succeeded':return 'done'
+            if outcome in ('cancelled','canceled','aborted','interrupted','stopped'):return 'stopped'
+            return 'failed'
+        query="select type,json_extract(data,'$.time.completed'),json_extract(data,'$.error') from session_message where session_id=? order by seq desc limit 1"
+    else:
+        query="select json_extract(data,'$.role'),json_extract(data,'$.time.completed'),json_extract(data,'$.error.name') from message where session_id=? order by time_created desc limit 1"
+    row=c.execute(query,(sid,)).fetchone()
+    if not row:return 'idle'
+    if row[0]=='error' or row[2]:return 'failed'
+    if row[1]:return 'done'
+    return 'running' if time.time()*1000-at<300000 else 'idle'
+
+def session_rows(c,kind):
+    tables={name for name, in c.execute("select name from sqlite_master where type='table'")}
+    fields="id,time_updated,tokens_input,tokens_output,tokens_reasoning,tokens_cache_read"
+    for table in ('session_v2','session'):
+        if table not in tables:continue
+        v2=table=='session_v2'
+        extra="time_busy,time_idle,idle_outcome" if v2 else "null,null,null"
+        where="time_archived is null and parent_id is null"
+        if not v2 and 'session_v2' in tables:
+            # V2 copies sessions incrementally. Never revive archived entries via V1.
+            where+=" and not exists (select 1 from session_v2 where session_v2.id=session.id)"
+        sql=f"select {fields},{extra} from {table} where {where} order by time_updated desc limit 30"
+        for sid,at,inp,out,think,cache,busy,idle,outcome in c.execute(sql):
+            if not re.fullmatch('ses_[a-zA-Z0-9_-]+',sid):continue
+            state=session_state(c,sid,at,v2,busy,idle,outcome)
+            yield dict(id=sid,state=state,time=at,source=kind,input=inp or 0,output=out or 0,
+                       reasoning=think or 0,cache=cache or 0)
 
 def sessions():
     """Summaries only. Never pass prompt text, provider secrets or paths to LVGL."""
@@ -166,16 +215,8 @@ def sessions():
         try:
             c=sqlite3.connect(db.as_uri()+'?mode=ro',uri=True,timeout=.2)
             try:
-                for sid,at,inp,out,think,cache in c.execute(
-                  "select id,time_updated,tokens_input,tokens_output,tokens_reasoning,tokens_cache_read "
-                  "from session where time_archived is null and parent_id is null order by time_updated desc limit 30"):
-                    if not re.fullmatch('ses_[a-zA-Z0-9_-]+',sid):continue
-                    row=c.execute("select json_extract(data,'$.role'),json_extract(data,'$.time.completed'),json_extract(data,'$.error.name') from message where session_id=? order by time_created desc limit 1",(sid,)).fetchone()
-                    state='idle'
-                    if row:
-                        state='failed' if row[2] else 'done' if row[1] else 'running' if time.time()*1000-at<300000 else 'idle'
-                    rows.append(dict(id=sid,state=state,time=at,source=kind,input=inp or 0,output=out or 0,
-                                     reasoning=think or 0,cache=cache or 0))
+                c.execute('begin')
+                rows.extend(session_rows(c,kind))
             finally:c.close()
         except sqlite3.Error:pass
     return sorted(rows,key=lambda r:r['time'],reverse=True)[:30]
@@ -208,12 +249,12 @@ class Runner:
             mode=data['mode']
             p=data['profiles'].get(mode,{})
             if mode!='custom' and not official().get(mode):raise Invalid('login')
-            args=[BIN,'run','--format','json','--title','TSPI Terminal' if terminal else 'TSPI Web']
+            args=[BIN,'run','--standalone','--format','json','--title','TSPI Terminal' if terminal else 'TSPI Web']
             sid=job.get('session','')
             if sid:
                 if sid!=self.last['id'] or self.last.get('mode')!=mode:raise Invalid('session')
                 args+=['--session',sid]
-            if p.get('effort','default')!='default' and mode!='custom':args+=['--variant',p['effort']]
+            # A separate V2 server keeps web permissions and provider profiles isolated.
             WORK.mkdir(mode=0o700,exist_ok=True)
             if WORK.is_symlink():raise Invalid('storage')
             self.proc=subprocess.Popen(args,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
@@ -360,7 +401,7 @@ def chat():
         print(current,'|',data['profiles'].get(current,{}).get('model') or 'default')
         if current!='custom' and not official().get(current):
             print('Set Web > AI or exit & run')
-            print('opencode auth login -p '+current)
+            print('opencode auth login '+current)
     info(load())
     while True:
         try:
@@ -402,11 +443,18 @@ def main():
     elif sys.argv[1:]==['--chat'] or (len(sys.argv)==1 and panel_terminal()):chat()
     else:
         data=load()
-        if sys.argv[1:]==['--tui']:sys.argv.pop()
-        if sys.argv[1:2]==['auth']:
+        args=sys.argv[1:]
+        if args[:1]==['--tui']:args=args[1:]
+        if args[:1]==['auth']:
+            # Accept the old shortcut for users following the V1 printed instructions.
+            if args[:3]==['auth','login','-p']:del args[2]
             env=os.environ.copy()
             env['OPENCODE_DISABLE_AUTOUPDATE']='1'
         else:env=environment(data)
-        os.execve(BIN,['opencode',*sys.argv[1:]],env)
+        # V2 normally shares a server across clients. It must not reuse another
+        # account's XDG directories, credentials or tool permissions.
+        if not any(a in ('--standalone','--server','--help','-h','--version','-v','--') or a.startswith('--server=') for a in args):
+            args.append('--standalone')
+        os.execve(BIN,['opencode',*args],env)
 
 if __name__=='__main__':main()
