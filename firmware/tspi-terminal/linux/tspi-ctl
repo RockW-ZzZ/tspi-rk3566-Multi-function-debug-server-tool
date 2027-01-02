@@ -46,6 +46,18 @@ def screen():
         except (OSError,ValueError):reply={'offline':True}
         print(json.dumps(reply,separators=(',',':')),flush=True)
 
+if sys.argv[1:]==['modbus']:
+    # Keep payloads out of process listings. One bounded JSON request per invocation.
+    data=sys.stdin.buffer.read(8192)
+    if len(data)>8180 or b'\n' in data.strip() or not data.strip():
+        sys.exit('Invalid Modbus request')
+    with socket.socket(socket.AF_UNIX) as client:
+        client.settimeout(4)
+        client.connect('/run/tspi-modbus.sock')
+        client.sendall(b'web '+data.strip()+b'\n')
+        sys.stdout.buffer.write(client.makefile('rb').read(65536))
+    sys.exit(0)
+
 if sys.argv[1:]==['screen']:
     screen()
     sys.exit(0)

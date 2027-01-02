@@ -1,5 +1,6 @@
 #!/usr/bin/python3
 """Local Modbus RTU master, frame viewer and slave. No network listener."""
+import json
 import math
 import re
 import socket
@@ -211,6 +212,69 @@ class Service:
             with self.lock:
                 self.running=False
                 if self.state in ('listening','stopping'):self.state='stopped'
+    def web(self,job):
+        """Cockpit uses the same serial owner as LVGL. Polling and parsing are read-only."""
+        with self.lock:
+            def report(**fields):
+                result=dict(state=self.state,active=self.running,busy=self.busy,
+                            port=self.dev if self.busy or self.running else '',
+                            details=self.details,values=self.values,tx=self.tx.hex(' ').upper(),
+                            rx=self.rx.hex(' ').upper(),received=self.count,bad=self.bad)
+                result.update(fields)
+                return result
+            def number(key):
+                val=job.get(key)
+                if type(val) is not int:raise ValueError('invalid')
+                return val
+            try:
+                if not isinstance(job,dict):raise ValueError('invalid')
+                op=job.get('op')
+                if op=='status':return report()
+                if op=='stop':
+                    self.handle('stop')
+                    return report()
+                if op not in ('read','write','parse','slave','seed','peek'):raise ValueError('invalid')
+                kind=job.get('kind')
+                if not isinstance(kind,str):raise ValueError('type')
+                order=number('order')
+                if order not in range(2 if width(kind)==1 else 4):raise ValueError('order')
+                payload=job.get('data','')
+                if not isinstance(payload,str) or not payload.isascii() or len(payload)>2048:
+                    raise ValueError('value')
+                if op=='parse':
+                    try:raw=bytes.fromhex(payload)
+                    except ValueError:raise ValueError('invalid') from None
+                    try:
+                        unit,fc,reg,values=parse(raw,kind,order)
+                        info=f'ID {unit}   FC {fc:02X}   {kind}'+(f'   @{reg}' if reg is not None else '')
+                        return report(state='ok',tx='',rx=raw.hex(' ').upper(),values=values,details=info)
+                    except ValueError as e:
+                        return report(state=str(e),tx='',rx=raw.hex(' ').upper(),values=[],details='')
+                unit,fc,reg,count=map(number,('unit','fc','reg','count'))
+                if not 1<=unit<=247 and not (unit==0 and op=='write'):raise ValueError('unit')
+                limits(fc,reg,count)
+                if count%width(kind):raise ValueError('alignment')
+                if op=='peek':
+                    data=self.bank.bank(fc)[reg*2:(reg+count)*2]
+                    return report(state='listening' if self.running else 'ok',
+                                  details=f'FC {fc:02X}   {kind}   @{reg}',values=decode(data,kind,order))
+                if self.busy or (self.running and op!='seed'):raise ValueError('occupied')
+                if op=='seed':
+                    dev,baud,mode='-',9600,'N1'
+                else:
+                    dev,mode,baud=job.get('dev'),job.get('mode'),number('baud')
+                    if (not isinstance(dev,str) or not re.fullmatch(r'tty(?:USB|ACM)[0-9]+',dev)
+                            or mode not in ('N1','N2','O1','E1')):raise ValueError('port')
+                if op=='write' and job.get('confirm')!=('broadcast' if unit==0 else 'write'):
+                    raise ValueError('confirm')
+                if op in ('seed','write'):
+                    if not payload or re.search(r'[^0-9a-fA-FxX,+.\- ]',payload):raise ValueError('value')
+                else:payload='-'
+                self.handle(f'{op} {dev} {baud} {mode} {unit} {fc} {reg} {count} {kind} {order} {payload}')
+                return report()
+            except ValueError as e:
+                return report(state=str(e),details='',values=[],tx='',rx='')
+
     def handle(self,cmd):
         with self.lock:
             try:
@@ -223,7 +287,7 @@ class Service:
                     baud,unit,fc,reg,count,order=map(int,(baud,unit,fc,reg,count,order))
                     if order not in range(4):raise ValueError('order')
                     if op not in ('peek','seed') and self.running:raise ValueError('occupied')
-                    if op not in ('peek','seed'):
+                    if op not in ('peek','seed') or not self.running:
                         self.tx=self.rx=b''
                         self.values=[]
                         self.details=''
@@ -285,9 +349,12 @@ def main():
         with client:
             client.settimeout(.5)
             try:
-                raw=client.makefile('rb').readline(4096)
-                if raw.endswith(b'\n'):
+                raw=client.makefile('rb').readline(8192)
+                if raw.startswith(b'web ') and raw.endswith(b'\n'):
+                    result=engine.web(json.loads(raw[4:]))
+                    client.sendall(json.dumps(result,separators=(',',':')).encode())
+                elif raw.endswith(b'\n'):
                     client.sendall(engine.handle(raw[:-1].decode('ascii')).encode('ascii'))
-            except (UnicodeError,OSError):pass
+            except (ValueError,RecursionError,OSError):pass
 
 if __name__=='__main__':main()

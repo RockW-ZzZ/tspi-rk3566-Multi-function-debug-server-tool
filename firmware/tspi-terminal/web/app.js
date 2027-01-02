@@ -112,6 +112,7 @@ function render(d){
  $("send").disabled=!s.port;
  let log=s.lines.join("\n")||tr("等待接收数据…");if($("monitor").textContent!==log){txt("monitor",log);$("monitor").scrollTop=$("monitor").scrollHeight}
  txt("counts","RX "+s.rx+" B   /   TX "+s.tx+" B    ·    "+(s.log?tr("正在写入 /data/logs"):tr("日志未开启")));
+ if(typeof modbusView!=="undefined")modbusView.render(d);
  badge("diskStatus",card?t.state==="readonly"?tr("只读"):tr("已挂载"):tr("未挂载"),card);
  $("reload").disabled=!card;if(!card)txt("fileList",tr("等待数据盘接入"));
  if(d.notice!==notice){notice=d.notice;msg(tr(notice))}
@@ -167,7 +168,7 @@ bind("reload",async()=>{
 for(const [id,path] of Object.entries({terminal:"/system/terminal",services:"/system/services",logs:"/system/logs",settings:"/network",storage:"/storage"}))$(id).onclick=()=>cockpit.jump(path);
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
  document.querySelectorAll("nav button").forEach(t=>{t.classList.toggle('active',t===b);$(t.dataset.tab).hidden=b!==t});
- liveScreen.sync();syncMesh()
+ liveScreen.sync();syncMesh();modbusView.sync()
 });
 opts("folders",["img-update","logs","reports","captures","scripts","downloads","projects","database","backup"]);
 opts("baud",["9600","19200","38400","57600","115200","230400","460800","921600","1500000"]);$("baud").value="115200";

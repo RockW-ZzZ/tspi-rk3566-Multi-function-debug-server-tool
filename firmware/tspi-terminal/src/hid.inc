@@ -2,7 +2,7 @@
 #include <fcntl.h>
 #include <poll.h>
 #include <errno.h>
-enum {H_LEFT=900,H_RIGHT,H_MIDDLE,H_DRAG,H_SHIFT,H_CTRL,H_ALT,H_GUI,H_SYMBOL,H_FN,H_CLEAR,H_LOCK,H_HIDE,H_WIPE,H_SHORT,H_QUICK,
+enum {H_LEFT=900,H_RIGHT,H_MIDDLE,H_DRAG,H_SHIFT,H_CTRL,H_ALT,H_GUI,H_SYMBOL,H_FN,H_CLEAR,H_LOCK,H_WIPE,H_SHORT,H_QUICK,
       H_KEY=1000,H_ASCII=1200,H_LIMIT=1328};
 static int hid_mod,hid_layer,hid_drag,hid_ready,hid_retry,hid_feedback,hid_locked;
 static uint32_t hid_activity,hid_message_time;
@@ -85,7 +85,7 @@ static int hid_usage(int c,int *modifiers){
     return 0;
 }
 static char hid_line[129],hid_combo[48];
-static int hid_hidden;
+
 static uint32_t hid_stamp;
 static const struct shortcut {const char *name;uint8_t mods,key;} shortcuts[]={
     {"Ctrl+C",1,6},{"Ctrl+V",1,25},{"Ctrl+X",1,27},
@@ -156,7 +156,7 @@ static void hid_action(int action,int local){
     hid_feedback=0;
     if(action==H_CLEAR){hid_clear();hid_combo[0]=0;return;}
     if(action==H_WIPE){preview_clear();return;}
-    if(action==H_HIDE){hid_hidden=!hid_hidden;return;}
+
     if(action==H_SHORT){hid_layer=hid_layer==3?0:3;hid_mod=hid_locked=0;hid_combo[0]=0;return;}
     if(action==H_SYMBOL||action==H_FN){
         int layer=action==H_SYMBOL?1:2;
@@ -248,24 +248,24 @@ static void pad_page(void){
     footer(0,2,"中键",H_MIDDLE,0);
     footer(1,2,"屏幕键盘",HID_KEYS,1);
 }
-static void hk(int row,int col,int units,const char *label,int target,int lit){
-    int step=wide?71:42,height=wide?42:79;
-    int w=step*units-4,h=height-4;
-    lv_obj_t *b=box(root,11+col*step,(wide?139:210)+row*height,w,h,lit?GREEN:PANEL,EDGE,9,target);
+static void hid_row_key(int row,int col,int units,int total,const char *label,int target,int lit){
+    int width=11*(wide?71:42),height=wide?42:79;
+    int x=width*col/total,w=width*(col+units)/total-x-4,h=height-4;
+    lv_obj_t *b=box(root,11+x,(wide?139:210)+row*height,w,h,lit?GREEN:PANEL,EDGE,9,target);
     span(b,label,20,lit?BG:target<H_KEY?BLUE:WHITE,1,w-2,h/2-1,1);
+}
+static void hk(int row,int col,int units,const char *label,int target,int lit){
+    hid_row_key(row,col,units,11,label,target,lit);
 }
 static void hid_cap(int x,int y,int w,int h,const char *label,int action,int lit){
     lv_obj_t *b=box(root,x,y,w,h,lit?GREEN:PANEL,EDGE,10,action);
     span(b,label,20,lit?BG:WHITE,3,w-4,h/2-1,1);
 }
 static void hid_preview(void){
-    int y=wide?91:136,h=wide?44:66,w=wide?594:302;
+    int y=wide?91:136,h=wide?44:66,w=wide?535:277;
     private_box=box(root,11,y,w,h,TEAL,EDGE,10,-1);
-    char mods[32],mask[sizeof hid_line];
+    char mods[32];
     mod_text(mods,sizeof mods,hid_mod);
-    if(hid_hidden){
-        memset(mask,'*',strlen(hid_line));mask[strlen(hid_line)]=0;
-    }
     int hot=*hid_combo&&lv_tick_elaps(hid_stamp)<1200;
     int left=12;
     if(*mods&&!hot){
@@ -273,14 +273,15 @@ static void hid_preview(void){
         span(private_box,mods,20,BLUE,left,left+width,h/2-1,0);
         left+=width+6;
     }
-    const char *s=hot?hid_combo:hid_hidden?mask:hid_line;
+    const char *s=hot?hid_combo:hid_line;
     if(!*s&&!*mods)s=tr("输入预览");
     while(*s&&text_width(s,&font_20)>w-left-20)s++;
     span(private_box,s,20,hot?GREEN:*hid_line?WHITE:DIM,left,w-16,h/2-1,0);
     if(!hot)box(private_box,LV_MIN(w-12,left+text_width(s,&font_20)+2),h/2-11,2,22,GREEN,0,1,-1);
-    int x=w+18,bw=wide?85:71;
-    hid_cap(x,y,bw,h,hid_hidden?"显示":"隐藏",H_HIDE,hid_hidden);
-    hid_cap(x+bw+6,y,bw,h,"清空",H_WIPE,0);
+    int x=w+18,bw=wide?144:96;
+    lv_obj_t *bs=box(root,x,y,bw,h,PANEL,EDGE,10,H_KEY+42);
+    span(bs,"BS",29,WHITE,3,bw-4,h/2-1,1);
+    hid_cap(x+bw+6,y,wide?85:71,h,"清空",H_WIPE,0);
 }
 static void hid_keyboard(void){
     hid_preview();
@@ -294,10 +295,8 @@ static void hid_keyboard(void){
     }else if(hid_layer==2){
         for(int i=0;i<12;i++){
             char key[6];snprintf(key,sizeof key,"F%d",i+1);
-            hk(i/5,(i%5)*2,2,key,H_KEY+58+i,0);
+            hid_row_key(i/5,(i%5)*2,2,i<10?10:11,key,H_KEY+58+i,0);
         }
-        hk(0,10,1,"BS",H_KEY+42,0);
-        hk(1,10,1,"Esc",H_KEY+41,0);
         hk(2,4,2,"Home",H_KEY+74,0);hk(2,6,2,"End",H_KEY+77,0);hk(2,8,3,"Insert",H_KEY+73,0);
         hk(3,0,3,"PgUp",H_KEY+75,0);hk(3,3,3,"PgDn",H_KEY+78,0);
         hk(3,6,3,"Caps",H_KEY+57,0);hk(3,9,2,"PrtSc",H_KEY+70,0);
@@ -306,10 +305,9 @@ static void hid_keyboard(void){
             const char *keys=hid_layer?symbols[r]:(hid_mod&2)?shift[r]:normal[r];
             for(int j=0;keys[j];j++){
                 char cap[2]={keys[j],0};
-                hk(r,j,1,cap,H_ASCII+keys[j],0);
+                hid_row_key(r,j,1,r?11:10,cap,H_ASCII+keys[j],0);
             }
         }
-        hk(0,10,1,"BS",H_KEY+42,0);
     }
     hk(4,0,1,"Ctl",H_CTRL,hid_mod&1);hk(4,1,1,"Alt",H_ALT,hid_mod&4);
     hk(4,2,2,"Shift",H_SHIFT,hid_mod&2);hk(4,4,2,"Win",H_GUI,hid_mod&8);

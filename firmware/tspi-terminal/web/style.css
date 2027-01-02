@@ -22,4 +22,26 @@ nav{flex-wrap:wrap}
 #screenCanvas{display:block;width:auto;height:auto;max-width:100%;max-height:max(360px,69vh);cursor:pointer;touch-action:manipulation;box-shadow:0 0 0 1px #365062}
 #screenSize{font-variant-numeric:tabular-nums}
 main:has(#screenView:not([hidden])) #metrics{display:none}
+main:has(#iot:not([hidden])) #metrics{display:none}
+#iot article+article{margin-top:16px}
+#iot [hidden]{display:none!important}
+#mbModes{gap:4px;background:#edf3f5;border-radius:10px;padding:4px;width:fit-content;max-width:100%}
+#mbModes button{background:transparent;border-color:transparent;min-height:36px;padding:6px 16px}
+#mbModes button[aria-pressed=true]{background:white;color:#006e5c;border-color:#d7e2e5;box-shadow:0 1px 3px #1024300d}
+.mbGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:end;margin:12px 0}
+#iot label{display:grid;gap:5px;font-size:13px;font-weight:600;color:#486879;min-width:0}
+#iot input,#iot select,#mbHex{width:100%;min-width:0;font-size:15px;font-weight:400;padding:8px 10px}
+#mbHint{padding-bottom:8px}
+.mbWide{grid-column:span 2}
+#mbHex,#iot code{font:15px/1.6 Consolas,monospace;overflow-wrap:anywhere;white-space:pre-wrap}
+#mbHex{resize:vertical;border:1px solid #cddde1;border-radius:8px;color:#163a49;margin-bottom:8px}
+#mbConfirm{border:1px solid #efc88c;background:#fff8ed;padding:16px;border-radius:10px;overflow-wrap:anywhere}
+#mbTarget{margin:6px 0}
+#mbAccept{background:#953c10;color:white}
+#mbResults{display:grid;gap:6px;max-height:290px;overflow:auto;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr))}
+#mbResults div{display:flex;gap:12px;align-items:baseline;background:#f2f7f7;padding:9px 12px;border-radius:6px;color:#006957}
+.mbWire{display:grid;grid-template-columns:32px minmax(0,1fr);gap:8px;border-top:1px solid #e3ebee;padding:10px 0;margin-top:10px}
+.mbWire strong{color:#547383;font-size:13px}
+@media(max-width:780px){.mbGrid{grid-template-columns:repeat(2,minmax(0,1fr))}#mbModes button{padding:6px 9px}#mbHint{padding-bottom:0}}
+@media(max-width:400px){#mbModes button{padding:6px;font-size:13px}#iot h3{flex-wrap:wrap}.mbGrid{gap:8px}}
 @media(max-width:500px){nav{gap:12px}nav button{font-size:14px}.viewHead h3{font-size:16px}#screenView .viewer{padding:10px}.canvasFrame{padding:4px}}

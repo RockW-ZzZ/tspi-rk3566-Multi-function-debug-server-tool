@@ -115,7 +115,13 @@ static void check_input(void){
     for(int i=11;i<20;i+=2)CHECK(!memcmp(reports[i],(uint8_t[8]){0},8));
     CHECK(!strcmp(hid_line,"A@"));
     press(H_WIPE);press(H_SYMBOL);press(H_ASCII+'s');CHECK(!strcmp(hid_line,"s"));
-    press(H_HIDE);CHECK(hid_hidden);press(H_HIDE);CHECK(!hid_hidden);
+    int backspaces=0;
+    for(int i=0;i<hits;i++)if(hit[i].next==H_KEY+42){
+        backspaces++;
+        CHECK(lv_obj_get_width(hit[i].obj)==(wide?144:96));
+        CHECK(lv_obj_get_y(hit[i].obj)==(wide?91:136));
+    }
+    CHECK(backspaces==1);
     press(H_KEY+42);CHECK(!*hid_line);
     press(H_CTRL);press(H_ALT);press(H_KEY+76);
     CHECK(reports[24][0]==5&&reports[24][2]==76&&!hid_mod&&!strcmp(hid_combo,"Ctrl+Alt+Del"));

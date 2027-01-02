@@ -12,6 +12,9 @@ test -s root/usr/share/mobile-broadband-provider-info/serviceproviders.xml
 test -x root/usr/sbin/ethtool
 test -x root/usr/bin/Xvfb
 test -x root/usr/bin/xvfb-run
+test -s root/usr/share/cockpit/tspi/modbus.js
+grep -qx 'SocketGroup=tspi' root/etc/systemd/system/tspi-modbus.socket
+grep -qx 'SocketMode=0660' root/etc/systemd/system/tspi-modbus.socket
 for feature in browser modbus; do
  test -L "root/etc/systemd/system/sockets.target.wants/tspi-$feature.socket"
  test -x "root/usr/local/libexec/tspi/$feature.py"

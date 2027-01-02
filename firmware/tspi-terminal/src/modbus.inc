@@ -33,7 +33,18 @@ static void mb_read(void){
     work_read(*mb_tx?mb_tx:"mb status\n");mb_tx[0]=0;
     snprintf(mb_state,sizeof mb_state,"%.46s",lines[0]);
     mb_active=atoi(lines[1]);mb_busy=atoi(lines[2]);
-    if(mb_active)mb_role=1;
+    if(mb_active){
+        mb_role=1;
+        /* A slave started in Cockpit also owns the panel's serial configuration. */
+        int baud,unit;
+        char mode[3],port[32];
+        if(sscanf(lines[3],"%31s %d 8%2s ID %d",port,&baud,mode,&unit)==4){
+            mb_unit=unit;
+            for(int i=0;i<ndev;i++)if(!strcmp(devs[i],port))sel=i;
+            for(size_t i=0;i<sizeof rates/sizeof *rates;i++)if(rates[i]==baud)mb_baud=i;
+            for(int i=0;i<4;i++)if(!strcmp(parity_mb[i],mode))mb_parity=i;
+        }
+    }
 }
 static void mb_card(int slot,const char *label,const char *value,int action){
     int w=wide?382:222,h=wide?76:85;

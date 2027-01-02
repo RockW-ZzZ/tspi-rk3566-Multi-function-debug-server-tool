@@ -93,6 +93,7 @@ int main(void){
         CHECK(choose(HID_PAD)&&page==HID_PAD);
         CHECK(tap(100,200,ui_token(),true)&&choose(H_LEFT)&&hid_feedback==1);
         CHECK(choose(HID_KEYS)&&choose(H_ASCII+'a')&&hid_feedback==1&&!writes);
+        CHECK(choose(H_KEY+42)&&hid_feedback==1&&!writes);
         CHECK(choose(HOME)&&page==HOME);
         move_menu(0);if(wide)CHECK(ui_scroll(1));
         CHECK(choose(SETTINGS)&&page==SETTINGS);

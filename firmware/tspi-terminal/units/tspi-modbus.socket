@@ -1,8 +1,9 @@
 [Unit]
-Description=Touch panel Modbus RTU control
+Description=Touch panel and Cockpit Modbus RTU control
 [Socket]
 ListenStream=/run/tspi-modbus.sock
 SocketUser=tspi
-SocketMode=0600
+SocketGroup=tspi
+SocketMode=0660
 [Install]
 WantedBy=sockets.target

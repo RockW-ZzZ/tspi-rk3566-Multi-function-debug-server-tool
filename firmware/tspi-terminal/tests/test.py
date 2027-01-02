@@ -64,6 +64,31 @@ class Checks(unittest.TestCase):
             self.assertEqual(modbus.reply(r,bank.serve(r,7),kind,order),[value,value])
     with self.assertRaisesRegex(ValueError,'alignment'):modbus.request(1,3,0,1,'double',0,'')
     with self.assertRaisesRegex(ValueError,'mismatch'):modbus.request(1,16,0,2,'uint16',0,'8')
+ def test_rtu_cockpit(self):
+    engine=modbus.Service()
+    common=dict(baud=9600,mode='N1',unit=1,reg=7,count=4,kind='long',order=3,fc=3,dev='ttyUSB0')
+    def send(op,**kw):
+        return engine.web({**common,'op':op,**kw})
+    self.assertEqual(send('seed',data='-9223372036854775808')['values'],['-9223372036854775808'])
+    self.assertEqual(send('peek',fc=4)['values'],['0'])
+    self.assertEqual(send('peek')['values'],['-9223372036854775808'])
+    self.assertEqual(send('parse',data='01 03 00 00 00 0a c5 cd')['values'],['N = 10'])
+    self.assertEqual(send('parse',data='01030000000a0000')['state'],'crc')
+    self.assertEqual(send('status')['values'],['-9223372036854775808'])
+    self.assertEqual(send('write',fc=16,unit=0,confirm='write',data='1')['state'],'confirm')
+    self.assertEqual(send('write',fc=16,data='1')['state'],'confirm')
+    self.assertEqual(send('peek',reg=65535)['state'],'address')
+    self.assertEqual(send('read',dev='../ttyS0')['state'],'port')
+    self.assertEqual(send('seed',data='5\\nstop')['state'],'value')
+    self.assertEqual(send('parse',order=5)['state'],'order')
+    self.assertEqual(engine.web([])['state'],'invalid')
+    self.assertEqual(send('read',kind='uint16',order=0,count=1.5)['state'],'invalid')
+    self.assertEqual(send('read',unit=0)['state'],'unit')
+    self.assertEqual(send('shell')['state'],'invalid')
+    engine.running=True
+    self.assertEqual(send('read')['state'],'occupied')
+    self.assertEqual(send('parse',data='01030000000ac5cd')['state'],'ok')
+    self.assertEqual(send('stop')['state'],'stopping')
  def test_rtu_pty(self):
     import select
     main,slave=pty.openpty()
@@ -106,6 +131,16 @@ class Checks(unittest.TestCase):
             os.write(main,modbus.packet(bytes.fromhex('070302fffe')))
             self.assertEqual(wait_result(master)[8:],['-2'])
             remote=modbus.Registers()
+            for fc,count,kind,val in [(6,1,'uint16','60000'),(16,2,'float','1.25')]:
+                job=dict(op='write',confirm='write',fc=fc,count=count,kind=kind,data=val,unit=7,
+                         reg=10,order=1,dev='ttyUSB0',baud=9600,mode='N1')
+                self.assertTrue(master.web(job)['busy'])
+                self.assertTrue(select.select([main],[],[],1)[0])
+                tx=os.read(main,512)
+                self.assertEqual(tx,modbus.request(7,fc,10,count,kind,1,val))
+                os.write(main,remote.serve(tx,7))
+                self.assertEqual(wait_result(master)[8:],[val])
+                self.assertEqual(master.web({'op':'status'})['values'],[val])
             for op,fc,count,kind,order,val,expected in [
                 ('write',6,1,'int16',0,'-11','-11'),('read',3,1,'int16',0,'-','-11'),
                 ('write',16,4,'double',2,'12.5','12.5'),('read',3,4,'double',2,'-','12.5'),

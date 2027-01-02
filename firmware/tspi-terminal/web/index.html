@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>泰山派调试工作台</title><link rel="stylesheet" href="style.css"><script defer src="../base1/cockpit.js"></script><script defer src="screen.js"></script><script defer src="app.js"></script><script defer src="network.js"></script><script defer src="engine.js"></script></head>
+<title>泰山派调试工作台</title><link rel="stylesheet" href="style.css"><script defer src="../base1/cockpit.js"></script><script defer src="screen.js"></script><script defer src="app.js"></script><script defer src="network.js"></script><script defer src="engine.js"></script><script defer src="modbus.js"></script></head>
 <body><main>
 <header><div class="identity"><svg width="48" height="48" viewBox="0 0 48 48"><rect width="48" height="48" rx="13" fill="#0c3736"/><path d="M6 26h9l4-12 7 22 5-16 3 6h8" stroke="#67edc1" stroke-linejoin="round" stroke-linecap="round" stroke-width="3" fill="none"/></svg>
 <div><h1>调试工作台</h1><small id="identity">TaiShan Pi · RK3566</small></div></div>
@@ -9,7 +9,7 @@
 <section id="metrics"><article><small>可用内存</small><h2 id="ram">—</h2><meter id="ramMeter" max="1" value="0"></meter><small id="uptime"></small></article>
 <article><small>eMMC 可用空间</small><h2 id="root">—</h2><meter id="rootMeter" max="1" value="0"></meter><small id="os">Ubuntu Server 22.04</small></article>
 <article><small>TF 数据盘</small><h2 id="tf">—</h2><meter id="tfMeter" max="1" value="0"></meter><small id="tfText">开机自动挂载至 /data</small></article></section>
-<nav><button class="active" data-tab="desk">设备管理</button><button data-tab="netView">网络</button><button data-tab="meshView">Tailscale</button><button data-tab="screenView">屏幕</button><button data-tab="serial">串口助手</button><button data-tab="disk">数据文件</button><button data-tab="engine">Docker</button></nav>
+<nav><button class="active" data-tab="desk">设备管理</button><button data-tab="netView">网络</button><button data-tab="meshView">Tailscale</button><button data-tab="screenView">屏幕</button><button data-tab="serial">串口助手</button><button data-tab="iot">物联网</button><button data-tab="disk">数据文件</button><button data-tab="engine">Docker</button></nav>
 <div role="status" id="feedback" hidden></div>
 <section id="screenView" hidden>
 <article class="viewer"><div class="viewHead"><h3>同步屏幕 <b id="screenStatus">正在连接屏幕</b></h3>
@@ -34,6 +34,54 @@
 <div class="group"><select id="ports" aria-label="串口"></select><select id="baud" aria-label="波特率"></select><span>8N1</span><button id="open" class="dark">打开串口</button><button id="record">记录到 TF</button></div>
 <pre id="monitor"></pre><div class="group"><select id="format" aria-label="数据格式"><option value="tx">文本</option><option value="hex">HEX</option></select><input id="message" maxlength="512" placeholder="输入发送内容" aria-label="发送内容"><button id="send">发送</button></div>
 <small id="counts">—</small></article></section>
+<section id="iot" hidden>
+<article>
+<h3>Modbus RTU <b id="mbStatus" role="status">—</b></h3>
+<div class="group" id="mbModes">
+<button data-mode="master" aria-pressed="true">主站</button>
+<button data-mode="parse" aria-pressed="false">解析帧</button>
+<button data-mode="slave" aria-pressed="false">模拟从机</button>
+</div>
+<p id="mbConnection"></p>
+<div class="mbGrid" id="mbLine">
+<label>串口<select id="mbPort"></select></label>
+<label>波特率<select id="mbBaud"></select></label>
+<label>串口格式<select id="mbParity"><option value="N1">8N1</option><option value="E1">8E1</option><option value="O1">8O1</option><option value="N2">8N2</option></select></label>
+<label>设备地址<input id="mbUnit" type="number" min="0" max="247" value="1"></label>
+</div>
+<div class="mbGrid" id="mbRange">
+<label>功能码<select id="mbFc"><option value="3">03  读保持</option><option value="4">04  读输入</option><option value="6">06  写单个</option><option value="16">10  写多个</option></select></label>
+<label>寄存器地址<input id="mbReg" maxlength="8" value="0" spellcheck="false"></label>
+<label>寄存器数量<input id="mbQty" type="number" min="1" max="125" value="1"></label>
+<small id="mbHint"></small>
+</div>
+<div class="mbGrid">
+<label>数据类型<select id="mbType"></select></label>
+<label>字节序<select id="mbOrder"></select></label>
+<label id="mbPayload" class="mbWide">寄存器数值<input id="mbValues" value="0" maxlength="2048" autocomplete="off" spellcheck="false"></label>
+</div>
+<label id="mbRaw" hidden>完整帧含 CRC<textarea id="mbHex" rows="3" spellcheck="false" maxlength="2048" placeholder="01 03 00 00 00 0A C5 CD"></textarea></label>
+<small id="mbHelp"></small>
+<div class="group">
+<button id="mbRun" class="dark">读取</button>
+<button id="mbSet" hidden>设置数值</button>
+<button id="mbPeek" hidden>寄存器监视</button>
+</div>
+<div id="mbConfirm" hidden>
+<strong id="mbWarning"></strong>
+<div id="mbTarget"></div>
+<code id="mbCheck"></code>
+<div class="group"><button id="mbCancel">取消</button><button id="mbAccept">确认写入</button></div>
+</div>
+</article>
+<article>
+<h3><span id="mbTitle">收发记录</span> <small id="mbCounts"></small></h3>
+<p id="mbDetails"></p>
+<div id="mbResults"></div>
+<div class="mbWire"><strong>TX</strong><code id="mbTx">—</code></div>
+<div class="mbWire"><strong>RX</strong><code id="mbRx">—</code></div>
+</article>
+</section>
 <section id="disk" hidden><article><h3>TF 数据盘<b id="diskStatus">—</b></h3>
 <p id="sdHint">正在读取卡片</p>
 <div class="line"><span>目标分区</span><strong id="sdDev">—</strong></div>
