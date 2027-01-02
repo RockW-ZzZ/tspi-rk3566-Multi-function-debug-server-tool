@@ -34,7 +34,10 @@ static void work_read(const char *request){
             struct sockaddr_un a={.sun_family=AF_UNIX,.sun_path="/run/tspi-work.sock"};
             if(!strncmp(request,"wifi ",5)||!strncmp(request,"mesh ",5))strcpy(a.sun_path,"/run/tspi-network.sock");
             if(!strncmp(request,"mb ",3)){strcpy(a.sun_path,"/run/tspi-modbus.sock");request+=3;}
-            struct timeval tv={.tv_usec=350000};
+            if(!strncmp(request,"voice ",6)){strcpy(a.sun_path,"/run/tspi-voice.sock");request+=6;}
+            /* Allow the socket-activated Python service to start on the first tap. */
+            int starting_voice=!strcmp(request,"zh\n")||!strcmp(request,"en\n");
+            struct timeval tv=starting_voice?(struct timeval){.tv_sec=2}:(struct timeval){.tv_usec=350000};
             setsockopt(fd,SOL_SOCKET,SO_RCVTIMEO,&tv,sizeof tv);
             int n=0,r;
             if(!connect(fd,(void*)&a,sizeof a)&&send(fd,request,strlen(request),MSG_NOSIGNAL)==(ssize_t)strlen(request)){

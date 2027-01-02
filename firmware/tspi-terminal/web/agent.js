@@ -50,15 +50,23 @@ const agentView=(()=>{
   $("aiContinue").disabled=active||!task.id;
   for(const id of ["aiChat","aiZen","aiGo","aiSave","aiForget"])$(id).disabled=active;
   $("aiForget").hidden=!d.profiles.custom;
-  $("aiLedger").replaceChildren(...d.sessions.map(r=>{
+  const jobs=d.panel_tasks||{};
+  renderLedger("aiLedger","ocActive",d.sessions,[task,jobs.opencode]);
+  renderLedger("codexLedger","cxActive",d.codex_sessions||[],[jobs.codex]);
+ }
+ function renderLedger(id,label,rows,jobs){
+  const active=jobs.some(j=>j?.state==="running")||rows.some(r=>r.state==="running");
+  badge(label,tr(active?"执行中":states[rows[0]?.state]||"空闲"),active);
+  $(id).replaceChildren(...rows.map(r=>{
    const row=document.createElement("div");row.className="line";
-   const id=document.createElement("code"),counts=document.createElement("strong"),state=document.createElement("b");
-   id.textContent=new Date(r.time).toLocaleString()+" · "+r.id.slice(-8);
-   counts.textContent="IN "+r.input+"    OUT "+r.output+"    THINK "+r.reasoning+"    CACHE "+r.cache;
-   state.textContent=tr(states[r.id===task.id?task.state:r.state]||"空闲");
-   row.append(id,counts,state);return row
+   const code=document.createElement("code"),counts=document.createElement("strong"),state=document.createElement("b");
+   code.textContent=new Date(r.time).toLocaleString()+" · "+r.id.slice(-8);
+   counts.textContent=["IN","OUT","THINK","CACHE"].map((name,i)=>name+" "+([r.input,r.output,r.reasoning,r.cache][i]??"—")).join("    ");
+   const job=jobs.find(j=>j&&r.id===j.id);
+   state.textContent=tr(states[job?.state||r.state]||"空闲");
+   row.append(code,counts,state);return row
   }));
-  if(!d.sessions.length)txt("aiLedger",tr("暂无会话"));
+  if(!rows.length)txt(id,tr(active?"执行中":"暂无会话"));
  }
  async function request(job,reset=false){
   if(locked)return;

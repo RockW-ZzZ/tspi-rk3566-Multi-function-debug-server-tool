@@ -27,7 +27,7 @@ LV_FONT_DECLARE(font_36)
 #define MUTE 0x1C3046
 #define RED 0xFFA282
 #include "theme.inc"
-static const char * const titles[]={"调试工作台","串口助手","网络","固件更新","终端","Docker","物联网","文件管理","系统设置","TF 数据盘","EC20 蜂窝网络","确认拨号","OTG 虚拟网卡","关闭 OTG","格式化 TF 卡","系统日志","确认系统更新","网络共享文件夹","HEX 发送","屏幕旋转","系统资源","语言","手动备份","恢复固件","串口烧录","确认烧录","Ping / 延迟","网络测速","自定义目标","Wi-Fi 设置","连接 Wi-Fi","Tailscale","Tailscale","虚拟键鼠","虚拟键鼠","浏览器","历史记录","清空历史记录","输入参数","确认写入","收发记录","文件预览","AI"};
+static const char * const titles[]={"调试工作台","串口助手","网络","固件更新","终端","Docker","物联网","文件管理","系统设置","TF 数据盘","EC20 蜂窝网络","确认拨号","OTG 虚拟网卡","关闭 OTG","格式化 TF 卡","系统日志","确认系统更新","网络共享文件夹","HEX 发送","屏幕旋转","系统资源","语言","手动备份","恢复固件","串口烧录","确认烧录","Ping / 延迟","网络测速","自定义目标","Wi-Fi 设置","连接 Wi-Fi","Tailscale","Tailscale","虚拟键鼠","虚拟键鼠","浏览器","历史记录","清空历史记录","输入参数","确认写入","收发记录","文件预览","AI","AI"};
 static const char digits[]="0123456789ABCDEF";
 static char tx_hex[33],tx_dev[32];
 static int tx_size;
@@ -985,6 +985,7 @@ void draw_page(int id){
     if(id==LANGUAGE)language_page();
     else if(id==BROWSER)browser_page();
     else if(id==VIEWER)view_page();
+    else if(id==AI_CHAT)ai_chat();
     else if(id==RESOURCES)dashboard();
     else if(id==SSH&&term_keys&&wide&&!term_dialog)term_page();
     else {
@@ -1039,8 +1040,8 @@ void update_ui(void){
     if((page==HID_PAD||page==HID_KEYS)&&next>=H_LEFT&&next<H_LIMIT){
         hid_action(next,local_click);
         next=page;
-    }else if(next==AI_PREV||next==AI_NEXT){
-        ai_index=LV_MAX(0,ai_index+(next==AI_PREV?-1:1));next=AI;
+    }else if((next>=AI_PREV&&next<AI_END)||(page==AI_CHAT&&next>=T_KEYS&&next<=625)){
+        next=ai_action(next);
     }else if(next>=V_OPEN&&next<V_END){
         next=view_action(next);
     }else if(next>=M_ROLE&&next<M_END){
@@ -1064,6 +1065,7 @@ void update_ui(void){
         else workcmd[0]=0;
     }
     if(page==VIEWER&&next!=VIEWER)view_close();
+    if(page==AI_CHAT&&next!=AI_CHAT)ai_reset();
     if(next==B_HISTORY&&page==BROWSER)history_top=0;
     if(page==BROWSER&&next==HOME){
         browser_request("close\n",0);

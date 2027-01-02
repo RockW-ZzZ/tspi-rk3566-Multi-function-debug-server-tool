@@ -2,6 +2,7 @@
 """OpenCode launcher and per-account Cockpit adapter. Secrets never travel in argv."""
 import os,sys,re,json,socket,subprocess,threading,time,signal,sqlite3,tempfile,ipaddress
 import urllib.request,urllib.error
+import ledger
 from urllib.parse import urlsplit
 from pathlib import Path
 
@@ -241,25 +242,32 @@ class Runner:
         self.proc=None
         self.last={'state':'idle','answer':'','id':''}
         self.stop=False
-    def start(self,job,data,terminal=False):
+    def start(self,job,data,terminal=False,engine='opencode'):
         with self.lock:
             if self.proc:raise Invalid('busy')
             prompt=job.get('prompt')
             if not isinstance(prompt,str) or not prompt.strip() or len(prompt)>8000:raise Invalid('prompt')
-            mode=data['mode']
+            mode='codex' if engine=='codex' else data['mode']
             p=data['profiles'].get(mode,{})
-            if mode!='custom' and not official().get(mode):raise Invalid('login')
-            args=[BIN,'run','--standalone','--format','json','--title','TSPI Terminal' if terminal else 'TSPI Web']
             sid=job.get('session','')
-            if sid:
-                if sid!=self.last['id'] or self.last.get('mode')!=mode:raise Invalid('session')
-                args+=['--session',sid]
-            # A separate V2 server keeps web permissions and provider profiles isolated.
+            if sid and (sid!=self.last['id'] or self.last.get('mode')!=mode):raise Invalid('session')
+            if mode=='codex':
+                args=['/usr/local/bin/codex','exec','--json','--skip-git-repo-check',
+                      '--sandbox','read-only']
+                if sid:args+=['resume',sid]
+                else:args+=['--no-subagents']
+                args+=['-']
+                env=os.environ.copy()
+            else:
+                if mode!='custom' and not official().get(mode):raise Invalid('login')
+                args=[BIN,'run','--standalone','--format','json','--title','TSPI Terminal' if terminal else 'TSPI Web']
+                if sid:args+=['--session',sid]
+                env=environment(data,True)
             WORK.mkdir(mode=0o700,exist_ok=True)
             if WORK.is_symlink():raise Invalid('storage')
             self.proc=subprocess.Popen(args,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
-                       env=environment(data,True),start_new_session=True,cwd=WORK)
-            self.last=dict(state='running',answer='',id=sid,mode=mode)
+                       env=env,start_new_session=True,cwd=WORK)
+            self.last=dict(state='running',answer='',id=sid,mode=mode,question=prompt if terminal else '')
             self.stop=False
             threading.Thread(target=self.run,args=(prompt,p.get('key','')),daemon=True).start()
     def run(self,prompt,key):
@@ -271,6 +279,17 @@ class Runner:
             for line in proc.stdout:
                 try:ev=json.loads(line)
                 except ValueError:continue
+                if not isinstance(ev,dict):continue
+                if self.last['mode']=='codex':
+                    kind=ev.get('type')
+                    if kind=='thread.started':
+                        tid=ev.get('thread_id','')
+                        if re.fullmatch(ledger.SESSION,tid):
+                            with self.lock:self.last['id']=tid
+                    if kind=='turn.failed':failed=True
+                    item=ev.get('item') or {}
+                    if kind!='item.completed' or item.get('type')!='agent_message':continue
+                    ev={'type':'text','part':{'text':item.get('text','')}}
                 part=ev.get('part') or {}
                 with self.lock:
                     sid=ev.get('sessionID') or part.get('sessionID','')
@@ -321,10 +340,27 @@ class Runner:
         with self.lock:last=dict(self.last)
         if op=='panel':
             return {'state':last['state'],'mode':data['mode'],'sessions':rows,'id':last['id']}
-        return {**public(data),'task':last,'sessions':rows}
+        return {**public(data),'task':last,'sessions':rows,'codex_sessions':ledger.sessions(HOME)}
 
 def serve():
     runner=Runner()
+    panel_jobs={key:Runner() for key in ('opencode','codex')}
+    def handle(job):
+        if not isinstance(job,dict) or job.get('op')!='screen':
+            result=runner.handle(job)
+            if 'sessions' in result:
+                result['panel_tasks']={key:{k:worker.last[k] for k in ('id','state')} for key,worker in panel_jobs.items()}
+            return result
+        key=job.get('engine')
+        if key not in panel_jobs:raise Invalid('engine')
+        other=panel_jobs[key]
+        action=job.get('action')
+        if action=='send':other.start(job,load(),terminal=True,engine=key)
+        elif action=='stop':other.cancel()
+        elif action!='poll':raise Invalid('action')
+        with other.lock:last=dict(other.last)
+        rows=ledger.sessions(HOME) if key=='codex' else sessions()
+        return {'task':last,'sessions':rows}
     server=socket.socket(fileno=3)
     guard=threading.Lock()
     def respond(c):
@@ -334,9 +370,9 @@ def serve():
                 line=c.makefile('rb').readline(65536)
                 if not line.endswith(b'\n'):raise Invalid('invalid')
                 job=json.loads(line)
-                if isinstance(job,dict) and job.get('op') in ('status','panel','models'):answer=runner.handle(job)
+                if isinstance(job,dict) and job.get('op') in ('status','panel','models'):answer=handle(job)
                 else:
-                    with guard:answer=runner.handle(job)
+                    with guard:answer=handle(job)
             except Invalid as e:answer={'error':str(e)}
             except Exception:answer={'error':'failed'}
             try:c.sendall(json.dumps(answer,ensure_ascii=False).encode())
@@ -352,11 +388,18 @@ def call(data):
         s.sendall(data.strip()+b'\n')
         return json.loads(s.makefile('rb').read(1024*1024))
 
-def panel():
-    status=call(b'{"op":"panel"}')
-    rows=[status['state'],status['mode'],status['id'] or '-']
+def panel(engine='opencode',action='poll',*args):
+    job=dict(op='screen',engine=engine,action=action)
+    if action=='send':
+        sid,raw=args
+        job.update(prompt=bytes.fromhex(raw).decode('utf8'),session=sid if sid!='-' else '')
+    elif args:raise Invalid('action')
+    status=call(json.dumps(job).encode())
+    if 'error' in status:return 'err\n'+status['error']
+    task=status['task']
+    rows=['ok',task['state'],task['id'] or '-', ' '.join(task['answer'].split()) or '-', ' '.join(task.get('question','').split()) or '-']
     for r in status['sessions']:
-        rows.append(' '.join(str(r[k]) for k in ('id','time','input','output','reasoning','cache','state')))
+        rows.append(' '.join(str(r[k]) if r[k]!=None else '-' for k in ('id','time','input','output','reasoning','cache','state')))
     return '\n'.join(rows)
 
 def panel_terminal():

@@ -134,7 +134,7 @@ def main():
             if user!=uid:continue
             client.settimeout(1)
             try:
-                request=client.makefile('rb').readline(650)
+                request=client.makefile('rb').readline(2304)
                 if not request.endswith(b'\n'):raise ValueError()
                 op,*args=request.decode('ascii').split()
                 if op=='address':
@@ -142,9 +142,9 @@ def main():
                     rows=json.loads(subprocess.check_output(['ip','-j','-4','addr','show','scope','global']))
                     result=next((entry['local'] for r in rows if r.get('ifname','').startswith(('eth','en','wl'))
                                  for entry in r.get('addr_info',[]) if entry.get('local')),'')
-                elif op=='ai' and not args:
+                elif op=='ai':
                     import agent
-                    result=agent.panel()
+                    result=agent.panel(*args)
                 elif op=='view':
                     viewer.serve(fs,client,*args)
                     continue

@@ -36,7 +36,7 @@ main:has(#iot:not([hidden]),#aiView:not([hidden])) #metrics{display:none}
 #aiAnswer:not(:empty){padding:14px;background:#f0f7f6;border-radius:10px}
 #aiMessage{color:#905023}
 #aiView .line{display:flex;flex-wrap:wrap;gap:8px;color:#285462;font-variant-numeric:tabular-nums}
-#aiLedger{max-height:420px;overflow:auto}
+#aiLedger,#codexLedger{max-height:420px;overflow:auto}
 #aiView .line code{overflow-wrap:anywhere}
 #iot article+article{margin-top:16px}
 #iot [hidden]{display:none!important}

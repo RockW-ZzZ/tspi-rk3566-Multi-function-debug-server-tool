@@ -60,7 +60,9 @@ for f in usr/local/libexec/tspi/{hub,disk,control,otg,usbnet,share,backup,isp,up
  debugfs -R "cat /$f" rootfs.img 2>/dev/null | cmp - "$W/root/$f"
 done
 test ! -e "$W/root/var/lib/tailscale/tailscaled.state"
-for file in usr/local/libexec/tspi/codex-0.180.0/{bin/codex,bin/codex-code-mode-host,codex-resources/bwrap,codex-path/rg} usr/share/doc/tspi/codex-{LICENSE,NOTICE}.txt \
+for file in usr/local/libexec/tspi/{ledger,voice}.py etc/systemd/system/tspi-voice.{socket,service} \
+ usr/local/share/tspi/speech/{vosk/libvosk.so,vosk-model-small-cn-0.22/am/final.mdl,vosk-model-small-en-us-0.15/am/final.mdl} \
+ usr/local/libexec/tspi/codex-0.180.0/{bin/codex,bin/codex-code-mode-host,codex-resources/bwrap,codex-path/rg} usr/share/doc/tspi/codex-{LICENSE,NOTICE}.txt \
  usr/local/libexec/tspi/{browser,modbus}.py etc/systemd/system/tspi-{browser,modbus,agent}.{service,socket} usr/local/libexec/tspi/opencode-bin usr/share/doc/tspi/opencode-LICENSE.txt usr/bin/ffmpeg usr/bin/pdftoppm \
  usr/bin/Xvfb usr/bin/xvfb-run usr/share/mobile-broadband-provider-info/serviceproviders.xml usr/sbin/ethtool \
  etc/systemd/system/tspi-ethernet.service usr/local/libexec/tspi-ethernet \

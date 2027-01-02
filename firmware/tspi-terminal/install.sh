@@ -10,6 +10,7 @@ W="$W" bash "$X/hid-module.sh"
 W="$W" bash "$X/isp-deps.sh"
 W="$W" bash "$X/desktop-deps.sh"
 W="$W" bash "$X/agent-deps.sh"
+W="$W" bash "$X/voice-deps.sh"
 W="$W" bash "$X/tailscale-deps.sh"
 sudo -n bash -se -- "$X" <<'ROOT'
 set -euo pipefail
@@ -22,7 +23,7 @@ cp -a sdk/output/kernel-modules/lib/modules/. root/usr/lib/modules/
 install -Dm644 hid-module/usb_f_hid.ko root/usr/lib/modules/6.1.141/extra/usb_f_hid.ko
 depmod -b "$PWD/root" 6.1.141
 install -dm755 root/usr/local/libexec/tspi
-install -m755 "$x"/linux/{hub,browser,modbus,disk,otg,usbnet,control,share,backup,isp,upgrade,workbench,workfiles,viewer,agent,usbdrive,engine,netcheck,wireless,tailnet}.py root/usr/local/libexec/tspi/
+install -m755 "$x"/linux/{hub,browser,modbus,disk,otg,usbnet,control,share,backup,isp,upgrade,workbench,workfiles,viewer,agent,ledger,voice,usbdrive,engine,netcheck,wireless,tailnet}.py root/usr/local/libexec/tspi/
 install -Dm644 "$x/linux/90-tspi-usb.rules" root/etc/udev/rules.d/90-tspi-usb.rules
 install -m644 "$x/linux/update-public.key.txt" root/usr/local/libexec/tspi/
 install -Dm644 "$x/linux/80-tspi-time.conf" root/etc/systemd/timesyncd.conf.d/80-tspi-time.conf
@@ -74,7 +75,7 @@ test ! -L /home/nas/Downloads/Browser
 if [ ! -d /home/nas/Downloads/Browser ];then install -d -m2770 -o tspi-browser -g nas /home/nas/Downloads/Browser;fi
 install -d -o tspi-browser -g tspi-browser -m700 /var/lib/tspi-browser
 install -d -o tspi-browser -g tspi-browser -m700 /var/lib/tspi-browser/Downloads
-systemctl enable tspi-browser.socket tspi-modbus.socket tspi-agent.socket
+systemctl enable tspi-browser.socket tspi-modbus.socket tspi-agent.socket tspi-voice.socket
 systemctl disable nas-bt.service
 systemctl enable ssh systemd-networkd systemd-resolved NetworkManager.service ModemManager.service avahi-daemon.service cockpit.socket tspi-disk.service tspi-core.service tspi-cell.socket tspi-panel.service
 systemctl enable tspi-ethernet.service tspi-network.socket tspi-work.socket tspi-control.socket tspi-otg.service

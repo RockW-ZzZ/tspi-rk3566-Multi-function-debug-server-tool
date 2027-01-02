@@ -1,0 +1,21 @@
+[Unit]
+Description=TSPI offline speech recognition
+Requires=tspi-voice.socket
+After=tspi-voice.socket
+
+[Service]
+User=tspi
+Group=tspi
+SupplementaryGroups=audio
+Environment=OPENBLAS_NUM_THREADS=1
+ExecStart=/usr/bin/python3 -B /usr/local/libexec/tspi/voice.py
+NoNewPrivileges=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+UMask=0077
+MemoryMax=650M
+Restart=on-failure
+RestartSec=2

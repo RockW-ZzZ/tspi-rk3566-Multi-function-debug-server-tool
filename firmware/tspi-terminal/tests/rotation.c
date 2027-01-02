@@ -135,7 +135,20 @@ static void check_input(void){
     press(HOME);CHECK(page==HOME);
 }
 static void check_tools(void){
-    draw_page(HOME);press(AI);CHECK(page==AI);press(HOME);
+    draw_page(HOME);press(AI);CHECK(page==AI);
+    press(AI_CX);CHECK(ai_engine);press(AI_NEW);CHECK(page==AI_CHAT&&ai_fresh);
+    local_click=0;ai_action(AI_ZH);CHECK(!ai_voice&&ai_note&&!strcmp(ai_note,"请在设备上录音"));
+    ai_action(AI_EN);CHECK(!ai_voice&&ai_note&&!strcmp(ai_note,"请在设备上录音"));
+    strcpy(workbuf,"recording\n");split_lines();ai_voice_result();CHECK(ai_voice==1);
+    strcpy(workbuf,"decoding\n");split_lines();ai_voice_result();CHECK(ai_voice==2);
+    strcpy(workbuf,"ready\n你好");split_lines();ai_voice_result();CHECK(!ai_voice&&!strcmp(ai_draft,"你好"));
+    strcpy(workbuf,"ready\nhello");split_lines();ai_voice_result();CHECK(!strcmp(ai_draft,"你好 hello")&&ai_fresh);
+    ai_action(AI_CLEAR);CHECK(!*ai_draft);
+    press(AI_KEYS);CHECK(ai_keys);press(T_CHAR+'x');press(T_CHAR+32);press(T_CHAR+'y');
+    CHECK(!strcmp(ai_draft,"x y"));press(602);press(603);CHECK(!ai_keys&&!strcmp(ai_draft,"x "));
+    press(AI_CLEAR);CHECK(!*ai_draft);press(AI);press(AI_OC);CHECK(!ai_engine);
+    press(AI_NEW);CHECK(page==AI_CHAT);strcpy(ai_draft,"A中");press(AI_KEYS);press(602);
+    CHECK(!strcmp(ai_draft,"A"));press(603);press(AI);CHECK(!*ai_draft);press(HOME);
     press(FILES);press(F_ROW);work_state=0;draw_page(FILES);
     press(V_OPEN);CHECK(page==VIEWER);press(FILES);CHECK(page==FILES);press(HOME);
     press(BROWSER);press(B_ADDRESS);

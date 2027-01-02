@@ -170,6 +170,90 @@ class Checks(unittest.TestCase):
         status=agent.official()
         self.assertEqual(status['openai'],'oauth')
         self.assertNotIn('private-test',str(status))
+ def test_codex_summary(self):
+    import sqlite3,ledger
+    with tempfile.TemporaryDirectory() as tmp:
+        home=pathlib.Path(tmp).resolve()
+        base=home/'.codex'
+        folder=base/'sessions'/'2027'
+        folder.mkdir(parents=True)
+        sid='12345678-1234-1234-1234-123456789abc'
+        file=folder/('rollout-2027-'+sid+'.jsonl')
+        c=sqlite3.connect(base/'state_5.sqlite')
+        c.execute('create table threads(id,rollout_path,updated_at,updated_at_ms,archived)')
+        c.execute('insert into threads values (?,?,1,2,0)',(sid,str(file)))
+        c.commit()
+        def append(kind,**values):
+            with file.open('a') as f:
+                f.write(json.dumps(dict(type='event_msg',payload=dict(type=kind,**values)))+'\n')
+        append('task_started')
+        row=ledger.sessions(home)[0]
+        self.assertEqual(row['state'],'running')
+        self.assertIsNone(row['input'])
+        for value in (7,18):
+            append('token_count',info={'total_token_usage':{'input_tokens':value,'output_tokens':3,
+                   'cached_input_tokens':4,'reasoning_output_tokens':2}})
+        append('task_complete',last_agent_message='sensitive-content')
+        row=ledger.sessions(home)[0]
+        self.assertEqual([row[k] for k in ('state','input','output','reasoning','cache')],['done',18,3,2,4])
+        self.assertNotIn('sensitive-content',str(row))
+        append('turn_aborted')
+        self.assertEqual(ledger.sessions(home)[0]['state'],'stopped')
+        append('error')
+        self.assertEqual(ledger.sessions(home)[0]['state'],'failed')
+        c.execute('update threads set archived=1')
+        c.commit()
+        self.assertEqual(ledger.sessions(home),[])
+        c.close()
+ def test_codex_tail_limits(self):
+    import ledger
+    with tempfile.TemporaryDirectory() as tmp:
+        log=pathlib.Path(tmp)/'log'
+        log.write_text('{"type":"event_msg","payload":{"type":"task_complete"}}\n'+'x'*300000+'\n{broken')
+        st=log.stat()
+        self.assertEqual(ledger.tail(log,st.st_ino,st.st_size,st.st_mtime_ns),('done',None))
+ def test_panel_send(self):
+    import agent
+    def reply(raw):
+        obj=json.loads(raw)
+        self.assertEqual(obj,{'engine':'codex','op':'screen','action':'send','prompt':'中 en','session':''})
+        return {'task':{'state':'running','id':'','answer':'','question':obj['prompt']},'sessions':[]}
+    with patch.object(agent,'call',side_effect=reply):
+        self.assertEqual(agent.panel('codex','send','-','中 en'.encode().hex()).splitlines(),['ok','running','-','-','中 en'])
+ def test_microphone_selection(self):
+    import voice
+    with tempfile.TemporaryDirectory() as tmp:
+        folder=pathlib.Path(tmp)
+        with self.assertRaises(OSError):voice.device(folder,folder)
+        (folder/'pcmC0D0c').touch()
+        self.assertEqual(voice.device(folder,folder),'plughw:0,0')
+        (folder/'pcmC2D1c').touch()
+        (folder/'card2').mkdir()
+        (folder/'card2/usbid').touch()
+        self.assertEqual(voice.device(folder,folder),'plughw:2,1')
+    self.assertEqual(voice.decode(b'\0'*32000,'zh'),'')
+    with self.assertRaises(ValueError):voice.decode(b'','other')
+ def test_voice_state(self):
+    import voice
+    v=voice.Voice()
+    def blocks(q):
+        q.put(b'fixture')
+        v.finish.wait(1)
+        v.record_state='ok'
+        q.put(None)
+    with patch.object(v,'record',side_effect=blocks),patch.object(voice,'decode',return_value='local transcript'):
+        self.assertEqual(v.request('zh'),'recording\n')
+        self.assertEqual(v.request('en'),'busy')
+        task=v.worker
+        v.request('stop')
+        task.join(2)
+        self.assertEqual(v.request('poll'),'ready\nlocal transcript')
+        v.request('en')
+        task=v.worker
+        v.request('cancel')
+        task.join(2)
+        self.assertEqual(v.request('poll'),'idle\n')
+    self.assertEqual(v.request('upload'),'failed')
  def test_agent_limits(self):
     import agent
     for url in ('file:///var','https://x:y@example.invalid','https://example.invalid#x','http://example.invalid'):

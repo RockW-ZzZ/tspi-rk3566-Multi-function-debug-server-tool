@@ -131,7 +131,7 @@ static void soft_key(int row,int col,int width,const char *label,int action,int 
     span(b,label,20,active?BG:action<400?BLUE:WHITE,2,unit*width-5,h/2-2,1);
 }
 static void key_grid(void){
-    int editing=page==TARGET_EDIT||page==WIFI_ENTRY;
+    int editing=page==AI_CHAT||page==TARGET_EDIT||page==WIFI_ENTRY;
     const char *alpha[]={"1234567890","qwertyuiop","asdfghjkl;","zxcvbnm,./"};
     const char *upper[]={"!@#$%^&*()","QWERTYUIOP","ASDFGHJKL:","ZXCVBNM<>?"};
     const char *chars[]={"-_=+[]{}\\|","!@#$%^&*()","`~'\":;,.<>","/?01234567"};
@@ -151,8 +151,8 @@ static void key_grid(void){
         soft_key(3,10,1,":",T_CHAR+':',0);
         soft_key(4,0,2,term_layer?"abc":"#+",T_LAYER,term_layer);
         soft_key(4,2,2,"Shift",T_SHIFT,term_shift);
-        soft_key(4,4,4,page==WIFI_ENTRY||editor_parent==BROWSER?"Space":".",
-                 T_CHAR+(page==WIFI_ENTRY||editor_parent==BROWSER?32:'.'),0);
+        soft_key(4,4,4,page==AI_CHAT||page==WIFI_ENTRY||editor_parent==BROWSER?"Space":".",
+                 T_CHAR+(page==AI_CHAT||page==WIFI_ENTRY||editor_parent==BROWSER?32:'.'),0);
         soft_key(4,8,3,"Enter",603,1);
         return;
     }

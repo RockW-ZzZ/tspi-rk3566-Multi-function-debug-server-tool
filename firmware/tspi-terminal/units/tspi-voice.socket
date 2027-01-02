@@ -1,0 +1,10 @@
+[Unit]
+Description=TSPI local speech input
+
+[Socket]
+ListenStream=/run/tspi-voice.sock
+SocketUser=tspi
+SocketMode=0600
+
+[Install]
+WantedBy=sockets.target
