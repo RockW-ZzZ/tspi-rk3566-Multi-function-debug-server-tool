@@ -113,7 +113,19 @@ static void check_input(void){
     CHECK(wrote==18&&reports[16][0]==2&&reports[16][2]==31);
     press(H_GUI);press(H_GUI);CHECK(wrote==20&&reports[18][0]==8&&!reports[18][2]);
     for(int i=11;i<20;i+=2)CHECK(!memcmp(reports[i],(uint8_t[8]){0},8));
-    press(HID_PAD);press(H_DRAG);lv_tick_inc(15100);update_ui();CHECK(!hid_drag&&wrote==22);
+    CHECK(!strcmp(hid_line,"A@"));
+    press(H_WIPE);press(H_SYMBOL);press(H_ASCII+'s');CHECK(!strcmp(hid_line,"s"));
+    press(H_HIDE);CHECK(hid_hidden);press(H_HIDE);CHECK(!hid_hidden);
+    press(H_KEY+42);CHECK(!*hid_line);
+    press(H_CTRL);press(H_ALT);press(H_KEY+76);
+    CHECK(reports[24][0]==5&&reports[24][2]==76&&!hid_mod&&!strcmp(hid_combo,"Ctrl+Alt+Del"));
+    press(H_LOCK);press(H_CTRL);press(H_ASCII+'a');press(H_ASCII+'v');
+    CHECK(hid_mod==1&&reports[26][0]==1&&reports[28][0]==1&&!*hid_line);
+    press(H_CLEAR);CHECK(!hid_locked&&!hid_mod);
+    press(H_SHORT);press(H_QUICK+10);CHECK(reports[30][0]==5&&reports[30][2]==23);
+    wrote=0;press(H_SHORT);press(H_ASCII+'k');CHECK(*hid_line);
+    press(HID_PAD);CHECK(!*hid_line&&!*hid_combo);
+    press(H_DRAG);lv_tick_inc(15100);update_ui();CHECK(!hid_drag&&wrote==4);
     press(HOME);CHECK(page==HOME);
 }
 int main(void){

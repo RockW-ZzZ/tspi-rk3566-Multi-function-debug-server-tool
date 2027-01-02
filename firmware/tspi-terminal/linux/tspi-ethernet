@@ -1,0 +1,16 @@
+#!/bin/sh
+# The onboard PHY can advertise 1 Gbps even on this 100 Mbps assembly.
+# Wait for networkd to open the MAC and attach the PHY. Never touch a USB NIC.
+set -eu
+for attempt in $(seq 1 24); do
+    for port in /sys/devices/platform/fe010000.ethernet/net/*; do
+        [ -e "$port/phydev" ] || continue
+        # Keep auto negotiation, 10/100 half and full duplex, symmetric pause.
+        if /usr/sbin/ethtool -s "${port##*/}" autoneg on advertise 0x200f; then
+            exit 0
+        fi
+    done
+    sleep 1
+done
+echo "Onboard Ethernet PHY not ready or rejected 10/100 advertisement" >&2
+exit 1

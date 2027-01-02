@@ -5,7 +5,7 @@ cd "${W:?}"
 test "$(realpath root)" = "$PWD/root"
 test -f root/etc/nas-packages.tsv
 mkdir -p desktop-debs
-pkgs=(docker.io python3-pyte)
+pkgs=(docker.io python3-pyte ethtool mobile-broadband-provider-info)
 sudo -n chroot root apt-get --print-uris --no-install-recommends -y install "${pkgs[@]}" >desktop-debs/list
 while read -r url deb length rest; do
     [[ $url == \'https://*\' ]] || continue
@@ -31,7 +31,7 @@ trap 'rm -f root/usr/sbin/policy-rc.d' EXIT
 printf '#!/bin/sh\nexit 101\n' >root/usr/sbin/policy-rc.d
 chmod 755 root/usr/sbin/policy-rc.d
 chroot root /usr/bin/env DEBIAN_FRONTEND=noninteractive LC_ALL=C bash -se <<'APT'
-apt-get -o Dpkg::Use-Pty=0 --no-download -y --no-install-recommends install docker.io python3-pyte
+apt-get -o Dpkg::Use-Pty=0 --no-download -y --no-install-recommends install docker.io python3-pyte ethtool mobile-broadband-provider-info
 update-alternatives --set iptables /usr/sbin/iptables-legacy
 update-alternatives --set ip6tables /usr/sbin/ip6tables-legacy
 systemctl enable docker.service

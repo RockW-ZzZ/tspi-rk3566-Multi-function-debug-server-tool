@@ -27,7 +27,7 @@ install -m644 "$x/linux/update-public.key.txt" root/usr/local/libexec/tspi/
 install -Dm644 "$x/linux/80-tspi-time.conf" root/etc/systemd/timesyncd.conf.d/80-tspi-time.conf
 install -Dm644 "$x/linux/smbd-override.conf" root/etc/systemd/system/smbd.service.d/tspi.conf
 install -m644 "$x"/linux/05-tspi-otg.{network,link} root/etc/systemd/network/
-install -m755 "$x"/linux/tspi-{cell,panel} root/usr/local/libexec/
+install -m755 "$x"/linux/tspi-{cell,panel,ethernet} root/usr/local/libexec/
 install -m755 "$x/linux/tspi-ctl" root/usr/local/bin/
 install -m755 arm/tspi_ui root/usr/local/bin/tspi-ui
 aarch64-linux-gnu-strip root/usr/local/bin/tspi-ui
@@ -64,7 +64,7 @@ getent passwd tspi >/dev/null || useradd -r -g tspi -G dialout,video,input -M -d
 usermod -aG tspi nas
 systemctl disable nas-bt.service
 systemctl enable ssh systemd-networkd systemd-resolved NetworkManager.service ModemManager.service avahi-daemon.service cockpit.socket tspi-disk.service tspi-core.service tspi-cell.socket tspi-panel.service
-systemctl enable tspi-network.socket tspi-work.socket tspi-control.socket tspi-otg.service
+systemctl enable tspi-ethernet.service tspi-network.socket tspi-work.socket tspi-control.socket tspi-otg.service
 systemctl enable smbd.service systemd-timesyncd.service tspi-update-clear.service
 testparm -s /etc/samba/smb.conf </dev/null
 test -f /usr/share/zoneinfo/Asia/Shanghai

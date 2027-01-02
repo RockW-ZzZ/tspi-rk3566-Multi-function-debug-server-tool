@@ -85,7 +85,8 @@ enum {CONNECT=101,DISCONNECT,OPEN,CLOSE,LOGGER,NEXT_PORT,NEXT_RATE,
       HEX_CLEAR,HEX_BACK,HEX_WRITE,KEEP_ANGLE,UNDO_ANGLE,ANGLE_0,ANGLE_90,ANGLE_180,ANGLE_270,SET_ZH,SET_EN,ONLY_OS,WITH_FILES,SAVE_IMAGE,NEXT_IMAGE,VERIFY_IMAGE,DISMISS_SPACE,NEXT_CHIP,ISP_CHECK,ISP_BURN,SYNC_NOW,NEXT_THEME,HEX_KEY=200};
 enum {USB_STATE=32,USB_IP,PC_IP,USB_MODE,USB_ENABLED,SD_STATE,SD_DEV,SD_FS,SD_MB,
       SD_CID,SD_TOKEN,SD_MOUNT,SD_FORMAT,DATE_STR,SYNCED,VERSION,HASH,PORT_NAMES,BACKUPS,VERIFIED_BACKUP,SPACE_ALERT,ISP_CHIP,ISP_PORT,ISP_FILE,ISP_SIZE,ISP_TOKEN,
-      LINK_NAME,LINK_ADDR,LINK_GATE,P_IF,P_HOST,P_IP,P_MIN,P_AVG,P_MAX,P_DEV,P_LOSS,P_COUNT,P_PHASE,S_IF,S_HOST,S_DOWN,S_UP,S_PHASE,FIELDS};
+      LINK_NAME,LINK_ADDR,LINK_GATE,P_IF,P_HOST,P_IP,P_MIN,P_AVG,P_MAX,P_DEV,P_LOSS,P_COUNT,P_PHASE,S_IF,S_HOST,S_DOWN,S_UP,S_PHASE,
+      CELL_IF,CELL_RX,CELL_TX,CELL_TOTAL,CELL_RX_RATE,CELL_TX_RATE,FIELDS};
 static char port_names[16][32];
 static const char *const chip_id[]={"esp32s3","ch584m","ch585"};
 static const char *const chip_label[]={"ESP32-S3","CH584M","CH585"};
@@ -426,6 +427,35 @@ static void speed_text(char *dst,size_t len,int64_t rate){
     else if(rate<1048576)snprintf(dst,len,"%.1f KiB/s",rate/1024.0);
     else snprintf(dst,len,"%.2f MiB/s",rate/1048576.0);
 }
+static void cell_quantity(char *buf,size_t size,const char *value){
+    if(!*value){snprintf(buf,size,"--");return;}
+    double n=strtoull(value,NULL,10);
+    const char *unit[]={"B","KiB","MiB","GiB","TiB","PiB","EiB"};
+    int i=0;
+    while(n>=1024&&i<6){n/=1024;i++;}
+    snprintf(buf,size,"%.*f %s",i?2:0,n,unit[i]);
+}
+static void cell_usage(void){
+    int w=wide?382:452,h=wide?260:184;
+    lv_obj_t *p=box(root,wide?406:14,wide?94:445,w,h,PANEL,EDGE,16,-1);
+    int header=wide?32:24,dy=wide?61:44;
+    span(p,"接口流量",24,WHITE,16,w/2,header,0);
+    span(p,*v[CELL_IF]?v[CELL_IF]:"--",20,DIM,w/2,w-16,header,2);
+    char value[40],rate[40];
+    for(int i=0;i<2;i++){
+        int y=header+dy*(i+1),color=i?BLUE:GREEN;
+        cell_quantity(value,sizeof value,v[CELL_RX+i]);
+        const char *speed=v[CELL_RX_RATE+i];
+        speed_text(rate,sizeof rate,*speed?strtoll(speed,NULL,10):-1);
+        span(p,i?"发送":"接收",20,color,16,101,y,0);
+        span(p,value,20,WHITE,103,w-157,y,2);
+        span(p,rate,20,color,w-150,w-16,y,2);
+    }
+    box(p,16,h-dy-8,w-32,1,EDGE,0,0,-1);
+    cell_quantity(value,sizeof value,v[CELL_TOTAL]);
+    span(p,"接口累计收发",20,DIM,16,w/2,h-dy/2-4,0);
+    span(p,value,24,WHITE,w/2,w-16,h-dy/2-4,2);
+}
 /* A press anywhere dismisses the overlay. Swallow the rest of that gesture. */
 static void wake_panel(lv_event_t *event){
     lv_indev_t *pointer=lv_indev_active();
@@ -684,7 +714,7 @@ static void detail(void){
             C(root,"确认使用 EC20 拨号？",24,WHITE,wide?597:240,wide?251:569);
             footer(0,2,"取消",CELL,0);footer(1,2,"确认连接",CONNECT,1);
         }else{
-            C(root,"请在网页查看接口流量",24,DIM,wide?597:240,wide?224:535);
+            cell_usage();
             footer(0,1,online?"断开连接":"手动拨号",has&&!*v[5]?(online?DISCONNECT:CONFIRM):-1,has);
         }break;
     case FILES:files_page();break;
@@ -993,7 +1023,7 @@ void update_ui(void){
         else workcmd[0]=0;
     }
     if((page==HID_PAD||page==HID_KEYS)&&page!=next){
-        hid_clear();finger.down=0;hid_feedback=0;
+        hid_clear();preview_clear();finger.down=0;hid_feedback=0;
     }
     if(page==SSH&&next!=SSH){
         keyboard_close();term_keys=term_layer=term_ctrl=term_alt=term_shift=0;*typed=0;

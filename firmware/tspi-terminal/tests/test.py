@@ -117,7 +117,7 @@ class Checks(unittest.TestCase):
     for n in range(8):
         h.lines.append(str(n))
         fields=hub.panel(h.cmd(['status'])).splitlines()
-        self.assertEqual(len(fields),76)
+        self.assertEqual(len(fields),82)
         self.assertEqual(fields[32:37],['connected','192.168.7.2','192.168.7.1','rndis','1'])
         self.assertEqual(fields[42:45], [disk.token(self.sample()),'1','1'])
         self.assertRegex(fields[45],r'^\d{4}-\d\d-\d\d$')
@@ -392,6 +392,34 @@ class Checks(unittest.TestCase):
  def test_ec20(self):
     with patch.object(hub,'run',side_effect=['/org/freedesktop/ModemManager1/Modem/2 [Quectel] EC20','{"modem":{"generic":{"state":"registered","signal-quality":{"value":73}}}}']):
         m=hub.modem();self.assertTrue(m['present']);self.assertFalse(m['online']);self.assertEqual(m['signal'],73)
+ def test_ec20_traffic(self):
+    data={'ifindex':'4','rx_bytes':'1048576','tx_bytes':'1024'}
+    h=hub.Hub()
+    with patch.object(hub,'ec20',return_value={'state':'connected','ports':['ttyUSB2 (at)','wwan0 (net)']}):
+        cell=hub.modem()
+    meter=hub.CellTraffic()
+    def sample(t):
+        with patch.object(hub,'read',side_effect=lambda path:data.get(path.name,'')),patch.object(hub.time,'monotonic',return_value=t):
+            return meter.snapshot(cell)
+    a=sample(1)
+    self.assertEqual(a['interface'],'wwan0')
+    self.assertEqual(a['bytes'],1049600)
+    self.assertIsNone(a['rx_bps'])
+    data.update(rx_bytes='1050624',tx_bytes='2048')
+    b=sample(3)
+    self.assertEqual((b['rx_bps'],b['tx_bps']),(1024,512))
+    self.assertEqual(sample(3.1)['rx_bps'],1024)
+    data['ifindex']='7'
+    self.assertIsNone(sample(4)['rx_bps'])
+    data['rx_bytes']='0'
+    self.assertIsNone(sample(5)['rx_bps'])
+    self.assertEqual(sample(6)['rx_bps'],0)
+    data.clear()
+    self.assertIsNone(sample(7)['bytes'])
+    h.status['cell']=cell
+    d=h.cmd(['status'])
+    d['cell']=b
+    self.assertEqual(hub.panel(d).splitlines()[-6:],['wwan0','1050624','2048','1052672','1024','512'])
  def test_ec20_qmi(self):
     listing='/org/freedesktop/ModemManager1/Modem/0 [QUALCOMM INCORPORATED] QUECTEL Mobile Broadband Module'
     for revision,expected in [('EC20CEFILGR08A03M1G',True),('EC25ABC',False),('EC200U',False),('',False)]:

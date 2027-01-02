@@ -68,11 +68,43 @@ def modem():
     quality=str(obj.get('signal-quality',{}).get('value',''))
     out.update(present=True,state=obj.get('state','unknown'),signal=int(quality) if quality.isdigit() else None,online=obj.get('state')=='connected')
     for port in obj.get('ports',[]):
-        if '(net)' in port and re.fullmatch(r'[a-zA-Z0-9_.-]+',port.split()[0]):
-            p=Path('/sys/class/net')/port.split()[0]/'statistics'
-            out['bytes']=sum(int(read(p/(k+'_bytes'),'0')) for k in ('rx','tx'))
+        match=re.fullmatch(r'([a-zA-Z0-9_][a-zA-Z0-9_.-]{0,14})\s+\(net\)',port)
+        if match:
+            out['interface']=match[1]
             break
     return out
+
+class CellTraffic:
+    """Only read the net port reported by this EC20. Counters belong to the interface."""
+    def __init__(self):
+        self.last=None
+        self.rates=(None,None)
+    def snapshot(self,cell):
+        dev=cell.get('interface','')
+        out=dict(cell,interface=dev,bytes=None,rx_bytes=None,tx_bytes=None,rx_bps=None,tx_bps=None)
+        path=Path('/sys/class/net')/dev
+        try:
+            if not dev:raise ValueError()
+            idx=int(read(path/'ifindex'))
+            rx,tx=(int(read(path/'statistics'/(d+'_bytes'))) for d in ('rx','tx'))
+            if idx!=int(read(path/'ifindex')) or min(rx,tx)<0:raise ValueError()
+        except ValueError:
+            self.last=None
+            return out
+        now=time.monotonic()
+        key=(dev,idx)
+        if self.last:
+            prev,stamp,r,t=self.last
+            dt=now-stamp
+            if prev!=key or rx<r or tx<t or dt>6:self.last=None
+            elif dt>=.75:
+                self.rates=(round((rx-r)/dt),round((tx-t)/dt))
+                self.last=(key,now,rx,tx)
+        if not self.last:
+            self.last=(key,now,rx,tx)
+            self.rates=(None,None)
+        out.update(rx_bytes=rx,tx_bytes=tx,bytes=rx+tx,rx_bps=self.rates[0],tx_bps=self.rates[1])
+        return out
 def backups():
     base=DATA/'img-update'
     try:
@@ -145,6 +177,7 @@ class Hub:
         self.lines=collections.deque(maxlen=80)
         self.kernel=collections.deque(maxlen=180)
         self.notice_until=0
+        self.cell_traffic=CellTraffic()
         self.rx=self.tx=0
         self.status={'net':{'name':'','address':'','gateway':'','speed':0,'up':False},
                      'cell':{'present':False,'online':False,'signal':None,'state':'unknown','bytes':None},
@@ -410,6 +443,7 @@ class Hub:
                 self.status['notice']='正在记录' if self.log else '已停止记录'
             elif op not in ('status','panel'):raise ValueError('未知操作')
             d={**self.status,**stats()}
+            d['cell']=self.cell_traffic.snapshot(d['cell'])
             if d['tf']['state']=='readonly':d['card']=dict(d['card'],format=False)
             if not d['tf']['log_ok']:self.log=False
             d['serial']=dict(port=Path(self.port.port).name if self.port else '',baud=self.port.baudrate if self.port else 115200,
@@ -437,6 +471,8 @@ def panel(d):
                        ('probe',('device','target','ip','min','avg','max','mdev','loss','received','phase')),
                        ('throughput',('device','server','down','up','phase'))]:
         values.extend(d[key].get(k,'') for k in fields)
+    values.extend(m.get(k) if m.get(k) is not None else '' for k in
+                  ('interface','rx_bytes','tx_bytes','bytes','rx_bps','tx_bps'))
     return '\n'.join(re.sub(r'[\x00-\x1f\x7f]',' ',str(v))[:512] for v in values)+'\n'
 hub=Hub()
 class Request(socketserver.StreamRequestHandler):

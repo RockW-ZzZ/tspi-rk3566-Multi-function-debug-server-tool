@@ -31,6 +31,13 @@ function applyLanguage(next){
 fetch("en.json").then(r=>r.json()).then(data=>{dictionary=data;if(last)render(last)}).catch(()=>{});
 const txt=(id,v)=>$(id).textContent=v;
 const badge=(id,t,ok)=>{txt(id,t);$(id).classList.toggle("off",!ok)};
+function cellUnits(n,rate=false){
+ if(!Number.isFinite(n)||n<0)return "—";
+ const labels=["B","KiB","MiB","GiB","TiB","PiB","EiB"];
+ let i=0;
+ while(n>=1024&&i<labels.length-1){n/=1024;i++}
+ return n.toFixed(i?2:0)+" "+labels[i]+(rate?"/s":"");
+}
 const units=n=>n==null?"—":n>=1073741824?(n/1073741824).toFixed(2)+" GiB":(n/1048576).toFixed(1)+" MiB";
 const msg=t=>{$("feedback").hidden=!t;txt("feedback",t||"")};
 const opts=(id,xs,labels={})=>{let el=$(id),prev=el.value,key=JSON.stringify([xs,labels]);if(key===el.dataset.list)return;el.replaceChildren(...xs.map(x=>new Option(labels[x]||x,x)));if(xs.includes(prev))el.value=prev;el.dataset.list=key};
@@ -90,7 +97,10 @@ function render(d){
  txt("syncNow",d.busy==="timesync"?tr("正在校时"):tr("立即校时"));
  $("ping").disabled=$("speed").disabled=!n.up||!n.address||!!d.busy;
  badge("modem",!m.present?tr("未检测到"):m.online?tr("已连接"):tr("待机"),m.present);
- txt("signal",m.signal==null?"—":m.signal+"%");txt("usage",units(m.bytes));
+ txt("signal",m.signal==null?"—":m.signal+"%");txt("usage",cellUnits(m.bytes));
+ txt("cellInterface",m.interface||"—");
+ txt("cellRx",cellUnits(m.rx_bytes));txt("cellTx",cellUnits(m.tx_bytes));
+ txt("cellRxRate",cellUnits(m.rx_bps,true));txt("cellTxRate",cellUnits(m.tx_bps,true));
  txt("dial",m.online?tr("断开 4G"):tr("手动连接"));$("dial").disabled=!m.present||!!d.busy;
  badge("host",d.host,true);txt("kernel","Linux "+d.kernel);
  txt("load",d.load.toFixed(2));txt("elapsed",Math.floor(d.uptime/3600)+tr(" 小时 ")+Math.floor(d.uptime/60%60)+tr(" 分钟"));

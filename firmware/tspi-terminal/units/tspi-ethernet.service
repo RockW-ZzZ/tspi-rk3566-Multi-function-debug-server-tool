@@ -1,0 +1,17 @@
+[Unit]
+Description=Limit the built-in RK3566 Ethernet port to 10/100 Mbps
+After=systemd-networkd.service
+Wants=systemd-networkd.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/tspi-ethernet
+TimeoutStartSec=30
+RemainAfterExit=yes
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+CapabilityBoundingSet=CAP_NET_ADMIN
+
+[Install]
+WantedBy=multi-user.target
