@@ -90,7 +90,7 @@ class Direct(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args):return None
 
 def models(url,key):
-    headers={'Accept':'application/json'}
+    headers={'Accept':'application/json','User-Agent':'tspi-models/1.2'}
     if key:headers['Authorization']='Bearer '+key
     req=urllib.request.Request(url+'/models',headers=headers)
     try:
@@ -236,11 +236,137 @@ def save(data,mode,p):
     if mode=='custom' and re.fullmatch('[a-f0-9]{24}',old.get('ref','')):
         (STATE/old['ref']).unlink(missing_ok=True)
 
-class Runner:
+def codex_settings():
+    """Read only the model and active provider URL. Do not run config auth commands."""
+    path=HOME/'.codex/config.toml'
+    try:
+        if path.stat().st_size>1048576:return '','',''
+        text=path.read_text('utf-8')
+    except (OSError,UnicodeError):return '','',''
+    settings={}
+    section=''
+    for line in text.splitlines():
+        line=line.strip()
+        if line.startswith('['):
+            section=line.split(']',1)[0][1:]
+            continue
+        m=re.fullmatch(r"""(model_provider|model|base_url)\s*=\s*(['"])([^'"\\]+)\2\s*(?:#.*)?""",line)
+        if m:settings[section,m[1]]=m[3]
+    provider=settings.get(('','model_provider'),'openai')
+    model=settings.get(('','model'),'')
+    return provider,settings.get(('model_providers.'+provider,'base_url'),''),model if valid_id(model) else ''
+
+def screen_source(engine,data):
+    if engine=='codex':
+        provider,url,name=codex_settings()
+        return (engine,provider,url.rstrip('/')),name
+    provider=data['mode']
+    profile=data['profiles'].get(provider,{})
+    return (engine,provider,profile.get('url','').rstrip('/')),profile.get('model','')
+
+def screen_models(source,data):
+    engine,provider,url=source
+    if url:
+        p=data['profiles'].get('custom',{})
+        # Only use an already configured credential against its exact endpoint.
+        if p.get('url','').rstrip('/')!=url:raise Invalid('manual')
+        return models(url,p.get('key',''))
+    if engine=='codex':
+        if provider!='openai':raise Invalid('manual')
+        cached=read_json(HOME/'.codex/models_cache.json')
+        return [dict(id=m['slug']) for m in cached.get('models',[]) if isinstance(m,dict)
+                and valid_id(m.get('slug')) and m.get('visibility','list')=='list']
+    if provider not in OFFICIAL:raise Invalid('manual')
+    cmd=[BIN,'models',provider,'--standalone']
+    out=subprocess.run(cmd,env=environment(data,True),stdin=subprocess.DEVNULL,
+              stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=12,check=True)
+    prefix=provider+'/'
+    return [dict(id=s[len(prefix):]) for s in out.stdout.decode().splitlines() if s.startswith(prefix)]
+
+class ModelCatalog:
+    """Bounded list for the panel. A slow provider must not block typing or a running turn."""
     def __init__(self):
+        self.lock=threading.Lock()
+        self.source=None
+        self.rows={}
+        self.state='idle'
+        self.stamp=0
+    def fetch(self,source,data):
+        state='error'
+        rows={}
+        try:
+            for m in screen_models(source,data)[:1500]:
+                name=m.get('id')
+                if valid_id(name) and 'text' in m.get('input',['text']) and 'text' in m.get('output',['text']):
+                    rows[name]=m
+            state='ready' if rows else 'empty'
+        except Invalid as e:
+            if str(e)=='manual':state='manual'
+        except (OSError,ValueError,TypeError,AttributeError,subprocess.SubprocessError):pass
+        with self.lock:
+            if self.source==source:
+                if state in ('ready','empty'):self.rows=rows
+                self.state=state
+                self.stamp=time.monotonic()
+    def page(self,engine,data,last,job):
+        source,default=screen_source(engine,data)
+        query=job.get('filter','')
+        if not isinstance(query,str) or len(query)>159:raise Invalid('model')
+        offset=max(0,min(1501,int(job.get('offset',0))))
+        action=job['action']
+        with self.lock:
+            if self.source!=source:
+                self.source,self.rows,self.state,self.stamp=source,{},'idle',0
+            if self.state!='loading' and (action=='refresh' or (action=='list' and (self.state=='idle' or time.monotonic()-self.stamp>300))):
+                self.state='loading'
+                threading.Thread(target=self.fetch,args=(source,data),daemon=True).start()
+            current=last.get('model','')
+            ids=list(dict.fromkeys(n for n in (default,current,*self.rows) if valid_id(n) and query.lower() in n.lower()))
+            return dict(default=default,current=current,total=len(ids),names=ids[offset:offset+6],state=self.state)
+    def options(self,engine,data,name):
+        source,_=screen_source(engine,data)
+        with self.lock:
+            return dict(self.rows.get(name,{})) if self.source==source else {}
+
+def for_model(data,name,metadata):
+    # This copy belongs to one screen turn. Web and native CLI settings stay intact.
+    mode=data['mode']
+    profile=dict(data['profiles'].get(mode,{}),model=name)
+    if mode=='custom':
+        context=metadata.get('context',profile['context'])
+        if 1<context<=10000000:profile['context']=context
+        limit=metadata.get('max',profile['max'])
+        if limit>0:profile['max']=min(limit,profile['context']-1)
+    return {**data,'profiles':{**data['profiles'],mode:profile}}
+
+def screen_ref(engine,last=None):
+    """Save only an ID and the model override. Never duplicate chat bodies or credentials."""
+    path=STATE/('panel-'+engine+'.json')
+    if last is not None:
+        try:
+            if STATE.is_symlink():return
+            STATE.mkdir(parents=True,mode=0o700,exist_ok=True)
+            with tempfile.NamedTemporaryFile('w',dir=STATE,delete=False) as f:
+                json.dump({k:last.get(k,'') for k in ('id','mode','model','state')},f)
+            os.replace(f.name,path)
+        except OSError:pass
+        return
+    info=read_json(path)
+    if not info.get('id') or (info.get('model') and not valid_id(info['model'])):return
+    if info.get('state') not in ('done','failed','stopped'):return
+    if info.get('mode')!=('codex' if engine=='codex' else load()['mode']):return
+    rows=ledger.sessions(HOME) if engine=='codex' else sessions()
+    if any(r['id']==info['id'] for r in rows):
+        return dict(id=info['id'],mode=info['mode'],state=info['state'],answer='',model=info.get('model',''))
+
+class Runner:
+    def __init__(self,screen=None):
+        self.screen=screen
+        if screen:self.catalog=ModelCatalog()
         self.lock=threading.RLock()
         self.proc=None
         self.last={'state':'idle','answer':'','id':''}
+        if screen:self.last=screen_ref(screen) or self.last
         self.stop=False
     def start(self,job,data,terminal=False,engine='opencode'):
         with self.lock:
@@ -248,6 +374,10 @@ class Runner:
             prompt=job.get('prompt')
             if not isinstance(prompt,str) or not prompt.strip() or len(prompt)>8000:raise Invalid('prompt')
             mode='codex' if engine=='codex' else data['mode']
+            override=job.get('model','') if self.screen else ''
+            if override and not valid_id(override):raise Invalid('model')
+            if override and engine=='opencode':
+                data=for_model(data,override,self.catalog.options(engine,data,override))
             p=data['profiles'].get(mode,{})
             sid=job.get('session','')
             if sid and (sid!=self.last['id'] or self.last.get('mode')!=mode):raise Invalid('session')
@@ -256,18 +386,24 @@ class Runner:
                       '--sandbox','read-only']
                 if sid:args+=['resume',sid]
                 else:args+=['--no-subagents']
+                name=override or (codex_settings()[2] if sid else '')
+                if name:args+=['--model',name]
                 args+=['-']
                 env=os.environ.copy()
             else:
                 if mode!='custom' and not official().get(mode):raise Invalid('login')
                 args=[BIN,'run','--standalone','--format','json','--title','TSPI Terminal' if terminal else 'TSPI Web']
+                if self.screen and p.get('model'):
+                    provider='tspi' if mode=='custom' else mode
+                    variant='#'+p['effort'] if mode!='custom' and p.get('effort','default')!='default' else ''
+                    args+=['--model',provider+'/'+p['model']+variant]
                 if sid:args+=['--session',sid]
                 env=environment(data,True)
             WORK.mkdir(mode=0o700,exist_ok=True)
             if WORK.is_symlink():raise Invalid('storage')
             self.proc=subprocess.Popen(args,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
                        env=env,start_new_session=True,cwd=WORK)
-            self.last=dict(state='running',answer='',id=sid,mode=mode,question=prompt if terminal else '')
+            self.last=dict(state='running',answer='',id=sid,mode=mode,model=override,question=prompt if terminal else '')
             self.stop=False
             threading.Thread(target=self.run,args=(prompt,p.get('key','')),daemon=True).start()
     def run(self,prompt,key):
@@ -307,6 +443,7 @@ class Runner:
             with self.lock:
                 self.last['state']='stopped' if self.stop else 'done' if success and not failed and proc.returncode==0 else 'failed'
                 self.proc=None
+                if self.screen:screen_ref(self.screen,self.last)
     def cancel(self):
         with self.lock:
             if self.proc:
@@ -350,7 +487,7 @@ class Runner:
 
 def serve():
     runner=Runner()
-    panel_jobs={key:Runner() for key in ('opencode','codex')}
+    panel_jobs={key:Runner(key) for key in ('opencode','codex')}
     def handle(job):
         if not isinstance(job,dict) or job.get('op')!='screen':
             result=runner.handle(job)
@@ -361,6 +498,9 @@ def serve():
         if key not in panel_jobs:raise Invalid('engine')
         other=panel_jobs[key]
         action=job.get('action')
+        if action in ('meta','list','refresh'):
+            with other.lock:last=dict(other.last)
+            return other.catalog.page(key,load(),last,job)
         if action=='send':other.start(job,load(),terminal=True,engine=key)
         elif action=='stop':other.cancel()
         elif action!='poll':raise Invalid('action')
@@ -402,11 +542,20 @@ def panel(engine='opencode',action='poll',*args):
         return '\n'.join(v['state']+' '+str(v.get('time',0))+' '+v.get('amount','') for v in values.values())
     job=dict(op='screen',engine=engine,action=action)
     if action=='send':
-        sid,raw=args
+        sid,raw,*tail=args
+        if tail:
+            if len(tail)!=1 or not valid_id(tail[0]):raise Invalid('model')
+            job['model']=tail[0]
         job.update(prompt=bytes.fromhex(raw).decode('utf8'),session=sid if sid!='-' else '')
+    elif action in ('list','refresh'):
+        start,*needle=args
+        job.update(offset=int(start),filter=needle[0] if needle else '')
     elif args:raise Invalid('action')
     status=call(json.dumps(job).encode())
     if 'error' in status:return 'err\n'+status['error']
+    if action in ('meta','list','refresh'):
+        return '\n'.join(['models',status['default'] or '-',status['current'] or '-',status['state'],
+                         str(status['total']),*status['names']])
     task=status['task']
     rows=['ok',task['state'],task['id'] or '-', ' '.join(task['answer'].split()) or '-', ' '.join(task.get('question','').split()) or '-']
     for r in status['sessions']:

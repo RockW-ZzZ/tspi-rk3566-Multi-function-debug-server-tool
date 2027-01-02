@@ -1,5 +1,7 @@
 enum {AI_PREV=1750,AI_NEXT,AI_OC,AI_CX,AI_NEW,AI_RESUME,AI_ZH,AI_EN,AI_STOP,AI_ABORT,
-      AI_MODE,AI_KEYS,AI_CLEAR,AI_SEND,AI_UP,AI_DOWN,AI_CANCEL,AI_QUERY,AI_END=AI_QUERY+4};
+      AI_MODE,AI_KEYS,AI_CLEAR,AI_SEND,AI_UP,AI_DOWN,AI_CANCEL,AI_QUERY,
+      AI_PICK=AI_QUERY+4,AI_REFRESH,AI_TYPE,AI_EDIT_CANCEL,AI_EDIT_CLEAR,AI_FILTER,AI_APPLY,
+      AI_LIST_PREV,AI_LIST_NEXT,AI_USE_DEFAULT,AI_ITEM,AI_END=AI_ITEM+6};
 static int ai_index,ai_engine,ai_keys,ai_fresh=1,ai_sheet,ai_running,ai_has_chat;
 static int ai_voice,ai_local;
 static char ai_cloud[17];
@@ -15,12 +17,134 @@ static const char *ai_state(const char *s){
 }
 static const char *ai_app(void){return ai_engine?"Codex":"OpenCode";}
 static const char *ai_code(void){return ai_engine?"codex":"opencode";}
+/* The screen model applies to the next turn. Neither CLI's global configuration is edited. */
+static char ai_model[160],ai_default[160],ai_filter[160],ai_edit[160],ai_options[6][160];
+static char ai_pending[2][160];
+static int ai_changed[2],ai_editing,ai_offset,ai_total;
+static int ai_per_page(void){return wide?3:6;}
+static const char *ai_selected(void){
+    return *ai_model?ai_model:*ai_default?ai_default:tr("默认模型");
+}
+static void ai_load_model(void){
+    char cmd[56];snprintf(cmd,sizeof cmd,"ai %s meta\n",ai_code());
+    work_read(cmd);
+    *ai_default=*ai_model=0;
+    if(!strcmp(lines[0],"models")){
+        if(strcmp(lines[1],"-"))snprintf(ai_default,sizeof ai_default,"%.159s",lines[1]);
+        if(!ai_fresh&&strcmp(lines[2],"-"))snprintf(ai_model,sizeof ai_model,"%.159s",lines[2]);
+    }
+    if(!ai_fresh&&ai_changed[ai_engine])strcpy(ai_model,ai_pending[ai_engine]);
+}
+static void ai_model_button(int y){
+    const int w=(wide?800:480)-12-(wide?295:236);
+    lv_obj_t *p=box(root,wide?295:236,y,w,74,PANEL,EDGE,16,AI_PICK);
+    span(p,"切换模型",20,BLUE,12,w-34,19,0);
+    span(p,ai_selected(),23,WHITE,12,w-34,49,0);
+    R(p,"→",20,GREEN,w-11,36);
+}
+static int ai_fetch_models(int refresh){
+    char cmd[232];
+    snprintf(cmd,sizeof cmd,"ai %s %s %d %s\n",ai_code(),refresh?"refresh":"list",ai_offset,ai_filter);
+    work_read(cmd);
+    memset(ai_options,0,sizeof ai_options);
+    ai_total=0;
+    if(strcmp(lines[0],"models"))return 0;
+    if(strcmp(lines[1],"-"))snprintf(ai_default,sizeof ai_default,"%.159s",lines[1]);
+    ai_total=atoi(lines[4]);
+    if(ai_offset&&ai_offset>=ai_total){ai_offset=0;return ai_fetch_models(0);}
+    for(int i=0;i<6;i++)snprintf(ai_options[i],sizeof ai_options[i],"%.159s",lines[i+5]);
+    return 1;
+}
+static int ai_id_char(int c){
+    return (c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||
+           (c>0&&c<128&&strchr(".:_+/@-",c));
+}
+static int ai_id_valid(const char *s){
+    return *s&&!strchr(".:_+/@-",*s)&&!strstr(s,"..");
+}
+static void ai_model_page(void){
+    int w=wide?800:480;
+    if(ai_editing){
+        C(root,"搜索或输入模型 ID",24,BLUE,w/2,wide?29:69);
+        lv_obj_t *field=box(root,14,wide?57:127,w-28,76,PANEL,EDGE,15,-1);
+        const char *tail=ai_edit;
+        while(*tail&&text_width(tail,&font_24)>w-64)tail++;
+        span(field,*ai_edit?tail:tr("模型名称"),23,WHITE,14,w-42,38,0);
+        key_grid();
+        footer(0,4,"取消",AI_EDIT_CANCEL,0);
+        footer(1,4,"清空",AI_EDIT_CLEAR,0);
+        footer(2,4,"筛选",AI_FILTER,0);
+        footer(3,4,"使用",ai_id_valid(ai_edit)?AI_APPLY:-1,ai_id_valid(ai_edit));
+        return;
+    }
+    if(!wide)status();
+    if(wide)title("切换模型",AI_CHAT);
+    else{
+        lv_obj_t *back=box(root,12,49,76,74,PANEL,EDGE,17,AI_CHAT);img(back,&ico_back,18,18);
+        span(root,"切换模型",29,WHITE,104,324,85,0);
+    }
+    int y=wide?8:49;
+    button(wide?414:332,y,wide?166:134,74,"刷新",AI_REFRESH,0);
+    if(wide)button(592,y,194,74,"输入模型",AI_TYPE,0);
+    int ok=ai_fetch_models(0),count=ai_per_page(),top=wide?119:241;
+    const char *state=!ok?"后台未连接":!strcmp(lines[3],"loading")?"正在获取模型":
+        !strcmp(lines[3],"manual")?"请手动输入模型":!strcmp(lines[3],"error")?"获取失败，可手动输入":
+        !ai_total?"没有匹配模型":"下一条消息生效";
+    char info[110];snprintf(info,sizeof info,"%s  ·  %s",ai_app(),tr(state));
+    if(!wide)button(14,135,452,72,*ai_filter?ai_filter:"输入模型",AI_TYPE,0);
+    span(root,info,20,DIM,16,w-104,top-19,0);
+    snprintf(info,sizeof info,"%d / %d",ai_total?ai_offset/count+1:0,(ai_total+count-1)/count);
+    R(root,info,20,DIM,w-16,top-19);
+    for(int i=0;i<count&&ai_options[i][0];i++){
+        int active=!strcmp(ai_options[i],ai_selected());
+        lv_obj_t *item=box(root,14,top+i*(wide?88:75),w-28,wide?80:72,active?GREEN:PANEL,active?0:EDGE,15,AI_ITEM+i);
+        span(item,ai_options[i],23,active?BG:WHITE,14,w-56,wide?40:36,0);
+    }
+    footer(0,3,"上一页",ai_offset>0?AI_LIST_PREV:-1,0);
+    footer(1,3,"恢复默认",AI_USE_DEFAULT,0);
+    footer(2,3,"下一页",ai_offset+count<ai_total?AI_LIST_NEXT:-1,0);
+}
+static int ai_choose(const char *model){
+    strcpy(ai_model,model);
+    if(!ai_fresh){
+        ai_changed[ai_engine]=1;
+        strcpy(ai_pending[ai_engine],model);
+    }
+    ai_note="下一条消息生效";
+    ai_editing=term_layer=term_shift=0;
+    return AI_CHAT;
+}
+static int ai_model_action(int key){
+    if(key>=AI_ITEM&&key<AI_ITEM+6&&*ai_options[key-AI_ITEM])return ai_choose(ai_options[key-AI_ITEM]);
+    if(key==AI_USE_DEFAULT)return ai_choose("");
+    if(key==AI_LIST_PREV)ai_offset=LV_MAX(0,ai_offset-ai_per_page());
+    if(key==AI_LIST_NEXT&&ai_offset+ai_per_page()<ai_total)ai_offset+=ai_per_page();
+    if(key==AI_REFRESH){ai_offset=0;*ai_filter=0;ai_fetch_models(1);}
+    if(key==AI_TYPE){
+        ai_editing=1;term_layer=term_shift=0;strcpy(ai_edit,ai_filter);
+    }else if(ai_editing){
+        size_t n=strlen(ai_edit);
+        if(key==AI_APPLY&&ai_id_valid(ai_edit))return ai_choose(ai_edit);
+        if(key==AI_FILTER||key==603){strcpy(ai_filter,ai_edit);ai_offset=ai_editing=term_layer=term_shift=0;}
+        else if(key==AI_EDIT_CANCEL)ai_editing=term_layer=term_shift=0;
+        else if(key==AI_EDIT_CLEAR)*ai_edit=0;
+        else if(key==T_SHIFT){term_shift^=1;term_layer=0;}
+        else if(key==T_LAYER){term_layer^=1;term_shift=0;}
+        else if(key==602&&n)ai_edit[n-1]=0;
+        else if(key>=T_CHAR&&ai_id_char(key-T_CHAR)&&n<sizeof ai_edit-1){
+            ai_edit[n]=key-T_CHAR;ai_edit[n+1]=0;term_shift=0;
+        }
+    }
+    return AI_MODELS;
+}
+
 static void ai_poll(const char *op){
-    char req[2290];snprintf(req,sizeof req,"ai %s %s\n",ai_code(),op);
+    char req[2304];snprintf(req,sizeof req,"ai %s %s\n",ai_code(),op);
     work_read(req);
     if(!work_live)return;
     if(strcmp(lines[0],"ok")){
-        ai_note=!strcmp(lines[1],"login")?"请先完成官方登录":!strcmp(lines[1],"busy")?"正在执行任务":"后台未连接";
+        ai_note=!strcmp(lines[1],"login")?"请先完成官方登录":!strcmp(lines[1],"busy")?"正在执行任务":
+            !strcmp(lines[1],"model")?"模型不可用":!strcmp(lines[1],"session")?"会话已失效":"后台未连接";
         return;
     }
     ai_running=!strcmp(lines[1],"running");
@@ -150,17 +274,24 @@ static void ai_chat(void){
     else if(!ai_fresh)ai_poll("poll");
     if(!wide)status();
     lv_obj_t *back=box(root,12,wide?8:49,76,74,PANEL,EDGE,17,AI);img(back,&ico_back,18,18);
-    span(root,ai_app(),wide?29:24,WHITE,104,wide?330:262,wide?44:85,0);
     const char *status=ai_note?ai_note:ai_fresh?"新建会话":ai_state(ai_task);
     char timer[90];
     if(ai_voice==1){
         snprintf(timer,sizeof timer,"%s  %u / 20 s",tr(*ai_cloud&&!ai_local?"云端录音":"本地录音"),(unsigned)LV_MIN(20,lv_tick_elaps(ai_started)/1000));
         status=timer;
     }else if(ai_voice)status=ai_voice==3?"云端识别中":ai_voice==4?"已回退本地":"本地识别中";
-    span(root,status,20,ai_voice==1?RED:ai_note?AMBER:BLUE,wide?345:270,w-14,wide?44:85,2);
+    if(ai_voice){
+        span(root,ai_app(),wide?29:24,WHITE,104,wide?330:262,wide?44:85,0);
+        span(root,status,20,ai_voice==1?RED:BLUE,wide?345:270,w-14,wide?44:85,2);
+    }else{
+        span(root,ai_app(),24,WHITE,100,wide?284:226,wide?28:69,0);
+        span(root,status,20,ai_note?AMBER:BLUE,100,wide?284:226,wide?61:102,0);
+        ai_model_button(wide?8:49);
+    }
     static char msg[98000];
     if(*ai_draft)snprintf(msg,sizeof msg,"%s",ai_draft);
     else if(!ai_fresh&&*ai_prompt)snprintf(msg,sizeof msg,"> %s\n\n%s",ai_prompt,*ai_answer?ai_answer:tr(ai_state(ai_task)));
+    else if(!ai_fresh&&*ai_sid)snprintf(msg,sizeof msg,"%s",tr("可继续上次对话"));
     else snprintf(msg,sizeof msg,"%s",tr("选择中英混说或英语录音，也可使用键盘。确认文字后发送。"));
     int y=wide?92:137,base=wide?305:603;
     ai_text(msg,y,base-y-12);
@@ -190,7 +321,9 @@ static void ai_reset(void){
     ai_fresh=1;
 }
 static int ai_action(int key){
-    if(page==AI_BALANCE && key>=AI_QUERY && key<AI_END){
+    if(page==AI_MODELS)return ai_model_action(key);
+    if(key==AI_PICK&&!ai_voice){ai_offset=ai_editing=0;*ai_filter=0;return AI_MODELS;}
+    if(page==AI_BALANCE && key>=AI_QUERY && key<AI_QUERY+4){
         char req[64];snprintf(req,sizeof req,"ai balance query %s\n",ai_providers[key-AI_QUERY]);
         work_read(req);
         return AI_BALANCE;
@@ -199,7 +332,7 @@ static int ai_action(int key){
         if(key==AI_PREV||key==AI_NEXT)ai_index=LV_MAX(0,ai_index+(key==AI_PREV?-1:1));
         if(key==AI_OC||key==AI_CX){ai_engine=key==AI_CX;ai_index=0;ai_reset();}
         if(key==AI_NEW||key==AI_RESUME){
-            ai_reset();ai_fresh=key==AI_NEW;ai_index=0;
+            ai_reset();ai_fresh=key==AI_NEW;ai_index=0;ai_load_model();
             work_read("voice info\n");
             *ai_cloud=0;
             if(!strcmp(lines[0],"info")&&strlen(lines[1])==16&&strspn(lines[1],"0123456789abcdef")==16)memcpy(ai_cloud,lines[1],17);
@@ -226,10 +359,11 @@ static int ai_action(int key){
     else if(key==AI_UP)ai_sheet=LV_MAX(0,ai_sheet-1);
     else if(key==AI_DOWN)ai_sheet++;
     else if(key==AI_SEND&&*ai_draft&&!ai_running&&!ai_voice){
-        char op[2180];int n=snprintf(op,sizeof op,"send %s ",ai_fresh||!*ai_sid?"-":ai_sid);
+        char op[2284];int n=snprintf(op,sizeof op,"send %s ",ai_fresh||!*ai_sid?"-":ai_sid);
         for(const unsigned char *p=(const unsigned char *)ai_draft;*p;p++)n+=snprintf(op+n,sizeof op-n,"%02x",*p);
+        if(*ai_model)snprintf(op+n,sizeof op-n," %s",ai_model);
         ai_poll(op);
-        if(!strcmp(lines[0],"ok")){*ai_draft=0;ai_fresh=ai_sheet=0;}
+        if(!strcmp(lines[0],"ok")){*ai_draft=0;ai_fresh=ai_sheet=ai_changed[ai_engine]=0;}
     }else if(ai_keys){
         size_t n=strlen(ai_draft);
         if(key==T_SHIFT){term_shift^=1;term_layer=0;}

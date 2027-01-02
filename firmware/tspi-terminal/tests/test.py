@@ -220,6 +220,63 @@ class Checks(unittest.TestCase):
         return {'task':{'state':'running','id':'','answer':'','question':obj['prompt']},'sessions':[]}
     with patch.object(agent,'call',side_effect=reply):
         self.assertEqual(agent.panel('codex','send','-','中 en'.encode().hex()).splitlines(),['ok','running','-','-','中 en'])
+ def test_screen_catalog(self):
+    import agent
+    data={'mode':'custom','profiles':{'custom':{'model':'default','url':'https://example.com/v1'}}}
+    catalog=agent.ModelCatalog()
+    rows=[dict(id=f'a-{i}') for i in range(12)]+[dict(id='audio',input=['audio']),dict(id='invalid id')]
+    with patch.object(agent,'screen_models',return_value=rows) as fetch:
+        self.assertEqual(catalog.page('opencode',data,{},dict(action='meta'))['state'],'idle')
+        fetch.assert_not_called()
+        self.assertEqual(catalog.page('opencode',data,{},dict(action='list'))['state'],'loading')
+        for _ in range(100):
+            page=catalog.page('opencode',data,{},dict(action='list',offset=6))
+            if page['state']!='loading':break
+            time.sleep(.01)
+        self.assertEqual((page['total'],page['names'][0]),(13,'a-5'))
+        found=catalog.page('opencode',data,{},dict(action='list',filter='A-1'))
+        self.assertEqual(found['names'],['a-1','a-10','a-11'])
+        fetch.assert_called_once()
+    data['profiles']['custom']['url']='https://example.org'
+    self.assertEqual(catalog.page('opencode',data,{},dict(action='meta'))['names'],['default'])
+ def test_screen_custom_provider(self):
+    import agent
+    data=dict(mode='custom',profiles={'custom':dict(model='base',context=10000,max=8000,url='https://example.com/v1',key='dummy')})
+    selected=agent.for_model(data,'a/b',dict(context=4096))['profiles']['custom']
+    self.assertEqual((selected['model'],selected['max']),('a/b',4095))
+    self.assertEqual(data['profiles']['custom']['model'],'base')
+    with tempfile.TemporaryDirectory() as tmp,patch.object(agent,'HOME',pathlib.Path(tmp)),patch.object(agent,'models') as fetch:
+        root=pathlib.Path(tmp)/'.codex'
+        root.mkdir()
+        path=root/'config.toml'
+        conf='model_provider = "tspi"\nmodel = "from-config"\n[model_providers.tspi]\nbase_url = "https://example.org/v1/"'
+        path.write_text(conf)
+        source,name=agent.screen_source('codex',data)
+        self.assertEqual(name,'from-config')
+        with self.assertRaises(agent.Invalid):agent.screen_models(source,data)
+        fetch.assert_not_called()
+        path.write_text(conf.replace('example.org','example.com'))
+        agent.screen_models(agent.screen_source('codex',data)[0],data)
+        fetch.assert_called_once_with('https://example.com/v1','dummy')
+ def test_screen_ref(self):
+    import agent
+    with tempfile.TemporaryDirectory() as tmp,patch.object(agent,'STATE',pathlib.Path(tmp)),patch.object(agent.ledger,'sessions') as sessions:
+        sessions.return_value=[dict(id='one')]
+        agent.screen_ref('codex',dict(id='one',mode='codex',model='new',state='done',question='private',answer='private'))
+        saved=json.loads((pathlib.Path(tmp)/'panel-codex.json').read_text())
+        self.assertEqual(set(saved),{'mode','state','id','model'})
+        self.assertEqual(agent.Runner('codex').last['model'],'new')
+        self.assertEqual(agent.Runner('opencode').last['state'],'idle')
+        sessions.return_value=[]
+        self.assertEqual(agent.Runner('codex').last['state'],'idle')
+ def test_screen_switch(self):
+    import agent
+    with patch.object(agent,'call',return_value=dict(task=dict(state='running',id='session',answer=''),sessions=[])) as call:
+        agent.panel('opencode','send','session','41','new/model-1')
+        self.assertEqual(json.loads(call.call_args[0][0]),dict(op='screen',engine='opencode',action='send',session='session',prompt='A',model='new/model-1'))
+        for model in ('--help','a b','../model','model\n','a'*160):
+            with self.assertRaises(agent.Invalid):agent.panel('opencode','send','session','41',model)
+        call.assert_called_once()
  def test_microphone_selection(self):
     import voice
     with tempfile.TemporaryDirectory() as tmp:
