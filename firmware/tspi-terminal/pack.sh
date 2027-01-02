@@ -56,11 +56,11 @@ debugfs -R 'cat /etc/tspi-release' rootfs.img 2>/dev/null|grep 'R1.2 / Jammy / L
 debugfs -R 'cat /etc/fstab' rootfs.img 2>/dev/null|grep -F '614e0000-0000-4b53-8000-1d28000054a9'
 debugfs -R 'cat /usr/local/bin/tspi-ui' rootfs.img 2>/dev/null|cmp - "$W/root/usr/local/bin/tspi-ui"
 sha256sum *.img *.bin *.txt *.dtb *.tsv kernel.config package-file >SHA256SUMS
-for f in usr/local/libexec/tspi/{hub,disk,control,otg,usbnet,share,backup,isp,upgrade,workbench,workfiles,usbdrive,engine,netcheck,wireless,tailnet}.py etc/udev/rules.d/90-tspi-usb.rules etc/systemd/system/tspi-usb@.service usr/local/libexec/tspi/update-public.key.txt etc/samba/smb.conf etc/systemd/system/smbd.service.d/tspi.conf etc/systemd/timesyncd.conf.d/80-tspi-time.conf usr/local/libexec/tspi-cell etc/tspi-release usr/share/cockpit/tspi/{index.html,app.js,engine.js,modbus.js,network.js,screen.js,en.json,style.css} usr/local/bin/tspi-ctl etc/systemd/network/05-tspi-otg.{link,network} etc/systemd/system/tspi-{network.service,network.socket,work.socket,work.service,control.socket,control@.service,disk.service,otg.service,update-clear.service};do
+for f in usr/local/libexec/tspi/{hub,disk,control,otg,usbnet,share,backup,isp,upgrade,workbench,workfiles,viewer,agent,usbdrive,engine,netcheck,wireless,tailnet}.py etc/udev/rules.d/90-tspi-usb.rules etc/systemd/system/tspi-usb@.service usr/local/libexec/tspi/update-public.key.txt etc/samba/smb.conf etc/systemd/system/smbd.service.d/tspi.conf etc/systemd/timesyncd.conf.d/80-tspi-time.conf usr/local/libexec/tspi-cell etc/tspi-release usr/share/cockpit/tspi/{index.html,app.js,engine.js,modbus.js,agent.js,network.js,screen.js,en.json,style.css} usr/local/bin/tspi-ctl etc/systemd/network/05-tspi-otg.{link,network} etc/systemd/system/tspi-{network.service,network.socket,work.socket,work.service,control.socket,control@.service,disk.service,otg.service,update-clear.service};do
  debugfs -R "cat /$f" rootfs.img 2>/dev/null | cmp - "$W/root/$f"
 done
 test ! -e "$W/root/var/lib/tailscale/tailscaled.state"
-for file in usr/local/libexec/tspi/{browser,modbus}.py etc/systemd/system/tspi-{browser,modbus}.{service,socket} \
+for file in usr/local/libexec/tspi/{browser,modbus}.py etc/systemd/system/tspi-{browser,modbus,agent}.{service,socket} usr/local/libexec/tspi/opencode-bin usr/share/doc/tspi/opencode-LICENSE.txt usr/bin/ffmpeg usr/bin/pdftoppm \
  usr/bin/Xvfb usr/bin/xvfb-run usr/share/mobile-broadband-provider-info/serviceproviders.xml usr/sbin/ethtool \
  etc/systemd/system/tspi-ethernet.service usr/local/libexec/tspi-ethernet \
  usr/lib/modules/6.1.141/extra/usb_f_hid.ko usr/bin/tailscale usr/sbin/tailscaled lib/systemd/system/tailscaled.service;do

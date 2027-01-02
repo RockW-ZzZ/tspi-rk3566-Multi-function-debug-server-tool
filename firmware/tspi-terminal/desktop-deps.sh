@@ -32,7 +32,7 @@ trap 'rm -f root/usr/sbin/policy-rc.d' EXIT
 printf '#!/bin/sh\nexit 101\n' >root/usr/sbin/policy-rc.d
 chmod 755 root/usr/sbin/policy-rc.d
 chroot root /usr/bin/env DEBIAN_FRONTEND=noninteractive LC_ALL=C bash -se <<'APT'
-apt-get -o Dpkg::Use-Pty=0 --no-download -y --no-install-recommends install docker.io python3-pyte ethtool mobile-broadband-provider-info gir1.2-webkit2-4.0 xvfb python3-gi python3-gi-cairo xauth libxtst6 fonts-wqy-zenhei
+apt-get -o Dpkg::Use-Pty=0 --no-download -y --no-install-recommends install docker.io python3-pyte ethtool mobile-broadband-provider-info gir1.2-webkit2-4.0 xvfb python3-gi python3-gi-cairo xauth libxtst6 fonts-wqy-zenhei python3-pil poppler-utils catdoc ffmpeg python3-defusedxml
 update-alternatives --set iptables /usr/sbin/iptables-legacy
 update-alternatives --set ip6tables /usr/sbin/ip6tables-legacy
 systemctl enable docker.service

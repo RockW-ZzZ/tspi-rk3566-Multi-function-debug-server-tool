@@ -135,7 +135,10 @@ static void check_input(void){
     press(HOME);CHECK(page==HOME);
 }
 static void check_tools(void){
-    draw_page(HOME);press(BROWSER);press(B_ADDRESS);
+    draw_page(HOME);press(AI);CHECK(page==AI);press(HOME);
+    press(FILES);press(F_ROW);work_state=0;draw_page(FILES);
+    press(V_OPEN);CHECK(page==VIEWER);press(FILES);CHECK(page==FILES);press(HOME);
+    press(BROWSER);press(B_ADDRESS);
     press(T_CHAR+'a');CHECK(!strcmp(editor,"a"));press(N_SEND);CHECK(page==BROWSER&&!*editor);
     press(B_TYPE);press(T_CHAR+' ');CHECK(!strcmp(editor," "));press(BROWSER);
     press(B_HISTORY);CHECK(page==B_HISTORY);press(BROWSER);press(HOME);

@@ -1,0 +1,13 @@
+[Unit]
+Description=TSPI OpenCode session adapter
+Requires=tspi-agent.socket
+[Service]
+User=nas
+Group=nas
+Environment=HOME=/home/nas
+ExecStart=/usr/bin/python3 -B /usr/local/libexec/tspi/agent.py --tspi-serve
+UMask=0077
+PrivateTmp=yes
+NoNewPrivileges=yes
+Restart=on-failure
+KillMode=control-group

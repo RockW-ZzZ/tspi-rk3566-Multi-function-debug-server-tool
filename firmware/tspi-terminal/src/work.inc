@@ -135,10 +135,9 @@ static void files_page(void){
         if(deleting){
             footer(0,2,"取消",F_CANCEL,1);footer(1,2,"确认删除",F_REMOVE,0);
         }else{
-            int k=work_state?4:3;
-            footer(0,k,"取消",F_CANCEL,0);
-            if(work_state)footer(1,k,"进入",F_OPEN,1);
-            footer(k-2,k,"复制",F_COPY,!work_state);footer(k-1,k,"删除",F_ASK,0);
+            footer(0,4,"取消",F_CANCEL,0);
+            footer(1,4,work_state?"进入":"打开",work_state?F_OPEN:V_OPEN_ID,1);
+            footer(2,4,"复制",F_COPY,0);footer(3,4,"删除",F_ASK,0);
         }
         return;
     }

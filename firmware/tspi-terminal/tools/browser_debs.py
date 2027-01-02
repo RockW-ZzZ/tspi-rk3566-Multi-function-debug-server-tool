@@ -8,7 +8,7 @@ def main():
     cache.mkdir(exist_ok=True)
     def apt(*cmd):
         return subprocess.check_output(['sudo','-n','chroot',str(root),*cmd],text=True)
-    packages = ['gir1.2-webkit2-4.0','xvfb','python3-gi','python3-gi-cairo','xauth','libxtst6','fonts-wqy-zenhei']
+    packages = ['gir1.2-webkit2-4.0','xvfb','python3-gi','python3-gi-cairo','xauth','libxtst6','fonts-wqy-zenhei','python3-pil','poppler-utils','catdoc','ffmpeg','python3-defusedxml']
     lines = apt('apt-get','--print-uris','--no-install-recommends','-y','install',*packages)
     rows = [shlex.split(line) for line in lines.splitlines() if line.startswith("'")]
     if not rows:

@@ -37,7 +37,7 @@ static int test(int capture){
         if(!hits)return 10;
         for(int h=0;h<hits;h++){
             hit_t z=hit[h];
-            int minimum=(i==HID_KEYS||i==BROWSER||i==MB_EDIT)?38:(i==WIFI_ENTRY||i==TARGET_EDIT)&&z.y>=(width==800?170:370)&&z.y<(width==800?390:690)?39:72;
+            int minimum=(i==HID_KEYS||i==BROWSER||i==VIEWER||i==MB_EDIT)?38:(i==WIFI_ENTRY||i==TARGET_EDIT)&&z.y>=(width==800?170:370)&&z.y<(width==800?390:690)?39:72;
             bool strip=i==FILES&&width==480&&lv_obj_get_parent(z.obj)!=lv_screen_active();
             if(z.x<0||z.y<0||(z.x+z.w>width&&!strip)||z.w>width||
                (z.y+z.h>height&&lv_obj_get_parent(z.obj)==lv_screen_active())||z.w<minimum||z.h<minimum)return 11;

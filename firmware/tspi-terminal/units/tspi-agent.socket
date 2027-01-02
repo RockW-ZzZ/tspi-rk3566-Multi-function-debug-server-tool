@@ -1,0 +1,8 @@
+[Unit]
+Description=Local OpenCode control for nas
+[Socket]
+ListenStream=/run/tspi-agent.sock
+SocketUser=nas
+SocketMode=0600
+[Install]
+WantedBy=sockets.target

@@ -168,7 +168,7 @@ bind("reload",async()=>{
 for(const [id,path] of Object.entries({terminal:"/system/terminal",services:"/system/services",logs:"/system/logs",settings:"/network",storage:"/storage"}))$(id).onclick=()=>cockpit.jump(path);
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
  document.querySelectorAll("nav button").forEach(t=>{t.classList.toggle('active',t===b);$(t.dataset.tab).hidden=b!==t});
- liveScreen.sync();syncMesh();modbusView.sync()
+ liveScreen.sync();syncMesh();modbusView.sync();agentView.sync()
 });
 opts("folders",["img-update","logs","reports","captures","scripts","downloads","projects","database","backup"]);
 opts("baud",["9600","19200","38400","57600","115200","230400","460800","921600","1500000"]);$("baud").value="115200";

@@ -27,7 +27,7 @@ LV_FONT_DECLARE(font_36)
 #define MUTE 0x1C3046
 #define RED 0xFFA282
 #include "theme.inc"
-static const char * const titles[]={"调试工作台","串口助手","网络","固件更新","终端","Docker","物联网","文件管理","系统设置","TF 数据盘","EC20 蜂窝网络","确认拨号","OTG 虚拟网卡","关闭 OTG","格式化 TF 卡","系统日志","确认系统更新","网络共享文件夹","HEX 发送","屏幕旋转","系统资源","语言","手动备份","恢复固件","串口烧录","确认烧录","Ping / 延迟","网络测速","自定义目标","Wi-Fi 设置","连接 Wi-Fi","Tailscale","Tailscale","虚拟键鼠","虚拟键鼠","浏览器","历史记录","清空历史记录","输入参数","确认写入","收发记录"};
+static const char * const titles[]={"调试工作台","串口助手","网络","固件更新","终端","Docker","物联网","文件管理","系统设置","TF 数据盘","EC20 蜂窝网络","确认拨号","OTG 虚拟网卡","关闭 OTG","格式化 TF 卡","系统日志","确认系统更新","网络共享文件夹","HEX 发送","屏幕旋转","系统资源","语言","手动备份","恢复固件","串口烧录","确认烧录","Ping / 延迟","网络测速","自定义目标","Wi-Fi 设置","连接 Wi-Fi","Tailscale","Tailscale","虚拟键鼠","虚拟键鼠","浏览器","历史记录","清空历史记录","输入参数","确认写入","收发记录","文件预览","AI"};
 static const char digits[]="0123456789ABCDEF";
 static char tx_hex[33],tx_dev[32];
 static int tx_size;
@@ -62,6 +62,7 @@ static int menu_top,menu_offset[COUNT][2];
 static void scroll_tick(void);
 static int read_keyboard(void);
 static void hid_tick(void);
+static int view_anim;
 bool ui_due(uint32_t elapsed,bool released){
     hid_tick();
     scroll_tick();
@@ -72,6 +73,7 @@ bool ui_due(uint32_t elapsed,bool released){
     if(ui_pending() || ui_preview_due(released))return true;
     if(!released || (menu && lv_obj_is_scrolling(menu)))return false;
     if(page==BROWSER)return elapsed>=220;
+    if(page==VIEWER)return elapsed>=(view_anim?92U:500U);
     if(page==SSH&&(read_keyboard()||elapsed>=110))return true;
     if((page==FILES||page==SERVER)&&elapsed>=650)return true;
     if(page==HOME && lv_display_get_inactive_time(lv_display_get_default())>=60000){
@@ -372,14 +374,23 @@ static void browser_icon(lv_obj_t *p,int cx,int cy){
 }
 static void tiles(void){
     open_menu(wide?94:132,wide?384:707);
-    const int pages[]={UART,NET,ISP,SSH,SERVER,PROTOCOL,FILES,BROWSER,HID_PAD,SETTINGS,RESOURCES};
+    const int pages[]={UART,NET,ISP,SSH,SERVER,PROTOCOL,FILES,BROWSER,HID_PAD,AI,SETTINGS,RESOURCES};
     for(int i=0;i<(int)(sizeof pages/sizeof pages[0]);i++){
         int id=pages[i],w=wide?252:144,h=wide?90:135;
         int x=12+i%3*(wide?262:156);
         int y=(wide?94:132)+i/3*(wide?99:145);
         lv_obj_t *tile=box(menu,x,y-menu_top,w,h,PANEL,EDGE,19,id);
         int cx=wide?59:w/2-1,cy=44;
-        if(id==BROWSER)browser_icon(tile,cx,cy);
+        if(id==AI){
+            for(int j=-1;j<=1;j++){
+                box(tile,cx-34,cy+j*15-2,68,4,BLUE,0,2,-1);
+                box(tile,cx+j*15-2,cy-32,4,64,BLUE,0,2,-1);
+            }
+            lv_obj_t *chip=box(tile,cx-25,cy-25,50,50,PANEL,BLUE,10,-1);
+            lv_obj_set_style_border_width(chip,3,0);
+            box(chip,8,8,28,28,PANEL,GREEN,5,-1);
+            box(chip,15,15,14,14,GREEN,0,4,-1);
+        }else if(id==BROWSER)browser_icon(tile,cx,cy);
         else if(id==RESOURCES)chart_icon(tile,cx,cy);
         else if(id==HID_PAD)input_icon(tile,cx,cy);
         else img(tile,id==ISP?&ico_flash:icons[id],cx-46,cy-29);
@@ -510,12 +521,15 @@ static void dashboard(void){
     lv_obj_set_style_bg_opa(wake,LV_OPA_TRANSP,0);
     lv_obj_add_event_cb(wake,wake_panel,LV_EVENT_PRESSED,(void*)(intptr_t)return_page);
 }
+#define V_OPEN_ID 1710
 #include "work.inc"
 static int editor_parent=PROBE;
 #include "console.inc"
 #include "hid.inc"
 #include "net.inc"
 #include "modbus.inc"
+#include "viewer.inc"
+#include "ai.inc"
 static void home(void){
     span(root,titles[0],english()?29:36,WHITE,18,wide?316:231,wide?44:86,0);
     int on=atoi(v[USB_ENABLED]);
@@ -886,6 +900,7 @@ static void detail(void){
         }
         if(page!=UPDATE)C(root,*hint?hint:logon?"请先停止记录":v[23],20,AMBER,wide?400:240,wide?357:651);
         break;}
+    case AI:ai_page();break;
     case PROTOCOL:mb_panel();break;
     case MB_EDIT:mb_keypad();break;
     case MB_CONFIRM:mb_confirm();break;
@@ -969,6 +984,7 @@ void draw_page(int id){
     lv_obj_set_style_bg_opa(root,255,0);
     if(id==LANGUAGE)language_page();
     else if(id==BROWSER)browser_page();
+    else if(id==VIEWER)view_page();
     else if(id==RESOURCES)dashboard();
     else if(id==SSH&&term_keys&&wide&&!term_dialog)term_page();
     else {
@@ -1023,6 +1039,10 @@ void update_ui(void){
     if((page==HID_PAD||page==HID_KEYS)&&next>=H_LEFT&&next<H_LIMIT){
         hid_action(next,local_click);
         next=page;
+    }else if(next==AI_PREV||next==AI_NEXT){
+        ai_index=LV_MAX(0,ai_index+(next==AI_PREV?-1:1));next=AI;
+    }else if(next>=V_OPEN&&next<V_END){
+        next=view_action(next);
     }else if(next>=M_ROLE&&next<M_END){
         next=mb_action(next);
     }else if(next>=B_ADDRESS&&next<B_END){
@@ -1039,10 +1059,11 @@ void update_ui(void){
     else if(next>=T_KEYS&&next<=625)next=terminal_action(next);
     else if(pending>=0){
         work_mode=0;alert=NULL;docker_pending=term_dialog=0;
-        if(next==FILES)strcpy(workcmd,page==SHARE?"list":"home");
+        if(next==FILES)strcpy(workcmd,page==SHARE||page==VIEWER?"list":"home");
         else if(next==SERVER)strcpy(workcmd,"list");
         else workcmd[0]=0;
     }
+    if(page==VIEWER&&next!=VIEWER)view_close();
     if(next==B_HISTORY&&page==BROWSER)history_top=0;
     if(page==BROWSER&&next==HOME){
         browser_request("close\n",0);
@@ -1149,7 +1170,7 @@ void update_ui(void){
         if(page!=HOME)lv_display_trigger_activity(lv_display_get_default());
         resources_sample(NULL);
     }
-    if(next!=BROWSER&&(next!=SSH||page!=SSH||shown_time!=time(NULL))&&(next!=ROTATION || preview<0))refresh();
+    if(next!=VIEWER&&next!=BROWSER&&(next!=SSH||page!=SSH||shown_time!=time(NULL))&&(next!=ROTATION || preview<0))refresh();
     draw_page(space_popup?BACKUP:next);
 }
 int ui_pending(void){return pending>=0;}

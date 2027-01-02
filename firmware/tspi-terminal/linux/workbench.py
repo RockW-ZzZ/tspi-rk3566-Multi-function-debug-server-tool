@@ -3,6 +3,7 @@
 import os,sys,re,socket,struct,threading,time,fcntl,termios,pty,select,signal,pwd
 import pyte
 from workfiles import Browser,clean,code
+from viewer import Viewer
 
 def resize_grid(screen,w,h):
     # pyte clips from the top on shrink. Consume blank rows below the prompt first.
@@ -125,6 +126,7 @@ def main():
     uid=pwd.getpwnam('tspi').pw_uid
     listener=socket.socket(fileno=3)
     fs,tty,docker=Browser(),Console(),Containers()
+    viewer=Viewer()
     while True:
         client,_=listener.accept()
         with client:
@@ -140,6 +142,12 @@ def main():
                     rows=json.loads(subprocess.check_output(['ip','-j','-4','addr','show','scope','global']))
                     result=next((entry['local'] for r in rows if r.get('ifname','').startswith(('eth','en','wl'))
                                  for entry in r.get('addr_info',[]) if entry.get('local')),'')
+                elif op=='ai' and not args:
+                    import agent
+                    result=agent.panel()
+                elif op=='view':
+                    viewer.serve(fs,client,*args)
+                    continue
                 elif op=='file':result=fs.handle(int(args[0]),*args[1:])
                 elif op=='term':result=tty.handle(int(args[0]),int(args[1]),*args[2:])
                 elif op=='docker':result=docker.handle(*args)

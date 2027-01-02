@@ -64,6 +64,43 @@ class Checks(unittest.TestCase):
             self.assertEqual(modbus.reply(r,bank.serve(r,7),kind,order),[value,value])
     with self.assertRaisesRegex(ValueError,'alignment'):modbus.request(1,3,0,1,'double',0,'')
     with self.assertRaisesRegex(ValueError,'mismatch'):modbus.request(1,16,0,2,'uint16',0,'8')
+ def test_agent(self):
+    import agent
+    with tempfile.TemporaryDirectory() as tmp:
+        home=pathlib.Path(tmp)
+        auth=home/'.local/share/opencode/auth.json'
+        auth.parent.mkdir(parents=True)
+        auth.write_text('{"openai":{"type":"oauth"},"opencode":{"type":"api"}}')
+        before=auth.read_bytes()
+        with patch.multiple(agent,HOME=home,STATE=home/'profile',PROFILE=home/'profile/saved.json'):
+            app=agent.Runner()
+            req=dict(op='save',mode='custom',url='https://provider.invalid',model='sample',key='example-value',
+                     context=32000,max=4096,input=['text','image'],output=['text'],effort='high')
+            state=app.handle(req)
+            self.assertEqual(state['auth']['openai'],'oauth')
+            self.assertNotIn(req['key'],json.dumps(state))
+            self.assertNotIn(req['key'],agent.PROFILE.read_text())
+            profile=agent.load()['profiles']['custom']
+            self.assertEqual((agent.STATE/profile['ref']).stat().st_mode&0o777,0o600)
+            self.assertEqual(profile['key'],req['key'])
+            cfg=json.loads(agent.environment(agent.load(),True)['OPENCODE_CONFIG_CONTENT'])
+            self.assertEqual(cfg['provider']['tspi']['models']['sample']['options']['reasoningEffort'],'high')
+            self.assertEqual(cfg['permission']['*'],'deny')
+            with self.assertRaises(agent.Invalid):app.handle(dict(req,key='',url='https://other.invalid'))
+            for mode in agent.OFFICIAL:
+                self.assertEqual(app.handle(dict(op='switch',mode=mode))['mode'],mode)
+            self.assertEqual(auth.read_bytes(),before)
+            app.handle(dict(op='forget'))
+            self.assertFalse((agent.STATE/profile['ref']).exists())
+ def test_agent_limits(self):
+    import agent
+    for url in ('file:///var','https://x:y@example.invalid','https://example.invalid#x','http://example.invalid'):
+        with self.assertRaises(agent.Invalid):agent.endpoint(url)
+    self.assertEqual(agent.endpoint('http://127.0.0.1:8000'),'http://127.0.0.1:8000/v1')
+    for kwargs in (dict(context=100),dict(input=[]),dict(effort='bad'),dict(model='')):
+        req=dict(mode='custom',url='https://provider.invalid',model='sample',noKey=True,context=8192,max=100,
+                 input=['text'],output=['text'])
+        with self.assertRaises(agent.Invalid):agent.validate({**req,**kwargs},{})
  def test_rtu_cockpit(self):
     engine=modbus.Service()
     common=dict(baud=9600,mode='N1',unit=1,reg=7,count=4,kind='long',order=3,fc=3,dev='ttyUSB0')
@@ -598,6 +635,19 @@ class WorkspaceChecks(unittest.TestCase):
         if r[0]!='busy':return r
         time.sleep(.01)
     self.fail('file job timeout')
+ def test_viewer_descriptor(self):
+    import viewer
+    f=self.root/'a.txt';f.write_text('hello')
+    (self.root/'b.txt').symlink_to(f)
+    self.cmd()
+    keys={v[1]:k for k,v in self.fs.items.items()}
+    fd,ext=viewer.get_file(self.fs,keys['a.txt'])
+    try:self.assertEqual((ext,os.read(fd,5)),('txt',b'hello'))
+    finally:os.close(fd)
+    with self.assertRaises(ValueError):viewer.get_file(self.fs,keys['b.txt'])
+    f.write_text('changed')
+    with self.assertRaises(FileNotFoundError):viewer.get_file(self.fs,keys['a.txt'])
+    self.assertEqual(viewer.wrap('中文ABC',4),['中文','ABC'])
  def test_folder_copy(self):
     key=self.cmd()[7].split('\t')[1]
     self.cmd('copy',key);self.cmd('tf');self.cmd('paste')

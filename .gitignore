@@ -60,6 +60,17 @@ transfer.sha256
 **/*known_hosts*
 **/*backup*/
 **/*-credentials*
+# Personal AI provider settings, login tokens and local chat databases
+**/.opencode/
+**/.local/share/opencode/
+**/.local/state/tspi-agent/
+**/.config/opencode/
+**/auth.json
+**/opencode.db*
+**/opencode*.jsonc
+**/opencode.json
+**/agent-debs/
+**/opencode-bin
 **/gem12-ssh.md
 **/agent.md
 !/agent.md
