@@ -43,11 +43,15 @@
 
 - **入口**　`/usr/local/bin/opencode` 指向 `linux/agent.py`。无参数且连接本地 `tspi-work.service` 的 PTY 时进入文本模式。SSH 与网页终端使用原生 TUI。用 `--chat`、`--tui` 和 `--version` 分别检查模式和版本。V2 默认复用后台服务，启动器用 `--standalone` 隔离当前配置，避免不同服务和权限互相影响。已有交互会话时在独立 PTY 复现。
 - **网页**　Cockpit 以登录用户调用 `opencode --tspi-api`，请求从标准输入送入。检查 `systemctl status tspi-agent.socket`、`journalctl -b -u tspi-agent.service` 和 `/run/tspi-agent.sock` 的所有者及权限。仅允许 `nas` 访问，不开放额外 TCP 监听。网页与小屏文本模式各自启动只读任务。需要命令或编辑时用原生终端逐次授权。
-- **凭据**　`~/.local/state/tspi-agent` 目录权限 0700。第三方配置位于 `profiles.json`，密钥另存 0600 明文文件。自定义模式隔离 XDG 目录。官方授权检查旧版 `auth.json` 和 `~/.local/share/opencode/opencode.db` 中的 `credential`，只向网页返回登录类型。按[官方迁移说明](https://opencode.ai/docs/migrate-v1/)检查配置和权限，授权命令用 `opencode auth login openai` 等位置参数。切换配置不删除历史会话。
+- **凭据**　`~/.local/state/tspi-agent` 目录权限 0700。第三方配置位于 `profiles.json`，密钥另存 0600 明文文件。自定义模式隔离 XDG 目录。官方授权检查旧版 `auth.json` 和 `~/.local/share/opencode/opencode.db` 中的 `credential`，常规状态只返回登录类型。按[官方迁移说明](https://opencode.ai/docs/migrate-v1/)检查配置和权限，授权命令用 `opencode auth login openai` 等位置参数。切换配置不删除历史会话。
+- **多接口**　沿用 `profiles.custom` 存放当前第三方配置，其他配置按稳定 ID 保存。旧单条配置可直接读取。切换、删除及编辑后检查当前项、其他配置、原生登录和已关联的 Codex 密钥文件。切换 OpenCode 账户后重置当前对话入口，防止跨账户续聊。更换配置时先等待任务结束。
+- **明文查看**　Cockpit 以登录用户身份调用 `opencode --tspi-api`。仅进入或刷新 AI 配置时及保存后读取 `inventory`，点选官方账号时单独调用 `login_detail`。不执行 Codex 外部认证命令。常规状态、触屏、日志和浏览器持久化存储不得包含密钥。检查切换标签后已清空页面和令牌。泄露后请在服务商处撤销或轮换。
 - **OpenCode 统计**　显示最近 30 个顶层会话。V2 的 `session_v2` 与 `session_message` 可能和 V1 的 `session`、`message` 同时存在。优先显示 V2，用会话 ID 排除已迁移条目，保留尚未迁移的 V1 记录。当前网页任务由进程追踪，其他会话结合空闲结果和消息时间判定。长期无更新可能显示空闲。缺失的 Token 数按零显示。
 - **升级与回退**　暂停新任务，确认没有执行中的请求或 CLI，再备份两个用户数据目录中的数据库、WAL、授权文件和旧程序，备份仅留在本机且限管理员访问。替换程序后核对旧会话数及输入、输出、思考、缓存读取字段。回退前另外导出升级后的会话，配对还原 V1 程序和 V1 数据库，避免 V1 写入已升级的数据库。
 - **Codex**　`/usr/local/bin/codex` 指向原生 ARM64 软件包。保持程序、命令辅助进程、沙箱及资源目录的相对路径。运行 `codex --version` 后在 Cockpit 检查启动页、键盘输入、调整终端大小和退出。自定义模型需要兼容 Responses API。可依照[配置参考](https://developers.openai.com/codex/config-reference/)用 `auth.command` 读取用户私有密钥文件。不要将凭据或包含地址的设备配置复制到开发机、仓库、镜像模板或截图。
-- **屏幕任务**　`tspi-work` 以 `nas` 访问 `tspi-agent`，两种工具各有一个当前屏幕任务，与网页表单独立。OpenCode 使用只读工具，Codex 使用 [Codex exec](https://developers.openai.com/codex/noninteractive/) 的 JSON 事件、只读沙箱与 `resume`。提示词由标准输入传递。每次升级 CLI 都要复核新建、续聊、停止、错误及统计。重启代理会结束运行中的屏幕任务并清空当前对话入口。
+- **屏幕任务**　`tspi-work` 以 `nas` 访问 `tspi-agent`，两种工具各有一个当前屏幕任务，与网页表单独立。OpenCode 使用只读工具，Codex 使用 [Codex exec](https://developers.openai.com/codex/noninteractive/) 的 JSON 事件、只读沙箱与 `resume`。提示词由标准输入传递。每次升级 CLI 都要复核新建、续聊、停止、错误及统计。增量更新前检查网页任务、两种屏幕任务及终端均空闲。重启代理会中断正在执行的任务。
+- **模型选择**　`src/ai.inc` 通过 `tspi-work` 转发 `meta`、`list`、`refresh`，在下一次 `send` 附带模型 ID。`linux/agent.py` 按工具缓存列表 5 分钟，异步获取最多 1500 条上游记录，筛掉明确不支持文本输入或输出的模型。自定义接口读取 `/models`，仅在 Codex 的地址和已保存的第三方地址一致时共用列表凭据。官方 OpenCode 读取 CLI 列表，官方 Codex 读取本地 `models_cache.json`。若无列表，检查当前提供商、地址、权限和缓存，或手输完整 ID。列表可见不保证模型支持聊天或 Responses API。
+- **续聊与恢复**　`~/.local/state/tspi-agent/panel-{opencode,codex}.json` 仅原子写入最近屏幕任务的 ID、模式、模型覆盖值和状态。重启后按最近会话及模式校验引用。该文件不保存问题、回复或密钥，原生 CLI 仍按各自规则保留历史。更新面板、代理和词表后重启面板、工作台与代理服务，复查两个工具的入口和默认配置。
 - **Codex 统计**　`linux/ledger.py` 只读 `~/.codex/state_*.sqlite` 最高版本中的 `threads`，取最近 30 个未归档会话，在 `~/.codex/sessions` 下按会话 ID 核对 JSONL 文件，从尾部读取任务事件与最新 `token_count.info.total_token_usage`。累计数据取最后一条有效记录，不能把每条快照相加。用量缺失、文件迁移或超过尾部 8 MiB 的扫描范围可能显示横线。没有结束事件且超过 5 分钟未更新时按空闲显示。统计列表不含提示词或回复正文。
 
 ### 语音输入与查询服务
@@ -57,7 +61,7 @@
 - **转写**　FFmpeg 通过 ALSA 读取 16 kHz 单声道 16 位 PCM，每次最长 20 秒。面板失联超过 5 秒时丢弃正在录制的音频。进入对话页时预加载 SenseVoiceSmall，首次冷加载约十几秒，后续可复用。查看 `journalctl -b -u tspi-voice.service` 和模型目录。日志中不要记录音频或文本。
 - **云端优先**　`tspi-asr.socket` 仅供 `tspi` 访问，`tspi-asr.service` 以 `nas` 运行。只用配置的 HTTPS 地址，不跟随重定向。在录音开始前固定配置版本，若配置改变、接口超时或未返回有效文字，同一段音频回退到本地。云端模式会在录音结束后上传，当次失败不代表上游没有计费。仅本地模式不上传音频。关闭网络后可用合成样音验证回退。
 - **余额**　`linux/balances.py` 使用登录用户的独立配置，按请求查询，屏幕和网页共用最近值。对照[三种服务的字段与权限](USAGE.md#ai)，同时维护自定义 JSON 路径和数字校验。请求明确声明 `Accept: application/json` 和应用的 `User-Agent`。排查 403 时同时核对服务商要求的密钥类型、权限和客户端请求头。服务重启清空查询缓存。模型名不决定服务商。不要自动将模型密钥转交给账单接口。
-- **凭据和备份**　语音、余额配置分别在 `~/.local/state/tspi-agent/asr.json`、`balances.json`，权限 0600，包含明文密钥。配置只返回地址、选项和密钥保存状态。新建固件前检查整个目录为空或不存在。备份含用户数据时单独保护备份。
+- **凭据和备份**　语音、余额配置分别在 `~/.local/state/tspi-agent/asr.json`、`balances.json`，权限 0600，包含明文密钥。常规轮询只返回地址、选项和密钥保存状态。新建固件前检查整个目录为空或不存在。备份含用户数据时单独保护备份。
 - **字符显示**　LVGL 内置菜单字形优先，动态文本按需从遍黑体、文泉驿和 GNU Unifont 补字，终端保留等宽单元格。检查 `libfreetype.so.6`、`/usr/local/share/fonts/tspi` 和文件读取权限。串口按行拼接分片，优先解码 UTF-8，再试 GB2312 和 GB18030。字节序列同时合法时可能无法判断真实编码。TF 日志保留原始字节。
 - **复测**　离线测试中英混说、英语、录音取消和用户确认，另行验证实际麦克风和云端返回。检查云端可用、断网和仅本地三条路径，以及同步屏幕不能开启录音。向实际服务上传录音或发起付费测试需用户授权。
 

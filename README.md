@@ -36,7 +36,7 @@ Used tspi RK3566, paired with the Lc 3.1-inch MIPI screen and the Lc 4G-HUB expa
 | 7 · 文件管理 | 插入 U 盘或 USB 移动硬盘后自动尝试挂载。eMMC、TF、USB 分区和网络共享文件夹同栏，显示盘名和容量，长名称自动滚动。可打开文本、PDF、Office 正文、图片和静音视频。支持跨盘复制粘贴、删除确认、权限提醒和 USB 卸载 | FAT32 U 盘实测自动挂载、浏览和卸载。移动硬盘实物待测 |
 | 8 · 浏览器 | 默认打开 [zcj.world](https://zcj.world/)，支持自定义网址、网页输入、下载和最近 100 条历史记录 | 实板验证主页、历史记录与下载。文件在 `/home/nas/Downloads/Browser` |
 | 9 · 虚拟键鼠 | OTG 同时提供触控板、屏幕键盘和网卡。支持三键、滚轮、拖动、输入预览、快捷键、组合键锁定及 F1–F12 | Windows 实板识别三种设备。Ubuntu 通过隔离输入测试，实体直连待测 |
-| 10 · AI | OpenCode、Codex 各看最近 30 个会话的状态及输入、输出、思考、缓存读取 Token。一键新建或继续当前对话，键盘、中英混说或英语录入，可查账户余额 | 有语音配置时默认云端优先，失败回退本地，可切换仅本地。已验证实板离线样音和独立计数，真实麦克风和云端计费调用待测 |
+| 10 · AI | OpenCode、Codex 各看最近 30 个会话的状态及输入、输出、思考、缓存读取 Token。新建或继续对话，随时筛选、手输或切换模型。键盘、中英混说或英语录入，可查账户余额 | 有语音配置时默认云端优先，失败回退本地，可切换仅本地。已验证实板离线样音和独立计数，真实麦克风和云端计费调用待测 |
 | 11 · 系统设置 | 本地时间到秒，自动与手动校时，深色、米白和粉色，四向旋转，语言切换，TF 挂载和格式化，系统日志，固件更新，手动备份和恢复 | 实测切换配色与启动恢复、校时、早期 R1.2 TF 写入及系统备份。未执行真实回退 |
 | 12 · 系统资源 | CPU 与 GPU 占用率、SoC 与 GPU 实时温度（每秒刷新，显示至 0.1 ℃）、GPU 频率、内存、eMMC、TF、实时网速和开机时长。首页无操作 60 秒进入，触摸返回 | 实测闲置进入，模拟触摸返回 |
 
@@ -64,7 +64,7 @@ Used tspi RK3566, paired with the Lc 3.1-inch MIPI screen and the Lc 4G-HUB expa
 | 屏幕 | 同步实板画面，点击、滚动、暂停、继续或唤醒屏保。旋转后点击位置同步调整 | 需要触屏服务运行。共享密码和授权二维码会被遮挡。点击虚拟键鼠不会向电脑发送输入 |
 | 串口助手 | 按芯片名选择串口，设置波特率，打开或关闭端口，收发文本或 HEX，查看收发计数，启停 TF 记录 | 与触屏共用串口。记录需要可写的 TF 卡 |
 | 物联网 | Modbus RTU 主站读写、完整 HEX 帧解析、模拟从机启停、预置及监视寄存器。支持 03、04、06、10、七种类型与可选字节序 | 登录后可用。与触屏共用串口和模拟寄存器，写入需确认。解析无需接线 |
-| AI | 分开查看 OpenCode、Codex 的会话和用量。配置 OpenCode 接口、密钥、模型、上下文、输入输出类型与思考强度，恢复官方登录。另设语音转写和余额查询，支持 APIKEY.FAN、MiMo、DeepSeek 官方与自定义 HTTPS 接口 | 用 `nas` 登录。网页任务框控制 OpenCode 只读任务，网页终端支持两种完整 TUI。转写、聊天及余额密钥分开保存 |
+| AI | 分开查看 OpenCode、Codex 的会话和用量。保存多组 OpenCode 接口、密钥、模型、上下文、输入输出类型与思考强度，选择当前配置，恢复官方登录。另设语音转写和余额查询，支持 APIKEY.FAN、MiMo、DeepSeek 官方与自定义 HTTPS 接口 | 用 `nas` 登录。网页任务框控制 OpenCode 只读任务，网页终端支持两种完整 TUI。模型、转写、余额的 URL 和密钥明文显示，官方访问令牌按账号点开查看 |
 | 数据文件 | 查看分区、卡号、挂载状态及共享路径，一键挂载、格式化为 exFAT、预览目录和校验固件 | 格式化需输入卡号末四位，会清空分区。目录预览只读，复制和删除请到「屏幕 → 文件管理」，更新、备份和恢复请到「系统设置 → 固件更新」 |
 | Docker | 管理容器、镜像、网络和卷，查看日志和详情，启停、重启或删除资源，使用模板或直接发送 Engine API 请求 | 需要管理员权限，操作可影响整台主机。详见 [Docker 管理员接口](#docker-管理员接口) |
 
@@ -84,7 +84,7 @@ Used tspi RK3566, paired with the Lc 3.1-inch MIPI screen and the Lc 4G-HUB expa
 
 ## UI 页面结构
 
-触屏共有 **45 个页面**，含语言选择、首页和确认页。下图按主要入口排列，括号内标出复用入口或操作。网页工作台另列。
+触屏共有 **46 个页面**，含语言选择、首页和确认页。下图按主要入口排列，括号内标出复用入口或操作。网页工作台另列。
 
 ```text
 开机选择语言（10 秒后默认中文）
@@ -124,6 +124,7 @@ Used tspi RK3566, paired with the Lc 3.1-inch MIPI screen and the Lc 4G-HUB expa
 ├── AI
 │   ├── OpenCode / Codex → 会话翻页 / 状态 / Token 用量
 │   ├── 新建会话 / 当前对话 → 云端优先或仅本地 → 中英混说 / English / 键盘 → 确认发送
+│   ├── 对话顶部「切换模型」→ 刷新 / 输入模型（筛选或使用）/ 恢复默认
 │   ├── 余额 → APIKEY.FAN / MiMo / DeepSeek / 自定义
 │   └── 终端
 ├── 系统设置
@@ -168,7 +169,7 @@ flowchart TB
     work --> tty["PTY / Bash / pyte"]
     work --> fs["eMMC、TF 和 USB 文件管理"]
     fs --> viewer["只读查看器 · Pillow / Poppler / FFmpeg"]
-    work --> agent["tspi-agent · 会话与配置"]
+    work --> agent["tspi-agent · 会话、模型选择与配置"]
     web --> agent --> oc["OpenCode CLI / SQLite"]
     tty --> oc
     web --> shellai["Cockpit 网页终端"]
@@ -206,7 +207,7 @@ flowchart TB
 | 物联网 | `tspi-modbus.socket` 按需启动 Modbus RTU 进程，独占所选串口，主站和模拟从机互斥 | `src/modbus.inc`、`web/modbus.js`、`linux/modbus.py` |
 | 浏览器 | `tspi-browser.socket` 按需启动独立 WebKitGTK 和 Xvfb 服务，使用锁定账号 `tspi-browser`，下载保存至 eMMC | `src/browser.inc`、`linux/browser.py` |
 | 文件与终端 | `tspi-work.socket` 按需启动普通用户服务，用 Linux 权限控制文件读写。终端运行交互式 Bash | `linux/workbench.py`、`workfiles.py`、`usbdrive.py`、`viewer.py` |
-| AI 助手 | `tspi-agent` 以 `nas` 身份分别管理 OpenCode 2.7.0 与 Codex CLI 0.180.0 的屏幕任务和统计。`tspi-voice` 录音及本地转写，`tspi-asr` 负责可选云端请求 | `src/ai.inc`、`linux/agent.py`、`ledger.py`、`voice.py`、`speech.c`、`cloud_asr.py`、`balances.py`、`web/agent.js` |
+| AI 助手 | `tspi-agent` 以 `nas` 身份分别管理 OpenCode 2.7.0 与 Codex CLI 0.180.0 的屏幕任务、模型选择和统计。`tspi-voice` 录音及本地转写，`tspi-asr` 负责可选云端请求 | `src/ai.inc`、`linux/agent.py`、`ledger.py`、`voice.py`、`speech.c`、`cloud_asr.py`、`balances.py`、`web/agent.js` |
 | 系统操作 | `tspi-control.socket` 按请求启动特权服务。校验参数后处理挂载、校时、容器、固件等操作 | `linux/control.py`、`disk.py`、`backup.py`、`upgrade.py` |
 | Web 工作台 | Cockpit 负责登录、管理员认证和网页终端。自定义工作台提供九个页签 | `web/index.html`、`app.js`、`network.js`、`screen.js`、`modbus.js`、`agent.js`、`engine.js` |
 | 容器 | Docker Engine、containerd、runc，开机启动。触屏控制现有容器，网页提供管理员 API | `desktop-deps.sh`、`linux/engine.py` |
@@ -258,6 +259,12 @@ sudo /usr/local/libexec/tspi/share.py reset  # 重新生成 Samba 密码
 3. **取得管理权限**　执行 Docker 管理等操作前，点 Cockpit 顶栏的「被限制的访问」，按提示认证。看到「管理员权限」后回到「Docker」，点「连接管理接口」。完成后可在顶栏退出管理权限并注销。
 
 **使用 AI**　用 `nas` 配置所选工具，点「AI → OpenCode 或 Codex → 新建会话」。先看「云端优先」或「仅本地」，再点「中英混说」或「English」录音。每段最长 20 秒。云端模式在停止录音后上传音频，失败时在板上重试。点「发送」才把确认过的文字交给聊天模型。固件不预置用户配置，未设置转写服务时直接使用本地模型。
+
+**切换对话模型**　在「新建会话」或「当前对话」顶部点「切换模型」。点选列表中的模型，或点「输入模型」筛选、直接使用完整 ID。切换会保留草稿和上下文，正在生成的回答继续使用原模型，下一条消息才切换。OpenCode 和 Codex 各自独立。「恢复默认」使用当前工具的原配置。详见[屏幕操作](docs/USAGE.md#切换对话模型)。
+
+**网页多接口与明文凭据**　用 `nas` 打开「AI → 新增接口」，填写备注、URL、Key 和模型，点「保存并启用」。最多保存 100 组，每次使用其中一组。点「设为当前」切换 OpenCode 的默认接口。Codex 继续使用自身配置。
+
+**打开网页 AI 页会明文显示聊天、云端转写和余额查询的密钥。** 「官方登录」可按账号查看访问令牌。请先修改公开的出厂密码，限制管理页面的访问范围，避免在共享屏幕或录屏时打开此页。详见[凭据与切换说明](docs/USAGE.md#多接口与明文凭据)。
 
 **余额**　在网页「AI → 余额查询」单独配置各账户，触屏点「AI → 余额」手动查询。通过中转站使用 DeepSeek 模型时，请选实际服务商。APIKEY.FAN 需要有余额权限的独立 Usage API Key。MiMo 可在查询设置中填入同一账户的语音 API Key。模型名不会决定账单来源。
 
@@ -316,7 +323,7 @@ sudo /usr/local/libexec/tspi/share.py reset  # 重新生成 Samba 密码
 | 3.1 英寸 MIPI 触摸屏扩展板 | 1 片 | [C42388916](https://item.szlcsc.com/44319751.html) |
 | 泰山派 RK3566 2 GB + 16 GB | 1 套 | [C19273641](https://item.szlcsc.com/20558171.html) |
 
-全套共 16 项。另有 EC20、TF 卡、39 Pin 同向排线、IPEX 转 SMA 线、4G 和 Wi-Fi 天线、5 V 风扇、铜柱和紧固件。单台数量见 [BOM.md](BOM.md)，装配顺序见 [R6 装配手册](hardware/R6/TSPI_R6_Assembly_Manual.pdf)。
+全套共 16 项。另有 EC20、TF 卡、39 Pin 同向排线、IPEX 转 SMA 线、4G 和 Wi-Fi 天线、5 V 风扇、铜柱和紧固件。风扇使用 4 颗 M3 × 15 mm 平头螺丝和 4 个 M3 六角螺母。单台数量见 [BOM.md](BOM.md)，装配顺序见 [R6 装配手册](hardware/R6/TSPI_R6_Assembly_Manual.pdf)。
 
 ## 仓库目录结构
 

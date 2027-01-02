@@ -30,7 +30,7 @@ Browse by [touchscreen menu](#touchscreen-menu) or [Web tab](#web-features).
 | 7 · Files | USB flash drives and external disks mount automatically when supported. Select eMMC, TF, a USB partition or Shared folder in the same strip. Each USB button shows a scrolling name and fixed capacity. Preview text, PDFs, Office text, images and silent video. Copy, paste, confirm deletion and eject partitions. | FAT32 flash drive tested on hardware. External hard disk testing is pending. |
 | 8 · Browser | Open [zcj.world](https://zcj.world/) by default, enter a URL, fill in a field, download files and revisit up to 100 recent sites. | Home page, history and downloads tested on hardware. Files go to `/home/nas/Downloads/Browser`. |
 | 9 · USB input | Touchpad with three buttons, drag and scroll. On-screen keyboard with local preview, shortcuts, modifier lock and F1–F12. USB networking remains available. | Windows recognized all three interfaces on hardware. Isolated Ubuntu input tests passed. A physical Ubuntu connection is pending. |
-| 10 · AI | View 30 recent sessions per tool with status and input, output, reasoning and cached tokens. Start or resume a chat, type, dictate mixed Mandarin and English or English alone, and check balances. | With a configured service, speech defaults to cloud processing with local fallback. Local-only mode is available. Tested on the board with offline recordings. Live microphone and paid cloud requests remain unverified. |
+| 10 · AI | View 30 recent sessions per tool with status and input, output, reasoning and cached tokens. Start or resume a chat, switch models, type, dictate mixed Mandarin and English or English alone, and check balances. | With a configured service, speech defaults to cloud processing with local fallback. Local-only mode is available. Tested on the board with offline recordings. Live microphone and paid cloud requests remain unverified. |
 | 11 · Settings | Local time with seconds, automatic and manual time sync, three themes, four orientations, language, TF mounting and formatting, system logs, firmware updates, manual backups and restore. | Theme persistence, sync, an earlier R1.2 TF installation and a system backup were tested. A full restore is pending. |
 | 12 · Resources | CPU and GPU utilization, SoC and GPU temperatures refreshed every second to one decimal place, GPU frequency, memory, eMMC, TF, live network rates and uptime. Opens after 60 idle seconds on Home. Touch anywhere to return. | Idle entry tested on hardware. Return gesture tested in simulation. |
 
@@ -58,7 +58,7 @@ After [signing in](#web-management-and-first-use), check available memory, eMMC 
 | Screen | Mirror the device, click, scroll, pause, resume and wake the screensaver. Clicks follow display rotation. | Requires the display service. Actions affect the board. The Samba password and login QR code are masked. Mirrored taps cannot send USB keystrokes or mouse input. |
 | Serial | Choose a USB port by chip and baud rate, open or close it, send text or HEX, monitor incoming data and byte counts, and toggle logging. | The display and browser share a port. Logging requires a writable TF card. |
 | IoT | Run a Modbus RTU master, decode a HEX frame or simulate a slave. Read and write using 03, 04, 06 or 10. Set and monitor registers, select a type and change byte order. | Uses the same device and register banks as the panel. Confirm writes. Frame parsing works offline. |
-| AI | Separate OpenCode and Codex status and usage. Set OpenCode endpoints, keys, model limits, modalities and reasoning effort, or restore official logins. Configure speech recognition and check APIKEY.FAN, MiMo, official DeepSeek or custom balances. | Sign in as `nas`. The task form runs read-only OpenCode jobs. Both TUIs work in Web shell. Speech, chat and balance keys are independent. |
+| AI | Separate OpenCode and Codex status and usage. Save multiple OpenCode profiles with endpoints, keys, model limits, modalities and reasoning effort. Select a profile or restore an official login. Configure speech recognition and check APIKEY.FAN, MiMo, official DeepSeek or custom balances. | Sign in as `nas`. The task form runs read-only OpenCode jobs. Both TUIs work in Web shell. Model, speech and balance keys appear in plain text. Select an official account to see its access token. |
 | Data files | Inspect TF partitions, card identity, mount status and share paths. Mount, format as exFAT, preview folders and verify firmware. | Formatting requires the final four card ID digits and erases the partition. The preview is read-only. Use Screen → Files to copy or delete, and Settings → Firmware for installation, backup or restore. |
 | Docker | Inspect containers, images, networks, volumes and logs. Start, stop, restart and delete resources. Use templates or send requests to the Engine API. | Requires administrative access and gives control of the host. See [Web management](#web-management-and-first-use). |
 
@@ -78,7 +78,7 @@ These Home screens were rendered by the ARM64 LVGL application with no periphera
 
 ## UI navigation
 
-The panel has 45 pages including dialogs and editors. The tree groups shared pages by entry point.
+The panel has 46 pages including dialogs and editors. The tree groups shared pages by entry point.
 
 ```text
 Boot language selection → Workbench
@@ -110,6 +110,7 @@ Boot language selection → Workbench
 ├── AI
 │   ├── OpenCode / Codex → recent sessions / status / token usage
 │   ├── New session / Resume chat → Cloud first or Local only → Mandarin + EN / English / keyboard → review and send
+│   ├── Switch model → Refresh / Enter ID (Filter or Use) / Reset
 │   ├── Funds → APIKEY.FAN / MiMo / DeepSeek / Custom
 │   └── Terminal
 ├── Settings
@@ -140,7 +141,7 @@ flowchart TB
     work --> console["Bash / PTY / pyte"]
     work --> files["eMMC, TF and USB storage"]
     files --> viewer["Read-only viewer · Pillow / Poppler / FFmpeg"]
-    work --> agent["tspi-agent · sessions and settings"]
+    work --> agent["tspi-agent · sessions, model selection and settings"]
     web --> agent --> oc["OpenCode CLI / SQLite"]
     console --> oc
     web --> shellai["Cockpit Web shell"]
@@ -210,6 +211,12 @@ See [Web features](#web-features) for the nine tabs and their permissions.
 
 **Using AI** Configure the tool as `nas`. Choose **AI → OpenCode or Codex → New session**. Check **Cloud first** or **Local only**, then tap **Mandarin + EN** or **English**. Each recording lasts up to 20 seconds. Cloud mode uploads audio when recording stops and falls back to on-device recognition on failure. Only **Send** submits reviewed text to the chat model. Fresh images have no user credentials and use local recognition until a speech service is configured.
 
+**Switching models** Tap **Switch model** at the top of **New session** or **Resume chat**. Choose a model or tap **Enter ID**. Use **Filter** to narrow the list or **Use** to apply a full ID. The draft and session stay intact. A reply in progress finishes on the original model. Your next message uses the new one. OpenCode and Codex keep separate selections. **Reset** restores the active tool’s default without changing Web or CLI settings.
+
+**Multiple endpoints** Sign in as `nas` and open **AI → Add endpoint**. Enter a label, URL, API key and model. Save and activate the profile. Keep up to 100 profiles and select **Use now** to change the OpenCode default. Codex uses its own configuration.
+
+**Opening the Web AI tab reveals chat, speech and balance keys in plain text.** Select an account under **Official sign-ins** to reveal its access token. Change the public factory passwords first. Restrict access to trusted users and avoid screen sharing or recording while viewing this tab.
+
 **Balances** Set up each account in **AI → Balances** on the Web, then tap **AI → Funds** on the panel. Select the provider that bills you. Running a DeepSeek model through a relay does not imply an official DeepSeek account. APIKEY.FAN requires a separate Usage API Key with balance permission. For MiMo, you can enter the same account’s standard speech API key in the balance settings.
 
 **Characters** The AI chat and terminal render UTF-8. All 7,445 GB2312 characters passed hardware rendering tests. Serial and text file readers try UTF-8 first, then legacy Chinese encodings. Some complex scripts and emoji sequences have limited support.
@@ -230,7 +237,7 @@ For UART flashing, place `esp32s3.bin` or the ESP-IDF directory, `ch584m.bin` / 
 
 ![R6 housing assembly](hardware/R6/r6-parts.png)
 
-The enclosure is approximately 96 × 67 × 44.66 mm. The [16-item BOM](BOM.md) lists LCSC C22440611, C42388916 and C19273641. Mount the 30 × 30 × 7 mm fan with four M3 × 20 mm flat-head screws and four M3 nuts. Connect the fan to the header's 5V and GND pins. See the [assembly PDF](hardware/R6/TSPI_R6_Assembly_Manual.pdf), [STEP model](hardware/R6/TSPI_R6_Shell.step) and [UV files](hardware/R6/README.md).
+The enclosure is approximately 96 × 67 × 44.66 mm. The [16-item BOM](BOM.md) lists LCSC C22440611, C42388916 and C19273641. Mount the 30 × 30 × 7 mm fan with four M3 × 15 mm flat-head screws and four M3 hex nuts. Connect the fan to the header's 5V and GND pins. See the [assembly PDF](hardware/R6/TSPI_R6_Assembly_Manual.pdf), [STEP model](hardware/R6/TSPI_R6_Shell.step) and [UV files](hardware/R6/README.md).
 
 ## Repository layout
 
